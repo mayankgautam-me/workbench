@@ -10,19 +10,17 @@ most people will want.
 
 ## Set up a Mac
 
-1. Sign in to the App Store, then install Homebrew (it asks for your password):
-
-   ```bash
-   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-   ```
-
+1. Sign in to the App Store.
 2. Clone the repository to `~/.workbench`:
 
    ```bash
    git clone https://github.com/mayankgautam-me/workbench.git ~/.workbench
    ```
 
-3. Run every step:
+   If macOS prompts you to install the Command Line Tools to run Git, finish
+   that installation and rerun the clone.
+3. Run every step. Bootstrap installs Homebrew if it is missing. The Homebrew
+   installer may ask for your password.
 
    ```bash
    zsh ~/.workbench/bootstrap.sh all
@@ -41,7 +39,7 @@ first, never deleted.
 
 | Command | What it does |
 | --- | --- |
-| `bootstrap.sh apps` | Installs the [Brewfile](Brewfile): formulas, casks and App Store apps. A cask whose app is already in `/Applications` is adopted, not reinstalled. |
+| `bootstrap.sh apps` | Installs Homebrew if needed, then installs the [Brewfile](Brewfile): formulas, casks and App Store apps. A cask whose app is already in `/Applications` is adopted, not reinstalled. |
 | `bootstrap.sh home` | Links every file in `home/` to the same place under `~`, moves a `~/.gitconfig` aside (git reads `~/.config/git/config`), and installs the mise runtimes. |
 | `bootstrap.sh macos` | Applies [macos/defaults.sh](macos/defaults.sh) and imports the Tokyo Night Terminal profile. |
 | `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Anthropic's installer, then the missing skills and plugins. |

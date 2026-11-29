@@ -5,7 +5,7 @@
 #   zsh ~/.workbench/bootstrap.sh all
 #
 #   all      apps, home, macos and claude, in that order
-#   apps     Homebrew formulas, casks and App Store apps from the Brewfile
+#   apps     install Homebrew if missing, then install the Brewfile
 #   home     link home/ into ~, then install the mise runtimes
 #   macos    macOS settings and the Terminal profile
 #   claude   link claude/ into ~/.claude, install the Claude Code CLI, skills and plugins
@@ -79,13 +79,39 @@ versions() {
   } | LC_ALL=C sort
 }
 
+ensure_homebrew() {
+  local brew_bin shellenv installer
+  if command -v brew >/dev/null; then
+    brew_bin=$(command -v brew)
+  else
+    if [[ $(uname -m) == arm64 ]]; then
+      brew_bin=/opt/homebrew/bin/brew
+    else
+      brew_bin=/usr/local/bin/brew
+    fi
+    if [[ ! -x $brew_bin ]]; then
+      say "  Installing Homebrew. Its installer may ask for your password."
+      installer=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh) || {
+        say "  Could not download the Homebrew installer." >&2
+        return 1
+      }
+      /bin/bash -c "$installer" || {
+        say "  Homebrew installation failed." >&2
+        return 1
+      }
+    fi
+  fi
+  if [[ ! -x $brew_bin ]]; then
+    say "  Homebrew executable is missing at $brew_bin." >&2
+    return 1
+  fi
+  shellenv=$("$brew_bin" shellenv zsh) || return 1
+  eval "$shellenv"
+}
+
 step_apps() {
   say "apps"
-  if ! command -v brew >/dev/null; then
-    say "  Homebrew is missing. Install it yourself (it asks for your password), then re-run:"
-    say '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
-    exit 1
-  fi
+  ensure_homebrew
   # A cask whose app is already in /Applications (installed by hand) is adopted, not reinstalled.
   local c
   for c in $(brew bundle list --cask --file "$repo/Brewfile"); do
