@@ -37,12 +37,11 @@ brew "shellcheck"
 brew "bats-core"
 
 # Apps
-cask "claude"
-cask "orbstack"
 cask "font-maple-mono-nf"
 cask "kicad"
+cask "freecad"
+cask "segger-jlink"
 cask "domzilla-caffeine"   # Caffeine by Dominic Rodemer (net.domzilla.caffeine)
-cask "github"
 
 # App Store (signed in to the App Store first)
 brew "mas"
