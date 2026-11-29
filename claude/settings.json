@@ -60,7 +60,7 @@
   "enabledPlugins": {
     "status-band@local-mods": true,
     "session-tint@local-mods": true,
-    "cc-plugin-you-should-know@builtin": true,
+    "cc-plugin-you-should-know@builtin": false,
     "agent-teams@claude-code-workflows": true,
     "arm-cortex-microcontrollers@claude-code-workflows": true,
     "backend-development@claude-code-workflows": true,
@@ -87,19 +87,13 @@
     "unit-testing@claude-code-workflows": true,
     "agent-map@local-mods": true,
     "git-graph@local-mods": true,
-    "brag@brag": true
+    "brag@brag": false
   },
   "extraKnownMarketplaces": {
     "claude-code-workflows": {
       "source": {
         "source": "github",
         "repo": "wshobson/agents"
-      }
-    },
-    "brag": {
-      "source": {
-        "source": "git",
-        "url": "https://github.com/latent-spaces/brag.git"
       }
     },
     "linkedin-skills": {
