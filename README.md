@@ -52,6 +52,36 @@ first, never deleted.
 `bootstrap.sh` also turns on the repository's commit guard (`.githooks/pre-commit`), which
 refuses a commit that adds your absolute home path.
 
+## Restore access to encrypted secrets
+
+Bootstrap can manage an owner's private `<owner>/secrets` repo without a
+project checkout. Set up Touch ID and authenticate Git to GitHub first.
+For a fresh Mac, repeat the following for each GitHub owner, using a hostname
+label distinct from the old enrollment:
+
+```zsh
+zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER --host NEW_HOST
+zsh ~/.workbench/bootstrap.sh secrets-add-machine OWNER NEW_HOST --recovery-key
+zsh ~/.workbench/bootstrap.sh secrets-doctor OWNER
+```
+
+The second command prompts for the offline age private key with input hidden.
+An already-enrolled Mac can run the same command without `--recovery-key`.
+Check that the enrollment and recipient update commits reached GitHub, then
+verify that the fresh Mac can decrypt secrets normally.
+
+| Command | What it does |
+| --- | --- |
+| `secrets-enroll OWNER [--host HOST]` | Clones the owner's repo if needed and publishes this Mac's public recipients. Defaults to the local hostname. |
+| `secrets-add-machine OWNER HOST [--recovery-key]` | Updates existing encrypted files for a registered host. |
+| `secrets-remove-machine OWNER HOST [--recovery-key]` | Removes a host's public recipients and updates the encrypted files. Old ciphertext stays in Git history. |
+| `secrets-recovery OWNER [--force]` | Creates a new offline recovery key and displays its private half once. Use `--force` only to replace the existing key. |
+| `secrets-sync OWNER` | Attempts to fast-forward the local secrets checkout. |
+| `secrets-doctor OWNER` | Checks dependencies, local identities, and the owner's checkout and recipient files. |
+
+`bootstrap.sh all` leaves secrets setup to these explicit commands. Project
+Makefiles still handle project-specific secrets and CI keys.
+
 ## What is in it
 
 **Apps.** The bare minimum: the shell and its tools, git, mise, the tools for the encrypted

@@ -12,7 +12,16 @@
 #   check    report what differs from the repo; exits 1 if anything does
 #   lock     rewrite claude/versions.lock from what is installed
 #
-# Every step is safe to re-run. Whatever a link replaces is moved to ~/.workbench-backup/<time>/.
+#   secrets-enroll OWNER [--host HOST]
+#   secrets-add-machine OWNER HOST [--recovery-key]
+#   secrets-remove-machine OWNER HOST [--recovery-key]
+#   secrets-recovery OWNER [--force]
+#   secrets-sync OWNER
+#   secrets-doctor OWNER
+#
+# OWNER is the GitHub owner of the private OWNER/secrets repository.
+#
+# The setup steps are safe to re-run. Whatever a link replaces is moved to ~/.workbench-backup/<time>/.
 set -euo pipefail
 
 repo="${0:A:h}"
@@ -154,10 +163,7 @@ step_claude() {
     claude plugin install "$p" >/dev/null || say "  failed: $p"
   done
 
-  if [[ ! -d $HOME/.secrets/.git ]]; then
-    say "  secrets: this Mac is not enrolled. When ready, run:"
-    say "  bash ~/.claude/skills/project-standard/templates/make/bin/secrets.sh enroll"
-  fi
+  say "  To set up access to a secrets repo, run: zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER"
 }
 
 step_check() {
@@ -208,6 +214,70 @@ step_check() {
   say "check: clean"
 }
 
+usage() {
+  sed -n '2,/^# The setup steps/{ /^# The setup steps/!p; }' "$repo/bootstrap.sh" | sed 's/^# \{0,1\}//'
+}
+
+step_secrets() {
+  # Keep the recovery key local to this invocation and disable shell tracing before reading it.
+  set +x
+  local action=$1 owner=${2:-} recovery_key='' read_recovery=0
+  local -a args=()
+  if [[ ! $owner =~ '^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$' ]]; then
+    say "Provide a GitHub owner, for example: bootstrap.sh secrets-doctor mayankgautam-me" >&2
+    return 2
+  fi
+  shift 2
+  case $action in
+    enroll)
+      if (( $# != 0 )) && { (( $# != 2 )) || [[ $1 != --host || -z $2 ]]; }; then
+        say "Usage: bootstrap.sh secrets-enroll OWNER [--host HOST]" >&2
+        return 2
+      fi
+      args=("$@")
+      ;;
+    add-machine|remove-machine)
+      if (( $# < 1 || $# > 2 )) || [[ ! $1 =~ '^[A-Za-z0-9._-]+$' || $1 == -* ]] ||
+         { (( $# == 2 )) && [[ $2 != --recovery-key ]]; }; then
+        say "Usage: bootstrap.sh secrets-$action OWNER HOST [--recovery-key]" >&2
+        return 2
+      fi
+      args=("$1")
+      (( $# == 1 )) || read_recovery=1
+      ;;
+    recovery)
+      if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --force ]]; }; then
+        say "Usage: bootstrap.sh secrets-recovery OWNER [--force]" >&2
+        return 2
+      fi
+      args=("$@")
+      ;;
+    sync|doctor)
+      if (( $# != 0 )); then
+        say "Usage: bootstrap.sh secrets-$action OWNER" >&2
+        return 2
+      fi
+      ;;
+  esac
+
+  if (( read_recovery )); then
+    if ! IFS= read -rs 'recovery_key?Private age recovery key: ' </dev/tty; then
+      say "Enter the recovery key in an interactive terminal." >&2
+      return 2
+    fi
+    print >&2
+    if [[ $recovery_key != AGE-SECRET-KEY-1* ]]; then
+      say "Expected a private age recovery key." >&2
+      return 2
+    fi
+  fi
+
+  PROJECT='' STD_OWNER_FROM=bootstrap GITHUB_OWNER="$owner" \
+    SECRETS_DIR="$HOME/.secrets-$owner" SECRETS_REMOTE="https://github.com/$owner/secrets.git" \
+    SOPS_AGE_KEY="$recovery_key" \
+    bash "$repo/claude/skills/project-standard/templates/make/bin/secrets.sh" "$action" "${args[@]}"
+}
+
 cmd="${1:-}"
 case $cmd in
   all)    hooks_path; step_apps; step_home; step_macos; step_claude; say "done. Start a new Claude session, and log out and in for the keyboard settings." ;;
@@ -217,5 +287,8 @@ case $cmd in
   claude) hooks_path; step_claude ;;
   check)  step_check ;;
   lock)   versions > "$lock"; say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)" ;;
-  *)      sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor)
+          shift; step_secrets "${cmd#secrets-}" "$@" ;;
+  help|-h|--help) usage ;;
+  *)      usage; exit 2 ;;
 esac
