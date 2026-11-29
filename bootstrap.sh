@@ -18,6 +18,7 @@
 #   secrets-recovery OWNER [--force]
 #   secrets-sync OWNER
 #   secrets-doctor OWNER
+#   secrets-list
 #
 # OWNER is the GitHub owner of the private OWNER/secrets repository.
 #
@@ -278,6 +279,90 @@ step_secrets() {
     bash "$repo/claude/skills/project-standard/templates/make/bin/secrets.sh" "$action" "${args[@]}"
 }
 
+step_secrets_list() {
+  if (( $# != 0 )); then
+    say "Usage: bootstrap.sh secrets-list" >&2
+    return 2
+  fi
+  if ! command -v jq >/dev/null; then
+    say "secrets-list needs jq. Install it with bootstrap.sh apps." >&2
+    return 1
+  fi
+
+  local checkout owner revision tree file label key metadata kind entry
+  local -a checkouts=() names recipients
+  local -A registered counts unknown seen
+  for checkout in "$HOME"/.secrets-*(N/); do
+    [[ -e "$checkout/.git" ]] && checkouts+=("$checkout")
+  done
+  if (( ${#checkouts} == 0 )); then
+    say "No local ~/.secrets-<owner> checkouts found." >&2
+    return 1
+  fi
+
+  for checkout in "${checkouts[@]}"; do
+    revision=$(git -C "$checkout" rev-parse --verify HEAD) || return 1
+    tree=$(git -C "$checkout" ls-tree -rz --name-only "$revision") || return 1
+    registered=() counts=() unknown=()
+
+    for file in ${(0)tree}; do
+      [[ $file == recipients/*.txt ]] || continue
+      label=${file#recipients/}
+      label=${label%.txt}
+      metadata=$(git -C "$checkout" show "$revision:$file" |
+        awk '/^age1[0-9a-z]+$/ { print }') || return 1
+      for key in ${(f)metadata}; do
+        registered[$key]="${registered[$key]:+${registered[$key]}, }$label"
+      done
+    done
+
+    owner=${checkout:t}
+    printf '\n%s (%s)\n' "${owner#.secrets-}" "${revision[1,7]}"
+    for file in ${(0)tree}; do
+      [[ $file == *.sops ]] || continue
+      names=() recipients=()
+      if [[ $file == *.env.sops ]]; then
+        metadata=$(git -C "$checkout" show "$revision:$file" | awk '
+          /^sops_.*__map_recipient=age1[0-9a-z]+$/ { print "age", substr($0, index($0, "=") + 1) }
+          /^[A-Za-z_][A-Za-z0-9_]*=ENC\[/ && !/^sops_/ { print "name", substr($0, 1, index($0, "=") - 1) }
+        ') || return 1
+      else
+        metadata=$(git -C "$checkout" show "$revision:$file" | jq -r '
+          .sops | (.age[]?, .key_groups[]?.age[]?) | .recipient
+          | select(type == "string" and test("^age1[0-9a-z]+$")) | "age " + .
+        ') || return 1
+      fi
+
+      seen=()
+      while IFS=' ' read -r kind entry; do
+        case $kind in
+          name) names+=("$entry") ;;
+          age)
+            [[ -z ${seen[$entry]:-} ]] || continue
+            seen[$entry]=1
+            if [[ -z ${registered[$entry]:-} && -z ${unknown[$entry]:-} ]]; then
+              unknown[$entry]="unregistered age recipient $(( ${#unknown} + 1 ))"
+            fi
+            recipients+=("${registered[$entry]:-${unknown[$entry]:-}}")
+            counts[$entry]=$(( ${counts[$entry]:-0} + 1 ))
+            ;;
+        esac
+      done <<< "$metadata"
+
+      printf '  %s\n' "$file"
+      if (( ${#names} )); then
+        printf '    Names: %s\n' "${(j:, :)names}"
+      fi
+      printf '    Age recipients: %s\n' "${${(j:; :)recipients}:-none found in metadata}"
+    done
+
+    say "  Registered age recipients and file counts:"
+    for key in ${(ok)registered}; do
+      printf '    %s (%d files)\n' "$registered[$key]" "${counts[$key]:-0}"
+    done
+  done
+}
+
 cmd="${1:-}"
 case $cmd in
   all)    hooks_path; step_apps; step_home; step_macos; step_claude; say "done. Start a new Claude session, and log out and in for the keyboard settings." ;;
@@ -289,6 +374,7 @@ case $cmd in
   lock)   versions > "$lock"; say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)" ;;
   secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor)
           shift; step_secrets "${cmd#secrets-}" "$@" ;;
+  secrets-list) shift; step_secrets_list "$@" ;;
   help|-h|--help) usage ;;
   *)      usage; exit 2 ;;
 esac

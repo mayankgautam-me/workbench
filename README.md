@@ -77,7 +77,13 @@ verify that the fresh Mac can decrypt secrets normally.
 | `secrets-remove-machine OWNER HOST [--recovery-key]` | Removes a host's public recipients and updates the encrypted files. Old ciphertext stays in Git history. |
 | `secrets-recovery OWNER [--force]` | Creates a new offline recovery key and displays its private half once. Use `--force` only to replace the existing key. |
 | `secrets-sync OWNER` | Attempts to fast-forward the local secrets checkout. |
+| `secrets-list` | Lists encrypted files, stored variable names, and age recipient coverage across local secrets repos. Reads committed metadata without decrypting. |
 | `secrets-doctor OWNER` | Checks dependencies, local identities, and the owner's checkout and recipient files. |
+
+Run `zsh ~/.workbench/bootstrap.sh secrets-list` to inventory all local
+`~/.secrets-<owner>` checkouts. It reads their committed `HEAD` revisions.
+Recipient labels that share a public key are grouped together, and the file
+counts show which registered recipients are actually used.
 
 `bootstrap.sh all` leaves secrets setup to these explicit commands. Project
 Makefiles still handle project-specific secrets and CI keys.
