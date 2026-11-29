@@ -12,15 +12,18 @@
 #   check    report what differs from the repo; exits 1 if anything does
 #   lock     rewrite claude/versions.lock from what is installed
 #
-#   secrets-enroll OWNER [--host HOST]
-#   secrets-add-machine OWNER HOST [--recovery-key]
-#   secrets-remove-machine OWNER HOST [--recovery-key]
-#   secrets-recovery OWNER [--force]
-#   secrets-sync OWNER
-#   secrets-doctor OWNER
+#   secrets-enroll [--host HOST]
+#   secrets-add-machine HOST [--recovery-key]
+#   secrets-remove-machine HOST [--recovery-key]
+#   secrets-recovery [--force]
+#   secrets-sync
+#   secrets-doctor
 #   secrets-list
+#   secrets-restore-ssh
 #
-# OWNER is the GitHub owner of the private OWNER/secrets repository.
+# Secrets commands target Fabrolabs, I2Sage, and personal by default.
+# Set OWNER=<github-owner> before the command to target one repository.
+# secrets-restore-ssh uses only mayankgautam-me/secrets.
 #
 # The setup steps are safe to re-run. Whatever a link replaces is moved to ~/.workbench-backup/<time>/.
 set -euo pipefail
@@ -245,21 +248,91 @@ usage() {
   sed -n '2,/^# The setup steps/{ /^# The setup steps/!p; }' "$repo/bootstrap.sh" | sed 's/^# \{0,1\}//'
 }
 
+run_secrets() {
+  local action=$1 selected=${OWNER:-} positional='' owner overall=0 result
+  local -a owners=(fabrolabs-innovations i2sage-technologies mayankgautam-me)
+  shift
+
+  # Keep the original positional OWNER forms alongside the environment override.
+  case $action in
+    add-machine|remove-machine)
+      if (( $# >= 2 )) && [[ $1 != -* && $2 != -* ]]; then
+        positional=$1
+        shift
+      fi
+      ;;
+    *)
+      if (( $# )) && [[ $1 != -* ]]; then
+        positional=$1
+        shift
+      fi
+      ;;
+  esac
+  if [[ -n $positional ]]; then
+    if [[ -n $selected && $selected != "$positional" ]]; then
+      say "OWNER and the positional owner disagree." >&2
+      return 2
+    fi
+    selected=$positional
+  fi
+  if [[ -n $selected ]]; then
+    if [[ ! $selected =~ '^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$' ]]; then
+      say "OWNER must be a GitHub owner name." >&2
+      return 2
+    fi
+    owners=("$selected")
+  fi
+
+  case $action in
+    restore-ssh)
+      if [[ -n $selected && $selected != mayankgautam-me ]]; then
+        say "The SSH backup lives in mayankgautam-me/secrets." >&2
+        return 2
+      fi
+      step_restore_ssh "$@"
+      return $?
+      ;;
+    list)
+      if (( $# != 0 )); then
+        say "Usage: [OWNER=<github-owner>] bootstrap.sh secrets-list" >&2
+        return 2
+      fi
+      if ! command -v jq >/dev/null; then
+        say "secrets-list needs jq. Install it with bootstrap.sh apps." >&2
+        return 1
+      fi
+      say "Secrets inventory — committed files only, no values decrypted"
+      say "Each listed recipient is a public age key. The matching private key unlocks the file."
+      ;;
+  esac
+
+  for owner in "${owners[@]}"; do
+    result=0
+    if [[ $action == list ]]; then
+      step_secrets_list "$owner" || result=$?
+    else
+      step_secrets "$action" "$owner" "$@" || result=$?
+    fi
+    if (( result == 2 )); then return 2; fi
+    if (( result != 0 )); then
+      say "Failed: secrets-$action for $owner." >&2
+      overall=1
+    fi
+  done
+  return "$overall"
+}
+
 step_secrets() {
   # Keep the recovery key local to this invocation and disable shell tracing before reading it.
   set +x
   local action=$1 owner=${2:-} recovery_key='' read_recovery=0
   local -a args=()
   local title
-  if [[ ! $owner =~ '^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$' ]]; then
-    say "Provide a GitHub owner, for example: bootstrap.sh secrets-doctor mayankgautam-me" >&2
-    return 2
-  fi
   shift 2
   case $action in
     enroll)
       if (( $# != 0 )) && { (( $# != 2 )) || [[ $1 != --host || -z $2 ]]; }; then
-        say "Usage: bootstrap.sh secrets-enroll OWNER [--host HOST]" >&2
+        say "Usage: bootstrap.sh secrets-enroll [--host HOST]" >&2
         return 2
       fi
       args=("$@")
@@ -267,7 +340,7 @@ step_secrets() {
     add-machine|remove-machine)
       if (( $# < 1 || $# > 2 )) || [[ ! $1 =~ '^[A-Za-z0-9._-]+$' || $1 == -* ]] ||
          { (( $# == 2 )) && [[ $2 != --recovery-key ]]; }; then
-        say "Usage: bootstrap.sh secrets-$action OWNER HOST [--recovery-key]" >&2
+        say "Usage: bootstrap.sh secrets-$action HOST [--recovery-key]" >&2
         return 2
       fi
       args=("$1")
@@ -275,14 +348,14 @@ step_secrets() {
       ;;
     recovery)
       if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --force ]]; }; then
-        say "Usage: bootstrap.sh secrets-recovery OWNER [--force]" >&2
+        say "Usage: bootstrap.sh secrets-recovery [--force]" >&2
         return 2
       fi
       args=("$@")
       ;;
     sync|doctor)
       if (( $# != 0 )); then
-        say "Usage: bootstrap.sh secrets-$action OWNER" >&2
+        say "Usage: bootstrap.sh secrets-$action" >&2
         return 2
       fi
       ;;
@@ -299,15 +372,7 @@ step_secrets() {
   printf '\n%s\n  Repository: %s/secrets\n\n' "$title" "$owner" >&2
 
   if (( read_recovery )); then
-    if ! IFS= read -rs 'recovery_key?Offline recovery key (input hidden): ' </dev/tty; then
-      say "Enter the recovery key in an interactive terminal." >&2
-      return 2
-    fi
-    print >&2
-    if [[ $recovery_key != AGE-SECRET-KEY-1* ]]; then
-      say "Expected a private age recovery key." >&2
-      return 2
-    fi
+    prompt_recovery_key || return $?
   fi
 
   PROJECT='' STD_OWNER_FROM=bootstrap GITHUB_OWNER="$owner" \
@@ -315,6 +380,62 @@ step_secrets() {
     SOPS_AGE_KEY="$recovery_key" \
     bash "$repo/claude/skills/project-standard/templates/make/bin/secrets.sh" "$action" "${args[@]}"
 }
+
+# Sets the caller's local recovery_key without echoing the input.
+prompt_recovery_key() {
+  set +x
+  if ! IFS= read -rs 'recovery_key?Offline recovery key (input hidden): ' </dev/tty; then
+    say "Enter the recovery key in an interactive terminal." >&2
+    return 2
+  fi
+  print >&2
+  if [[ $recovery_key != AGE-SECRET-KEY-1* ]]; then
+    say "Expected a private age recovery key." >&2
+    return 2
+  fi
+}
+
+step_restore_ssh() (
+  set +x
+  if (( $# != 0 )); then
+    say "Usage: bootstrap.sh secrets-restore-ssh" >&2
+    return 2
+  fi
+
+  local checkout="$HOME/.secrets-mayankgautam-me"
+  local asset=personal-ssh/keys/id_ed25519.sops
+  local ssh_dir="$HOME/.ssh" target="$HOME/.ssh/id_ed25519"
+  local recovery_key='' scratch sops_bin
+  if [[ -e $target || -L $target ]]; then
+    say "An SSH key already exists at $target. Restore stopped." >&2
+    return 1
+  fi
+  if ! git -C "$checkout" cat-file -e "HEAD:$asset" 2>/dev/null; then
+    say "SSH backup not found. Enroll in or sync the mayankgautam-me secrets repo first." >&2
+    return 1
+  fi
+  sops_bin=$(command -v sops) || {
+    say "SOPS is missing. Run bootstrap.sh apps first." >&2
+    return 1
+  }
+
+  prompt_recovery_key || return $?
+  umask 077
+  mkdir -p "$ssh_dir"
+  chmod 700 "$ssh_dir"
+  scratch=$(mktemp -d "$ssh_dir/.restore.XXXXXXXX") || return 1
+  trap '/bin/rm -f "$scratch/key"; /bin/rmdir "$scratch"' EXIT
+  if ! git -C "$checkout" show "HEAD:$asset" |
+    /usr/bin/env -i HOME="$scratch" XDG_CONFIG_HOME="$scratch" PATH=/usr/bin:/bin SOPS_AGE_KEY="$recovery_key" \
+      "$sops_bin" decrypt --input-type binary --output-type binary /dev/stdin >"$scratch/key"; then
+    say "Could not decrypt the SSH backup. No key was installed." >&2
+    return 1
+  fi
+  unset recovery_key
+  chmod 600 "$scratch/key"
+  /bin/ln -h "$scratch/key" "$target" || return 1
+  say "Restored $target"
+)
 
 recipient_label() {
   local label=$1 alias project
@@ -347,113 +468,96 @@ recipient_label() {
 }
 
 step_secrets_list() {
-  if (( $# != 0 )); then
-    say "Usage: bootstrap.sh secrets-list" >&2
-    return 2
-  fi
-  if ! command -v jq >/dev/null; then
-    say "secrets-list needs jq. Install it with bootstrap.sh apps." >&2
-    return 1
-  fi
-
-  local checkout owner revision tree file label key metadata kind entry project previous file_count
-  local -a checkouts=() names recipients
+  local owner=$1 checkout="$HOME/.secrets-$1"
+  local revision tree file label key metadata kind entry project previous file_count
+  local -a names recipients
   local -A registered counts unknown seen
-  for checkout in "$HOME"/.secrets-*(N/); do
-    [[ -e "$checkout/.git" ]] && checkouts+=("$checkout")
-  done
-  if (( ${#checkouts} == 0 )); then
-    say "No local ~/.secrets-<owner> checkouts found." >&2
+  if [[ ! -e $checkout/.git ]]; then
+    say "No local secrets checkout for $owner. Run OWNER=$owner bootstrap.sh secrets-enroll." >&2
     return 1
   fi
 
-  say "Secrets inventory — committed files only, no values decrypted"
-  say "Each listed recipient is a public age key. The matching private key unlocks the file."
+  revision=$(git -C "$checkout" rev-parse --verify HEAD) || return 1
+  tree=$(git -C "$checkout" ls-tree -rz --name-only "$revision") || return 1
+  registered=() counts=() unknown=()
+  previous='' file_count=0
 
-  for checkout in "${checkouts[@]}"; do
-    revision=$(git -C "$checkout" rev-parse --verify HEAD) || return 1
-    tree=$(git -C "$checkout" ls-tree -rz --name-only "$revision") || return 1
-    registered=() counts=() unknown=()
-    previous='' file_count=0
-
-    for file in ${(0)tree}; do
-      [[ $file == recipients/*.txt ]] || continue
-      label=${file#recipients/}
-      label=${label%.txt}
-      metadata=$(git -C "$checkout" show "$revision:$file" |
-        awk '/^age1[0-9a-z]+$/ { print }') || return 1
-      for key in ${(f)metadata}; do
-        registered[$key]="${registered[$key]:+${registered[$key]}, }$label"
-      done
+  for file in ${(0)tree}; do
+    [[ $file == recipients/*.txt ]] || continue
+    label=${file#recipients/}
+    label=${label%.txt}
+    metadata=$(git -C "$checkout" show "$revision:$file" |
+      awk '/^age1[0-9a-z]+$/ { print }') || return 1
+    for key in ${(f)metadata}; do
+      registered[$key]="${registered[$key]:+${registered[$key]}, }$label"
     done
-    for key in ${(k)registered}; do
-      registered[$key]=$(recipient_label "$registered[$key]")
-    done
+  done
+  for key in ${(k)registered}; do
+    registered[$key]=$(recipient_label "$registered[$key]")
+  done
 
-    owner=${checkout:t}
-    printf '\n%s/secrets  ·  commit %s\n' "${owner#.secrets-}" "${revision[1,7]}"
-    for file in ${(0)tree}; do
-      [[ $file == *.sops ]] || continue
-      names=() recipients=()
-      if [[ $file == *.env.sops ]]; then
-        metadata=$(git -C "$checkout" show "$revision:$file" | awk '
-          /^sops_.*__map_recipient=age1[0-9a-z]+$/ { print "age", substr($0, index($0, "=") + 1) }
-          /^[A-Za-z_][A-Za-z0-9_]*=ENC\[/ && !/^sops_/ { print "name", substr($0, 1, index($0, "=") - 1) }
-        ') || return 1
-      else
-        metadata=$(git -C "$checkout" show "$revision:$file" | jq -r '
-          .sops | (.age[]?, .key_groups[]?.age[]?) | .recipient
-          | select(type == "string" and test("^age1[0-9a-z]+$")) | "age " + .
-        ') || return 1
-      fi
+  printf '\n%s/secrets  ·  commit %s\n' "$owner" "${revision[1,7]}"
+  for file in ${(0)tree}; do
+    [[ $file == *.sops ]] || continue
+    names=() recipients=()
+    if [[ $file == *.env.sops ]]; then
+      metadata=$(git -C "$checkout" show "$revision:$file" | awk '
+        /^sops_.*__map_recipient=age1[0-9a-z]+$/ { print "age", substr($0, index($0, "=") + 1) }
+        /^[A-Za-z_][A-Za-z0-9_]*=ENC\[/ && !/^sops_/ { print "name", substr($0, 1, index($0, "=") - 1) }
+      ') || return 1
+    else
+      metadata=$(git -C "$checkout" show "$revision:$file" | jq -r '
+        .sops | (.age[]?, .key_groups[]?.age[]?) | .recipient
+        | select(type == "string" and test("^age1[0-9a-z]+$")) | "age " + .
+      ') || return 1
+    fi
 
-      seen=()
-      while IFS=' ' read -r kind entry; do
-        case $kind in
-          name) names+=("$entry") ;;
-          age)
-            [[ -z ${seen[$entry]:-} ]] || continue
-            seen[$entry]=1
-            if [[ -z ${registered[$entry]:-} && -z ${unknown[$entry]:-} ]]; then
-              unknown[$entry]="unregistered age recipient $(( ${#unknown} + 1 ))"
-            fi
-            recipients+=("${registered[$entry]:-${unknown[$entry]:-}}")
-            counts[$entry]=$(( ${counts[$entry]:-0} + 1 ))
-            ;;
-        esac
-      done <<< "$metadata"
+    seen=()
+    while IFS=' ' read -r kind entry; do
+      case $kind in
+        name) names+=("$entry") ;;
+        age)
+          [[ -z ${seen[$entry]:-} ]] || continue
+          seen[$entry]=1
+          if [[ -z ${registered[$entry]:-} && -z ${unknown[$entry]:-} ]]; then
+            unknown[$entry]="unregistered age recipient $(( ${#unknown} + 1 ))"
+          fi
+          recipients+=("${registered[$entry]:-${unknown[$entry]:-}}")
+          counts[$entry]=$(( ${counts[$entry]:-0} + 1 ))
+          ;;
+      esac
+    done <<< "$metadata"
 
-      file_count=$((file_count + 1))
-      project=${file%%/*}
-      if [[ $file != */* ]]; then project='Repository root'; fi
-      if [[ $project != "$previous" ]]; then
-        printf '\n  %s\n' "$project"
-        previous=$project
-      fi
-      printf '    %s\n' "${file#*/}"
-      if (( ${#names} )); then
-        say '      Stored variables:'
-        printf '%s\n' "${(j:, :)names}" | fold -s -w 68 | sed 's/^/        /'
-      elif [[ $file != *.env.sops ]]; then
-        say '      Encrypted file asset'
-      else
-        say '      No stored variable names'
-      fi
-      say '      Can decrypt with:'
-      if (( ${#recipients} )); then
-        printf '        - %s\n' "${(@o)recipients}"
-      else
-        say '        No age recipients found in file metadata'
-      fi
-    done
+    file_count=$((file_count + 1))
+    project=${file%%/*}
+    if [[ $file != */* ]]; then project='Repository root'; fi
+    if [[ $project != "$previous" ]]; then
+      printf '\n  %s\n' "$project"
+      previous=$project
+    fi
+    printf '    %s\n' "${file#*/}"
+    if (( ${#names} )); then
+      say '      Stored variables:'
+      printf '%s\n' "${(j:, :)names}" | fold -s -w 68 | sed 's/^/        /'
+    elif [[ $file != *.env.sops ]]; then
+      say '      Encrypted file asset'
+    else
+      say '      No stored variable names'
+    fi
+    say '      Can decrypt with:'
+    if (( ${#recipients} )); then
+      printf '        - %s\n' "${(@o)recipients}"
+    else
+      say '        No age recipients found in file metadata'
+    fi
+  done
 
-    printf '\n  Recipient coverage (%d encrypted files)\n' "$file_count"
-    for key in ${(k)registered}; do
-      printf '    %3d  %s\n' "${counts[$key]:-0}" "$registered[$key]"
-    done | sort -k1,1nr -k2
-    for key in ${(ok)unknown}; do
-      printf '    %3d  %s\n' "${counts[$key]}" "$unknown[$key]"
-    done
+  printf '\n  Recipient coverage (%d encrypted files)\n' "$file_count"
+  for key in ${(k)registered}; do
+    printf '    %3d  %s\n' "${counts[$key]:-0}" "$registered[$key]"
+  done | sort -k1,1nr -k2
+  for key in ${(ok)unknown}; do
+    printf '    %3d  %s\n' "${counts[$key]}" "$unknown[$key]"
   done
 }
 
@@ -466,9 +570,8 @@ case $cmd in
   claude) hooks_path; step_claude ;;
   check)  step_check ;;
   lock)   versions > "$lock"; say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)" ;;
-  secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor)
-          shift; step_secrets "${cmd#secrets-}" "$@" ;;
-  secrets-list) shift; step_secrets_list "$@" ;;
+  secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor|secrets-list|secrets-restore-ssh)
+          shift; run_secrets "${cmd#secrets-}" "$@" ;;
   help|-h|--help) usage ;;
   *)      usage; exit 2 ;;
 esac

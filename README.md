@@ -54,38 +54,51 @@ refuses a commit that adds your absolute home path.
 
 Bootstrap can manage an owner's private `<owner>/secrets` repo without a
 project checkout. Set up Touch ID and authenticate Git to GitHub first.
-For a fresh Mac, repeat the following for each GitHub owner, using a hostname
-label distinct from the old enrollment:
+Secrets commands target `fabrolabs-innovations`, `i2sage-technologies`, and
+`mayankgautam-me` by default. Prefix any command with `OWNER=<github-owner>`
+to target one repo. For example, `OWNER=mayankgautam-me zsh ~/.workbench/bootstrap.sh secrets-doctor`.
+
+For a fresh Mac, use a hostname label distinct from the old enrollment:
 
 ```zsh
-zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER --host NEW_HOST
-zsh ~/.workbench/bootstrap.sh secrets-add-machine OWNER NEW_HOST --recovery-key
-zsh ~/.workbench/bootstrap.sh secrets-doctor OWNER
+zsh ~/.workbench/bootstrap.sh secrets-enroll --host NEW_HOST
+zsh ~/.workbench/bootstrap.sh secrets-add-machine NEW_HOST --recovery-key
+zsh ~/.workbench/bootstrap.sh secrets-doctor
 ```
 
-The second command prompts for the offline age private key with input hidden.
+The second command prompts for each repo’s offline age private key with input hidden.
 An already-enrolled Mac can run the same command without `--recovery-key`.
 Check that the enrollment and recipient update commits reached GitHub, then
 verify that the fresh Mac can decrypt secrets normally.
 
 | Command | What it does |
 | --- | --- |
-| `secrets-enroll OWNER [--host HOST]` | Clones the owner's repo if needed and publishes this Mac's public recipients. Defaults to the local hostname. |
-| `secrets-add-machine OWNER HOST [--recovery-key]` | Updates existing encrypted files for a registered host. |
-| `secrets-remove-machine OWNER HOST [--recovery-key]` | Removes a host's public recipients and updates the encrypted files. Old ciphertext stays in Git history. |
-| `secrets-recovery OWNER [--force]` | Creates a new offline recovery key and displays its private half once. Use `--force` only to replace the existing key. |
-| `secrets-sync OWNER` | Attempts to fast-forward the local secrets checkout. |
+| `secrets-enroll [--host HOST]` | Clones the owner's repo if needed and publishes this Mac's public recipients. Defaults to the local hostname. |
+| `secrets-add-machine HOST [--recovery-key]` | Updates existing encrypted files for a registered host. |
+| `secrets-remove-machine HOST [--recovery-key]` | Removes a host's public recipients and updates the encrypted files. Old ciphertext stays in Git history. |
+| `secrets-recovery [--force]` | Creates a new offline recovery key and displays its private half once. Each owner gets a separate new key. Set `OWNER` to replace only one repo’s key with `--force`. |
+| `secrets-sync` | Attempts to fast-forward the local secrets checkout. |
 | `secrets-list` | Lists encrypted files, stored variable names, and age recipient coverage across local secrets repos. Reads committed metadata without decrypting. |
-| `secrets-doctor OWNER` | Checks dependencies, local identities, and the owner's checkout and recipient files. |
+| `secrets-doctor` | Checks dependencies, local identities, and the owner's checkout and recipient files. |
 
-Run `zsh ~/.workbench/bootstrap.sh secrets-list` to inventory all local
-`~/.secrets-<owner>` checkouts. It reads their committed `HEAD` revisions.
+Run `zsh ~/.workbench/bootstrap.sh secrets-list` to inventory the three local
+secrets checkouts, or a single checkout with `OWNER`. It reads their committed `HEAD` revisions.
 Each age recipient is a public key. Its matching private key opens files
 encrypted to it. The inventory labels recipients by where the private key
 lives: the Mac's Touch ID–protected Secure Enclave, its development Keychain,
 your offline recovery copy, or a project's GitHub Actions secrets.
 Labels that share a public key are grouped, and the file counts show which
 registered recipients are used.
+
+For this Workbench setup, restore the personal SSH key after the
+`mayankgautam-me/secrets` checkout is available:
+
+```zsh
+zsh ~/.workbench/bootstrap.sh secrets-restore-ssh
+```
+
+Enter the offline age recovery key at the hidden prompt. The command restores
+`~/.ssh/id_ed25519` with mode `600` and refuses to overwrite an existing key.
 
 `bootstrap.sh all` leaves secrets setup to these explicit commands. Project
 Makefiles still handle project-specific secrets and CI keys.
