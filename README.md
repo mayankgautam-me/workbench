@@ -82,8 +82,12 @@ verify that the fresh Mac can decrypt secrets normally.
 
 Run `zsh ~/.workbench/bootstrap.sh secrets-list` to inventory all local
 `~/.secrets-<owner>` checkouts. It reads their committed `HEAD` revisions.
-Recipient labels that share a public key are grouped together, and the file
-counts show which registered recipients are actually used.
+Each age recipient is a public key. Its matching private key opens files
+encrypted to it. The inventory labels recipients by where the private key
+lives: the Mac's Touch ID–protected Secure Enclave, its development Keychain,
+your offline recovery copy, or a project's GitHub Actions secrets.
+Labels that share a public key are grouped, and the file counts show which
+registered recipients are used.
 
 `bootstrap.sh all` leaves secrets setup to these explicit commands. Project
 Makefiles still handle project-specific secrets and CI keys.

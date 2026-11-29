@@ -224,6 +224,7 @@ step_secrets() {
   set +x
   local action=$1 owner=${2:-} recovery_key='' read_recovery=0
   local -a args=()
+  local title
   if [[ ! $owner =~ '^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$' ]]; then
     say "Provide a GitHub owner, for example: bootstrap.sh secrets-doctor mayankgautam-me" >&2
     return 2
@@ -261,8 +262,18 @@ step_secrets() {
       ;;
   esac
 
+  case $action in
+    enroll)         title='Register this Mac’s public keys' ;;
+    add-machine)    title="Grant decryption access to $1" ;;
+    remove-machine) title="Remove $1 from file recipient lists" ;;
+    recovery)       title='Create a private offline recovery key' ;;
+    sync)           title='Sync the local secrets checkout' ;;
+    doctor)         title='Check the local secrets setup' ;;
+  esac
+  printf '\n%s\n  Repository: %s/secrets\n\n' "$title" "$owner" >&2
+
   if (( read_recovery )); then
-    if ! IFS= read -rs 'recovery_key?Private age recovery key: ' </dev/tty; then
+    if ! IFS= read -rs 'recovery_key?Offline recovery key (input hidden): ' </dev/tty; then
       say "Enter the recovery key in an interactive terminal." >&2
       return 2
     fi
@@ -279,6 +290,36 @@ step_secrets() {
     bash "$repo/claude/skills/project-standard/templates/make/bin/secrets.sh" "$action" "${args[@]}"
 }
 
+recipient_label() {
+  local label=$1 alias project
+  local -a names=()
+  for alias in ${(@s:,:)label}; do
+    alias=${alias# }
+    case $alias in
+      recovery) names+=('Offline recovery key') ;;
+      se/*) names+=("Touch ID on ${alias#se/}") ;;
+      dev/*) names+=("Development Keychain on ${alias#dev/}") ;;
+      ci/*-production)
+        project=${alias#ci/}
+        project=${project%-production}
+        if [[ ", $label, " == *", ci/$project, "* ]]; then
+          names+=("GitHub Actions for $project (shared staging and production key)")
+        else
+          names+=("GitHub Actions for $project (production key)")
+        fi
+        ;;
+      ci/*)
+        project=${alias#ci/}
+        if [[ ", $label, " != *", ci/$project-production, "* ]]; then
+          names+=("GitHub Actions for $project")
+        fi
+        ;;
+      *) names+=("$alias") ;;
+    esac
+  done
+  say "${(j: / :)names}"
+}
+
 step_secrets_list() {
   if (( $# != 0 )); then
     say "Usage: bootstrap.sh secrets-list" >&2
@@ -289,7 +330,7 @@ step_secrets_list() {
     return 1
   fi
 
-  local checkout owner revision tree file label key metadata kind entry
+  local checkout owner revision tree file label key metadata kind entry project previous file_count
   local -a checkouts=() names recipients
   local -A registered counts unknown seen
   for checkout in "$HOME"/.secrets-*(N/); do
@@ -300,10 +341,14 @@ step_secrets_list() {
     return 1
   fi
 
+  say "Secrets inventory — committed files only, no values decrypted"
+  say "Each listed recipient is a public age key. The matching private key unlocks the file."
+
   for checkout in "${checkouts[@]}"; do
     revision=$(git -C "$checkout" rev-parse --verify HEAD) || return 1
     tree=$(git -C "$checkout" ls-tree -rz --name-only "$revision") || return 1
     registered=() counts=() unknown=()
+    previous='' file_count=0
 
     for file in ${(0)tree}; do
       [[ $file == recipients/*.txt ]] || continue
@@ -315,9 +360,12 @@ step_secrets_list() {
         registered[$key]="${registered[$key]:+${registered[$key]}, }$label"
       done
     done
+    for key in ${(k)registered}; do
+      registered[$key]=$(recipient_label "$registered[$key]")
+    done
 
     owner=${checkout:t}
-    printf '\n%s (%s)\n' "${owner#.secrets-}" "${revision[1,7]}"
+    printf '\n%s/secrets  ·  commit %s\n' "${owner#.secrets-}" "${revision[1,7]}"
     for file in ${(0)tree}; do
       [[ $file == *.sops ]] || continue
       names=() recipients=()
@@ -349,16 +397,36 @@ step_secrets_list() {
         esac
       done <<< "$metadata"
 
-      printf '  %s\n' "$file"
-      if (( ${#names} )); then
-        printf '    Names: %s\n' "${(j:, :)names}"
+      file_count=$((file_count + 1))
+      project=${file%%/*}
+      if [[ $file != */* ]]; then project='Repository root'; fi
+      if [[ $project != "$previous" ]]; then
+        printf '\n  %s\n' "$project"
+        previous=$project
       fi
-      printf '    Age recipients: %s\n' "${${(j:; :)recipients}:-none found in metadata}"
+      printf '    %s\n' "${file#*/}"
+      if (( ${#names} )); then
+        say '      Stored variables:'
+        printf '%s\n' "${(j:, :)names}" | fold -s -w 68 | sed 's/^/        /'
+      elif [[ $file != *.env.sops ]]; then
+        say '      Encrypted file asset'
+      else
+        say '      No stored variable names'
+      fi
+      say '      Can decrypt with:'
+      if (( ${#recipients} )); then
+        printf '        - %s\n' "${(@o)recipients}"
+      else
+        say '        No age recipients found in file metadata'
+      fi
     done
 
-    say "  Registered age recipients and file counts:"
-    for key in ${(ok)registered}; do
-      printf '    %s (%d files)\n' "$registered[$key]" "${counts[$key]:-0}"
+    printf '\n  Recipient coverage (%d encrypted files)\n' "$file_count"
+    for key in ${(k)registered}; do
+      printf '    %3d  %s\n' "${counts[$key]:-0}" "$registered[$key]"
+    done | sort -k1,1nr -k2
+    for key in ${(ok)unknown}; do
+      printf '    %3d  %s\n' "${counts[$key]}" "$unknown[$key]"
     done
   done
 }
