@@ -372,6 +372,18 @@ needs: [bootstrap, instructions, settings]
 - [x] Keep the Codex CLI in the Brewfile on its own {#workbench-keep-codex}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
+## Orca setup {#orca-setup}
+tech: zsh, JSON, Orca trusted worker, TypeScript, Canvas, SVG
+files: [orca/**]
+needs: [bootstrap, agent-map]
+- [x] Reproducible Orca preference preset and guarded offline application {#orca-preferences}
+- [x] Agent Pod ocean and compact navigator {#orca-pod}
+- [x] Port Claude Project Map to Agent Pod with live workspace and tool data {#orca-project-map}
+- [x] Validate, test and verify actual Orca panel rendering {#orca-verify}
+- [x] Refine Agent Pod interface, responsive controls and project progress overview {#orca-ui-revamp}
+- [x] Replace Ocean with agent overview, reported subagents, tasks, and jobs {#orca-overview}
+- [x] Expose Agent Pod as a center tab through Orca’s + menu {#orca-center-tab}
+
 ## decisions
 - 2026-11-07: every firmware build is signed with the real key, so the image tested is the image shipped; it costs a Touch ID per build
 - 2026-11-07: one command set per stage of work for every project, from the project-standard skill; secrets live encrypted in one private repo, unlocked by a Secure Enclave key

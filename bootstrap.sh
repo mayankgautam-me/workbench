@@ -4,11 +4,13 @@
 #   git clone https://github.com/mayankgautam-me/workbench.git ~/.workbench
 #   zsh ~/.workbench/bootstrap.sh all
 #
-#   all      apps, home, macos and claude, in that order
+#   all      apps, home, macos, claude and orca, in that order
 #   apps     install Homebrew if missing, then install the Brewfile
 #   home     link home/ into ~, then install the mise runtimes
 #   macos    macOS settings and the Terminal profile
 #   claude   link claude/ into ~/.claude, install the Claude Code CLI, skills and plugins
+#   orca     load the bundled Agent Pod plugin into an existing Orca installation
+#   orca-preferences [--check]  apply the minimal preset with Orca closed, or check drift
 #   check    report what differs from the repo; exits 1 if anything does
 #   lock     rewrite claude/versions.lock from what is installed
 #
@@ -200,6 +202,28 @@ step_claude() {
   done
 
   say "  To set up access to a secrets repo, run: zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER"
+}
+
+# Orca itself must be installed and running. Never automatically grant worker consent.
+step_orca() {
+  say "orca"
+  local cli="" plugin="$repo/orca/plugins/agent-pod" out
+  if command -v orca >/dev/null; then
+    cli=$(command -v orca)
+  elif [[ -x /Applications/Orca.app/Contents/Resources/bin/orca ]]; then
+    cli=/Applications/Orca.app/Contents/Resources/bin/orca
+  else
+    say "  Orca is not installed; install it first, then run bootstrap.sh orca."
+    return 0
+  fi
+  "$cli" plugin validate "$plugin" --json || return 1
+  if out=$("$cli" plugin dev load "$plugin" --json); then
+    say "  Agent Pod loaded from $(rel "$plugin")"
+  else
+    say "$out"
+    say "  Review the Orca response above. If approval is required, run the command it prints."
+    return 1
+  fi
 }
 
 step_check() {
@@ -569,11 +593,13 @@ step_secrets_list() {
 
 cmd="${1:-}"
 case $cmd in
-  all)    hooks_path; step_apps; step_home; step_macos; step_claude; say "done. Start a new Claude session, and log out and in for the keyboard settings." ;;
+  all)    hooks_path; step_apps; step_home; step_macos; step_claude; step_orca; say "done. Start a new Claude session, and log out and in for the keyboard settings." ;;
   apps)   step_apps ;;
   home)   hooks_path; step_home ;;
   macos)  step_macos ;;
   claude) hooks_path; step_claude ;;
+  orca)   step_orca ;;
+  orca-preferences) shift; zsh "$repo/orca/apply-preferences.sh" "$@" ;;
   check)  step_check ;;
   lock)   versions > "$lock"; say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)" ;;
   secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor|secrets-list|secrets-restore-ssh)

@@ -1,7 +1,7 @@
 # workbench
 
 The one repository that sets up my Mac: the apps, the dotfiles, the macOS settings, the
-terminal, and my Claude Code setup. On a new or freshly formatted Mac, one clone and one command
+terminal, my Claude Code setup, and my Orca plugin. On a new or freshly formatted Mac, one clone and one command
 bring it back; on this Mac, `bootstrap.sh check` says what has drifted.
 
 It is one person's setup, published as it is used. Take the parts you want; the
@@ -43,12 +43,25 @@ first, never deleted.
 | `bootstrap.sh home` | Links every file in `home/` to the same place under `~`, moves a `~/.gitconfig` aside (git reads `~/.config/git/config`), and installs the mise runtimes. |
 | `bootstrap.sh macos` | Applies [macos/defaults.sh](macos/defaults.sh) and imports the Tokyo Night Terminal profile. |
 | `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Anthropic's installer, then the missing skills and plugins. |
-| `bootstrap.sh all` | The four above, in that order. |
+| `bootstrap.sh orca` | Validates and loads the bundled Agent Pod plugin into an existing Orca installation. Worker access requires explicit approval. |
+| `bootstrap.sh all` | The five above, in that order. |
 | `bootstrap.sh check` | Lists what differs from the repository: missing apps, missing links, macOS settings, the Claude CLI. Exits 1 if anything needs fixing. Notes, which need no fix, cover apps installed outside the Brewfile, `versions.lock` drift and uncommitted changes. |
 | `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. |
 
 `bootstrap.sh` also turns on the repository's commit guard (`.githooks/pre-commit`), which
 refuses a commit that adds your absolute home path.
+
+## Orca setup
+
+Install and open Orca, then run `zsh ~/.workbench/bootstrap.sh orca`. Review any approval prompt and run the exact approval command Orca prints. The plugin is loaded directly from the tracked [Agent Pod source](orca/plugins/agent-pod/README.md); no package download or build is needed. Open **+ → Agent Pod** in Orca’s center tab bar. Its Overview, Compact and Project Map views show reported agent activity, tasks and dependencies.
+
+The minimal appearance preset is stored in [`orca/preferences.json`](orca/preferences.json). It uses a built-in dark theme, larger text, compact recent-first workspace navigation, native agent search/status groups, a narrower contextual sidebar, readable diffs, a compact status bar, and protective close/delete confirmations. See the [Orca desktop setup](orca/README.md) for the full workflow. It also preserves the intentionally disabled agents and selected default agent, chat surface, and non-secret agent preferences. To apply it, fully quit Orca first and run from Terminal:
+
+```zsh
+zsh ~/.workbench/bootstrap.sh orca-preferences
+```
+
+This is separate from `all`: Orca has no native preferences-file import command. The script verifies the profile schema, uses Orca's own offline export/recovery command (which archives the existing database), and merges only the listed preference keys into the exported JSON. Orca imports the JSON on its next start. A second private backup is stored in `~/.workbench-backup/`; never commit exported profile data. Use `bootstrap.sh orca-preferences --check` to compare without modifying the profile.
 
 ## Restore access to encrypted secrets
 
@@ -163,6 +176,7 @@ Brewfile           formulas, casks, App Store apps
 home/              mirrors ~ ; every file is linked into place
 macos/             defaults.sh, Finder view defaults, Dock layout and the Terminal profile
 claude/            linked into ~/.claude; its own README
+orca/plugins/      bundled Orca plugins (Agent Pod)
 .claude/CLAUDE.md  guide to this repository for Claude, loaded when working in ~/.workbench
 .githooks/         the commit guard
 PLAN.md            components and tasks, drawn by the project map
