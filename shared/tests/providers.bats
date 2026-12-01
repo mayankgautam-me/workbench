@@ -76,7 +76,8 @@ setup() {
   touch "$HOME/.agents/skills/.hidden/SKILL.md" "$HOME/.agents/skills/collection/nested/SKILL.md"
   run zsh "$ROOT/shared/scripts/link-providers.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Shared skills: 4"* ]]
+  owned=$(find "$ROOT/shared/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l)
+  [[ "$output" == *"Shared skills: $((owned+1))"* ]]
   for provider in .claude .gemini; do
     [ -L "$HOME/$provider/skills/example" ]
     [ ! -e "$HOME/$provider/skills/.hidden" ]

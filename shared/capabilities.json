@@ -1,12 +1,78 @@
 {
   "schema": 1,
   "providers": {
-    "claude": {"cli":"claude","lifecycle":"native hooks","mcp":"user stdio","roles":"shared Markdown","orchestration":"Orca when installed"},
-    "codex": {"cli":"codex","lifecycle":"native hooks, review required","mcp":"user stdio","roles":"shared Markdown","orchestration":"Orca when installed"},
-    "gemini": {"cli":"gemini","lifecycle":"native hooks","mcp":"user stdio","roles":"shared Markdown","orchestration":"Orca when installed"},
-    "opencode": {"cli":"opencode","lifecycle":"V2 plugin / compatible V1 hooks","mcp":"local stdio","roles":"shared Markdown","orchestration":"Orca when installed"},
-    "copilot": {"cli":"copilot","lifecycle":"user-level hooks","mcp":"user stdio","roles":"shared Markdown","orchestration":"Orca when installed"}
+    "claude": {
+      "cli": "claude",
+      "lifecycle": "native hooks",
+      "mcp": "user stdio",
+      "roles": "shared Markdown",
+      "orchestration": "Orca when installed"
+    },
+    "codex": {
+      "cli": "codex",
+      "lifecycle": "native hooks, review required",
+      "mcp": "user stdio",
+      "roles": "shared Markdown",
+      "orchestration": "Orca when installed"
+    },
+    "gemini": {
+      "cli": "gemini",
+      "lifecycle": "native hooks",
+      "mcp": "user stdio",
+      "roles": "shared Markdown",
+      "orchestration": "Orca when installed"
+    },
+    "opencode": {
+      "cli": "opencode",
+      "lifecycle": "V2 plugin / compatible V1 hooks",
+      "mcp": "local stdio",
+      "roles": "shared Markdown",
+      "orchestration": "Orca when installed"
+    },
+    "copilot": {
+      "cli": "copilot",
+      "lifecycle": "user-level hooks",
+      "mcp": "user stdio",
+      "roles": "shared Markdown",
+      "orchestration": "Orca when installed"
+    }
   },
-  "common":["instructions","skills","roles","project-profile","plan","handoff","git","tests"],
-  "providerDependent":["native subagents","model","context window","rate limits","permissions","tools","session transcript","usage costs"]
+  "common": [
+    "instructions",
+    "skills",
+    "roles",
+    "project-profile",
+    "plan",
+    "handoff",
+    "git",
+    "tests",
+    "portable-office",
+    "defensive-code-review",
+    "skill-development",
+    "technical-documentation",
+    "tool-access"
+  ],
+  "providerDependent": [
+    "native subagents",
+    "model",
+    "context window",
+    "rate limits",
+    "permissions",
+    "tools",
+    "session transcript",
+    "usage costs"
+  ],
+  "optionalLocalToolchains": {
+    "office": {
+      "command": "bootstrap.sh agents-office",
+      "formats": [
+        "DOCX",
+        "XLSX",
+        "CSV",
+        "PPTX",
+        "PDF"
+      ]
+    },
+    "cloudIntegrations": "requires a connected provider-specific adapter"
+  }
 }

@@ -409,6 +409,15 @@ needs: [shared-agents, orca-setup]
 - [x] Integrate observed execution metrics into Agent Pod {#execution-pod}
 - [x] Validate adapters, privacy, and live plugin rendering {#execution-verify}
 
+## Portable provider skills {#portable-provider-skills}
+tech: Markdown Agent Skills, Python office libraries, shared capability checks
+files: [shared/skills/workbench-*/**, shared/office/**, shared/tests/office.bats]
+needs: [shared-agents, shared-execution]
+- [x] Implement original portable equivalents for document, spreadsheet, presentation and PDF workflows {#portable-office-skills}
+- [x] Add shared code review, skill development, documentation and capability-aware tool routing {#portable-workflows}
+- [x] Install isolated common office toolchain and expose via bootstrap {#portable-office-toolchain}
+- [x] Verify artifact round trips, provider links and capability reporting {#portable-verify}
+
 ## decisions
 - 2026-11-07: every firmware build is signed with the real key, so the image tested is the image shipped; it costs a Touch ID per build
 - 2026-11-07: one command set per stage of work for every project, from the project-standard skill; secrets live encrypted in one private repo, unlocked by a Secure Enclave key

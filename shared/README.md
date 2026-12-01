@@ -107,3 +107,44 @@ Native hook and MCP settings are merged without removing existing entries; JSON 
 Agent Pod's Overview shows an expandable **Execution activity** section with local host-wide observed event counts. These are not unique session counts or token/cost estimates; workspace-specific dependency and task progress remain in Project Map.
 
 Sources: [Codex hooks](https://developers.openai.com/codex/hooks), [Claude hooks](https://code.claude.com/docs/en/hooks), [Gemini hooks](https://geminicli.com/docs/hooks/reference/), [OpenCode server plugins](https://opencode.ai/docs/build/plugins/server), and [Copilot CLI user hooks](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks).
+
+## Portable equivalents for provider-specific skills
+
+Original Workbench-owned skills (not copies of Claude synchronized skills or Codex system plugins):
+
+| Shared skill | Portable capability |
+| --- | --- |
+| `workbench-documents` | DOCX and local text document creation/editing |
+| `workbench-spreadsheets` | XLSX and CSV formulas, tables and charts |
+| `workbench-presentations` | Editable PPTX slides |
+| `workbench-pdf` | PDF text, page operations and rendered previews |
+| `workbench-code-review` | Read-only review and defensive remediation |
+| `workbench-skill-development` | Portable skill authoring, validation and sharing |
+| `workbench-technical-documentation` | README, architecture, ADRs, API docs and changelogs |
+| `workbench-tool-access` | Choose available browser, desktop, cloud documents, image and native UI integrations |
+
+The office toolchain uses pinned Python dependencies in a separate virtual environment
+at `~/.local/share/workbench/office-venv`, independent of any provider or project runtime.
+
+```zsh
+zsh ~/.workbench/bootstrap.sh agents-office
+zsh ~/.workbench/bootstrap.sh agents-office --check
+```
+
+Inspect an explicitly selected file or render a PDF page without modifying the source:
+
+```sh
+PY="$HOME/.local/share/workbench/office-venv/bin/python"
+"$PY" "$HOME/.workbench/shared/office/office.py" inspect report.docx
+"$PY" "$HOME/.workbench/shared/office/office.py" preview report.pdf --page 1 --output preview.png
+```
+
+The helper does not execute macros, call externally hosted tools or overwrite previews.
+Spreadsheet formulas are not calculated by openpyxl, and Office layout fidelity requires
+an available native renderer for visual verification. Remote/cloud sessions must install
+the same toolchain on their execution host. Google Workspace, image generation, vendor
+status lines and authenticated integrations still require their respective authorized
+tools; Orca's browser and computer use remain the common local alternative.
+
+Test with `bats shared/tests/office.bats` (runs in temporary folders using the local
+environment).

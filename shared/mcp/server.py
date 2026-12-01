@@ -21,6 +21,7 @@ def call(name, args):
         for provider in data["providers"].values():
             provider["installed"]=bool(shutil.which(provider["cli"]))
         data["orcaInstalled"]=bool(shutil.which("orca"))
+        data["officeEnvironmentPresent"]=(Path.home()/".local/share/workbench/office-venv/bin/python").is_file()
         return json.dumps(data,indent=2)
     if name == "role" and args.get("name") in ROLES and len(args)==1:
         return (ROOT/"roles"/(args["name"]+".md")).read_text()

@@ -65,3 +65,8 @@ These are personal defaults for coding agents on this Mac. Follow the current us
 
 - Use the `workbench-execution` skill for role selection, requested orchestration, capability checks and provider handoffs. Shared role definitions live in `~/.workbench/shared/roles/`; the execution workflow and handoff template live in `shared/workflows/`.
 - Treat capability checks as discovery, not permission grants. Use only available authorised tools, and never assume provider telemetry, model usage or child identities.
+
+## Portable document and review workflows
+
+- For local DOCX, spreadsheets, presentations and PDFs, use the matching `workbench-*` skill and the isolated Workbench office Python environment when a native document tool is not appropriate. Verify outputs and preserve originals.
+- Use `workbench-code-review`, `workbench-skill-development` and `workbench-technical-documentation` for those workflows. For provider-only integrations, browser, computer use, image generation or status surfaces, use `workbench-tool-access` to choose an available equivalent without inventing access.

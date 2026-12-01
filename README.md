@@ -46,8 +46,9 @@ first, never deleted.
 | `bootstrap.sh orca` | Validates and loads the bundled Agent Pod plugin into an existing Orca installation. Worker access requires explicit approval. |
 | `bootstrap.sh agents` | Link common instructions and skills for Claude, Codex, OpenCode, Gemini and Copilot CLI; no provider configuration or credentials are modified. |
 | `bootstrap.sh agents-skills` | Install missing portable third-party catalog skills into the common directory and share them. |
+| `bootstrap.sh agents-office [--check]` | Install or validate the isolated office toolchain and portable provider-neutral document skills. |
 | `bootstrap.sh execution [--check]` | Apply or inspect shared lifecycle observers and read-only MCP provider adapters. |
-| `bootstrap.sh all` | Apps, home, macOS, Claude (including shared agents), shared execution, Orca. |
+| `bootstrap.sh all` | Apps, home, macOS, Claude (including shared agents), portable office toolchain, shared execution, Orca. |
 | `bootstrap.sh check` | Lists what differs from the repository: missing apps, missing links, macOS settings, the Claude CLI. Exits 1 if anything needs fixing. Notes, which need no fix, cover apps installed outside the Brewfile, `versions.lock` drift and uncommitted changes. |
 | `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. |
 

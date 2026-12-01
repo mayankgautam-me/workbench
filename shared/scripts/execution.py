@@ -131,7 +131,7 @@ def run(apply):
         try: out[p+"-mcp"]=mcp_cli(p,apply)
         except (OSError,subprocess.TimeoutExpired):out[p+"-mcp"]="unavailable"
     cap=json.loads((ROOT/"capabilities.json").read_text())
-    return {"providers":{k:{**v,"installed":bool(shutil.which(v["cli"]))} for k,v in cap["providers"].items()},"orcaInstalled":bool(shutil.which("orca")),"adapters":out,"note":"Configured is not runtime verification; restart clients and review native hook permissions."}
+    return {"providers":{k:{**v,"installed":bool(shutil.which(v["cli"]))} for k,v in cap["providers"].items()},"orcaInstalled":bool(shutil.which("orca")),"officeEnvironmentPresent":(HOME/".local/share/workbench/office-venv/bin/python").is_file(),"adapters":out,"note":"Configured is not runtime verification; restart clients and review native hook permissions."}
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
