@@ -63,3 +63,51 @@ SH
   [ -L "$(find "$HOME/.workbench-backup" -type l -name claude)" ]
   [ -x "$HOME/.local/share/claude/versions/legacy" ]
 }
+
+@test "already enrolled owners skip recovery prompts even after a machine rename" {
+  export SE_PUB=age1testse DEV_PUB=age1testdev
+  mkdir -p "$HOME/.config/project-standard/age" "$HOME/.ssh"
+  touch "$HOME/.config/project-standard/age/se.txt" "$HOME/.ssh/id_ed25519"
+  for owner in fabrolabs-innovations i2sage-technologies mayankgautam-me; do
+    checkout="$HOME/.secrets-$owner"
+    git init -q "$checkout"
+    mkdir -p "$checkout/recipients/se" "$checkout/recipients/dev" "$checkout/project"
+    printf '%s\n' "$SE_PUB" > "$checkout/recipients/se/old-name.txt"
+    printf '%s\n' "$DEV_PUB" > "$checkout/recipients/dev/old-name.txt"
+    printf 'sops_age__list_0__map_recipient=%s\nsops_age__list_1__map_recipient=%s\n' "$SE_PUB" "$DEV_PUB" > "$checkout/project/common.env.sops"
+    printf 'sops_age__list_0__map_recipient=%s\n' "$SE_PUB" > "$checkout/project/production.env.sops"
+    git -C "$checkout" add .
+    git -C "$checkout" -c user.name=Test -c user.email=test@example.com commit -qm fixture
+  done
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" > "$BATS_TEST_TMPDIR/functions.zsh"
+  run /bin/zsh -c '
+    source "$1"
+    age-plugin-se() { say "$SE_PUB"; }
+    security() { say fake-test-key; }
+    age-keygen() { cat >/dev/null; say "$DEV_PUB"; }
+    confirm() { say "UNEXPECTED PROMPT: $1"; return 1; }
+    step_secrets_setup
+  ' _ "$BATS_TEST_TMPDIR/functions.zsh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"All secrets repositories are already enrolled"* ]]
+  [[ "$output" != *"UNEXPECTED PROMPT"* ]]
+  [ "$(cat "$STAGE_LOG")" = secrets-doctor ]
+}
+
+@test "registered keys without required file recipient coverage are not treated as fully enrolled" {
+  checkout="$HOME/fixture"
+  git init -q "$checkout"
+  mkdir -p "$checkout/recipients/se" "$checkout/recipients/dev" "$checkout/project"
+  printf '%s\n' age1testse > "$checkout/recipients/se/old.txt"
+  printf '%s\n' age1testdev > "$checkout/recipients/dev/old.txt"
+  printf 'sops_age__list_0__map_recipient=age1testse\n' > "$checkout/project/common.env.sops"
+  git -C "$checkout" add .
+  git -C "$checkout" -c user.name=Test -c user.email=test@example.com commit -qm fixture
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" > "$BATS_TEST_TMPDIR/functions.zsh"
+  run /bin/zsh -c '
+    source "$1"
+    [[ "$(secrets_registered_host "$HOME/fixture" age1testse age1testdev)" == old ]]
+    ! secrets_recipient_coverage "$HOME/fixture" age1testse age1testdev
+  ' _ "$BATS_TEST_TMPDIR/functions.zsh"
+  [ "$status" -eq 0 ]
+}

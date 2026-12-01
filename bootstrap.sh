@@ -479,68 +479,134 @@ run_secrets() {
   return "$overall"
 }
 
+# Look only at committed public recipient metadata. Never decrypt a secret here.
+# Match keys rather than machine names (a Mac may have been renamed).
+secrets_registered_host() {
+  local checkout=$1 se_pub=$2 dev_pub=$3 tree file host
+  [[ -n $se_pub && -n $dev_pub && ! -L $checkout && -d $checkout/.git ]] || return 1
+  tree=$(git -C "$checkout" ls-tree -rz --name-only HEAD -- recipients/se) || return 1
+  for file in ${(0)tree}; do
+    [[ $file == recipients/se/*.txt ]] || continue
+    host=${file#recipients/se/}
+    host=${host%.txt}
+    [[ $host =~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' ]] || continue
+    if [[ $(git -C "$checkout" show "HEAD:$file" 2>/dev/null) == "$se_pub" &&
+          $(git -C "$checkout" show "HEAD:recipients/dev/$host.txt" 2>/dev/null) == "$dev_pub" ]]; then
+      say "$host"
+      return 0
+    fi
+  done
+  return 1
+}
+
+secrets_recipient_coverage() {
+  local checkout=$1 se_pub=$2 dev_pub=$3 tree file recipients
+  tree=$(git -C "$checkout" ls-tree -rz --name-only HEAD) || return 1
+  for file in ${(0)tree}; do
+    [[ $file == */*.sops && $file != recipients/* ]] || continue
+    if [[ $file == *.env.sops ]]; then
+      recipients=$(git -C "$checkout" show "HEAD:$file" |
+        awk '/^sops_.*__map_recipient=age1[0-9a-z]+$/ { print substr($0, index($0, "=") + 1) }') || return 1
+    else
+      recipients=$(git -C "$checkout" show "HEAD:$file" |
+        jq -r '.sops | (.age[]?, .key_groups[]?.age[]?) | .recipient | select(type == "string")') || return 1
+    fi
+    grep -qxF "$se_pub" <<< "$recipients" || return 1
+    if [[ $file == */common.env.sops || $file == */local.env.sops ]]; then
+      grep -qxF "$dev_pub" <<< "$recipients" || return 1
+    fi
+  done
+}
+
 # The guided path never overwrites a hostname registered to another Mac.
 # The existing commands remain available for deliberate manual maintenance.
 step_secrets_setup() {
   set +x
-  local host default_host owner checkout se_pub dev_pub branch remote failed=0
+  local host default_host owner checkout se_pub='' dev_pub='' branch remote failed=0 new_host='' registered
+  local -a owners=(fabrolabs-innovations i2sage-technologies mayankgautam-me) pending=()
   local identity="$HOME/.config/project-standard/age/se.txt"
-  confirm "Enroll this Mac in the encrypted secrets repositories and update their recipients? This requires offline recovery keys and pushes changes to GitHub." || { say "Secrets enrollment skipped"; return 0; }
-  default_host=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
-  read -r "host?Unique machine label [$default_host]: "
-  host=${host:-$default_host}
-  [[ $host =~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' ]] || { say "Invalid machine label"; return 2; }
-  for owner in fabrolabs-innovations i2sage-technologies mayankgautam-me; do
-    confirm "Set up $owner/secrets?" || continue
+  if [[ -r $identity ]]; then
+    se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
+  fi
+  dev_pub=$(security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" -w 2>/dev/null | age-keygen -y 2>/dev/null || true)
+  for owner in "${owners[@]}"; do
     checkout="$HOME/.secrets-$owner"
-    if [[ ! -e $checkout && ! -L $checkout ]]; then
-      if ! (umask 077; git clone --quiet "https://github.com/$owner/secrets.git" "$checkout"); then
-        failed=1; continue
+    if registered=$(secrets_registered_host "$checkout" "$se_pub" "$dev_pub"); then
+      if secrets_recipient_coverage "$checkout" "$se_pub" "$dev_pub"; then
+        say "  $owner: already enrolled ($registered), local recipient coverage verified"
+        continue
       fi
-    fi
-    if [[ -L $checkout || ! -d $checkout/.git ]] ||
-       ! remote=$(git -C "$checkout" remote get-url origin) ||
-       [[ $remote != "https://github.com/$owner/secrets.git" && $remote != "git@github.com:$owner/secrets.git" ]]; then
-      say "Unexpected secrets checkout; refusing to modify $checkout."
-      failed=1; continue
-    fi
-    if [[ -n $(git -C "$checkout" status --porcelain) ]] ||
-       ! branch=$(git -C "$checkout" symbolic-ref --short HEAD) ||
-       ! git -C "$checkout" pull --ff-only origin "$branch"; then
-      say "Secrets checkout needs manual attention: $owner"
-      failed=1; continue
-    fi
-    se_pub=''
-    dev_pub=''
-    if [[ -r $identity ]]; then
-      se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
-    fi
-    dev_pub=$(security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" -w 2>/dev/null | age-keygen -y 2>/dev/null || true)
-    if [[ -e "$checkout/recipients/se/$host.txt" || -e "$checkout/recipients/dev/$host.txt" ]]; then
-      if [[ -z $se_pub || -z $dev_pub ||
-            ! -f "$checkout/recipients/se/$host.txt" || ! -f "$checkout/recipients/dev/$host.txt" ||
-            "$(<"$checkout/recipients/se/$host.txt")" != "$se_pub" ||
-            "$(<"$checkout/recipients/dev/$host.txt")" != "$dev_pub" ]]; then
-        say "Machine label $host is already registered to different keys in $owner; choose a new label."
-        failed=1; continue
-      fi
-      say "This Mac already has matching registered keys in $owner."
-      confirm "Update encrypted file recipients using the offline recovery key (skip if already completed)?" || continue
+      say "  $owner: already registered ($registered), recipient update needed"
     else
-      if ! zsh "$repo/bootstrap.sh" secrets-enroll "$owner" --host "$host"; then failed=1; continue; fi
+      say "  $owner: enrollment not verified locally"
     fi
-    if ! zsh "$repo/bootstrap.sh" secrets-add-machine "$owner" "$host" --recovery-key; then failed=1; continue; fi
-    # The legacy command reports local commit success even when its push fails.
-    if ! remote=$(git -C "$checkout" ls-remote origin "refs/heads/$branch") ||
-       [[ ${remote%%$'\t'*} != $(git -C "$checkout" rev-parse HEAD) ]]; then
-      say "Secrets changes for $owner are not verified on GitHub; check the push."
-      failed=1
-    fi
+    pending+=("$owner")
   done
+  if (( ${#pending} == 0 )); then
+    say "All secrets repositories are already enrolled. No recovery keys or enrollment needed."
+  elif confirm "Set up or complete enrollment for ${#pending} remaining secrets repositories? This may require offline recovery keys and pushes changes to GitHub."; then
+    for owner in "${pending[@]}"; do
+      confirm "Set up $owner/secrets?" || continue
+      checkout="$HOME/.secrets-$owner"
+      if [[ ! -e $checkout && ! -L $checkout ]]; then
+        if ! (umask 077; git clone --quiet "https://github.com/$owner/secrets.git" "$checkout"); then
+          failed=1; continue
+        fi
+      fi
+      if [[ -L $checkout || ! -d $checkout/.git ]] ||
+         ! remote=$(git -C "$checkout" remote get-url origin) ||
+         [[ $remote != "https://github.com/$owner/secrets.git" && $remote != "git@github.com:$owner/secrets.git" ]]; then
+        say "Unexpected secrets checkout; refusing to modify $checkout."
+        failed=1; continue
+      fi
+      if [[ -n $(git -C "$checkout" status --porcelain) ]] ||
+         ! branch=$(git -C "$checkout" symbolic-ref --short HEAD) ||
+         ! git -C "$checkout" pull --ff-only origin "$branch"; then
+        say "Secrets checkout needs manual attention: $owner"
+        failed=1; continue
+      fi
+      # Re-read identities and registration after syncing or enrolling another owner.
+      se_pub=''
+      dev_pub=''
+      if [[ -r $identity ]]; then
+        se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
+      fi
+      dev_pub=$(security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" -w 2>/dev/null | age-keygen -y 2>/dev/null || true)
+      if registered=$(secrets_registered_host "$checkout" "$se_pub" "$dev_pub"); then
+        host=$registered
+        if secrets_recipient_coverage "$checkout" "$se_pub" "$dev_pub"; then
+          say "  $owner: already enrolled after sync; no changes needed"
+          continue
+        fi
+        confirm "Update file recipients for existing enrollment $host?" || continue
+      else
+        if [[ -z $new_host ]]; then
+          default_host=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
+          read -r "new_host?Unique machine label [$default_host]: "
+          new_host=${new_host:-$default_host}
+          [[ $new_host =~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' ]] || { say "Invalid machine label"; return 2; }
+        fi
+        host=$new_host
+        if [[ -e "$checkout/recipients/se/$host.txt" || -e "$checkout/recipients/dev/$host.txt" ]]; then
+          say "Machine label $host is already registered in $owner; choose a new label."
+          failed=1; continue
+        fi
+        if ! zsh "$repo/bootstrap.sh" secrets-enroll "$owner" --host "$host"; then failed=1; continue; fi
+      fi
+      if ! zsh "$repo/bootstrap.sh" secrets-add-machine "$owner" "$host" --recovery-key; then failed=1; continue; fi
+      if ! remote=$(git -C "$checkout" ls-remote origin "refs/heads/$branch") ||
+         [[ ${remote%%$'\t'*} != $(git -C "$checkout" rev-parse HEAD) ]]; then
+        say "Secrets changes for $owner are not verified on GitHub; check the push."
+        failed=1
+      fi
+    done
+  else
+    say "Secrets enrollment skipped"
+  fi
   zsh "$repo/bootstrap.sh" secrets-doctor || failed=1
   if [[ -e "$HOME/.ssh/id_ed25519" || -L "$HOME/.ssh/id_ed25519" ]]; then
     say "Existing personal SSH key kept."
-  elif confirm "Restore your personal SSH key from the encrypted backup?"; then
+  elif [[ -d "$HOME/.secrets-mayankgautam-me/.git" ]] && confirm "Restore your personal SSH key from the encrypted backup?"; then
     zsh "$repo/bootstrap.sh" secrets-restore-ssh || failed=1
   fi
   return "$failed"

@@ -80,6 +80,38 @@ def matches(dest, owner, name):
         f"ssh://git@github.com/{owner}/{name}".lower()}
 
 
+
+def checkout_ready(dest, owner, name, require_clean=False):
+    """Check existing Git metadata without fetching, resetting or changing files."""
+    if not matches(dest, owner, name):
+        return False
+    try:
+        if output("git", "-C", str(dest), "rev-parse", "--is-inside-work-tree") != "true":
+            return False
+        if require_clean:
+            # A failed clone may leave a valid origin but an incomplete checkout.
+            # Only reconcile a command error when HEAD exists and tracked files are intact.
+            output("git", "-C", str(dest), "rev-parse", "--verify", "HEAD")
+            return not output("git", "--no-optional-locks", "-C", str(dest), "status", "--porcelain", "--untracked-files=no")
+        return True
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
+def expected_email(owner, folder):
+    if owner.lower() in ALIASES:
+        return output("git", "config", "--file", str(CONFIG / folder.lower()), "user.email")
+    return None
+
+
+def email_matches(dest, email):
+    if email is None:
+        return True
+    try:
+        return output("git", "-C", str(dest), "config", "user.email") == email
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
 def clones(check=False):
     saved = json.loads(STATE.read_text()) if STATE.exists() else {}
     if check and not saved:
@@ -103,31 +135,70 @@ def clones(check=False):
             return
         STATE.parent.mkdir(parents=True, exist_ok=True)
         os.umask(0o077)
-        STATE.write_text(json.dumps({"root": str(root), "login": login}) + "\n")
+    # Preserve failed-clone markers for this root and account, so a later check
+    # cannot mistake an incomplete Git directory for a successful clone.
+    incomplete = set(saved.get("incomplete", [])) if (
+        saved.get("root") == str(root) and saved.get("login", "").lower() == login.lower()
+    ) else set()
+
+    def save():
+        if not check:
+            state = {"root": str(root), "login": login}
+            if incomplete:
+                state["incomplete"] = sorted(incomplete)
+            STATE.write_text(json.dumps(state) + "\n")
+
+    save()
     failures = 0
     for owner, name, folder in repos:
         dest = root / folder / name
+        label = f"{folder}/{name}"
         if (root / folder).is_symlink() or root.is_symlink():
             failures += 1
             print(f"  conflict: {folder} is a symlink")
             continue
-        if matches(dest, owner, name):
+        try:
+            email = expected_email(owner, folder)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"  {label}: could not read organization Git identity: {exc}", file=sys.stderr)
+            failures += 1
+            continue
+        if checkout_ready(dest, owner, name, require_clean=label in incomplete):
+            incomplete.discard(label)
+            if not email_matches(dest, email):
+                print(f"  {label}: Git email differs from the configured organization identity (existing checkout kept)")
+                failures += 1
             continue
         if check or dest.exists() or dest.is_symlink():
-            print(f"  missing or conflicting checkout: {folder}/{name}")
+            if label in incomplete:
+                print(f"  {label}: previous clone failed; inspect the existing checkout, no files changed")
+            else:
+                print(f"  missing or conflicting checkout: {label}")
             failures += 1
             continue
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
             run("git", "clone", "--", f"https://github.com/{owner}/{name}.git", str(dest))
-            if owner.lower() in ALIASES:
-                email = output("git", "config", "--file", str(CONFIG / folder.lower()), "user.email")
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"  {label}: clone command failed: {exc}", file=sys.stderr)
+            if not checkout_ready(dest, owner, name, require_clean=True):
+                incomplete.add(label)
+                save()
+                failures += 1
+                continue
+            print(f"  {label}: checkout verified despite clone command error")
+        try:
+            if email and not email_matches(dest, email):
                 run("git", "-C", str(dest), "config", "--local", "user.email", email)
-        except (OSError, subprocess.CalledProcessError):
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"  {label}: Git identity configuration failed: {exc}", file=sys.stderr)
+        if not checkout_ready(dest, owner, name) or not email_matches(dest, email):
+            print(f"  {label}: checkout or Git identity verification failed")
             failures += 1
+    save()
     print(f"Repository setup: {len(repos) - failures}/{len(repos)} available")
     if failures:
-        raise ValueError("Some checkouts need attention")
+        raise ValueError("Some checkouts need attention; see the repository-specific messages above")
 
 
 if __name__ == "__main__":

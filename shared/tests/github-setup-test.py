@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -52,7 +53,7 @@ class GitHubSetup(unittest.TestCase):
             root = Path(tmp).resolve()
             state = root / "local" / "state.json"
             repos = [("me", "existing", "Personal"), ("me", "new", "Personal")]
-            with patch.object(setup, "STATE", state), patch.object(setup, "inventory", return_value=("me", repos)), patch.object(setup.sys.stdin, "isatty", return_value=True), patch("builtins.input", return_value=tmp), patch.object(setup, "confirm", return_value=True), patch.object(setup, "matches", side_effect=[True, False]), patch.object(setup, "run") as run:
+            with patch.object(setup, "STATE", state), patch.object(setup, "inventory", return_value=("me", repos)), patch.object(setup.sys.stdin, "isatty", return_value=True), patch("builtins.input", return_value=tmp), patch.object(setup, "confirm", return_value=True), patch.object(setup, "checkout_ready", side_effect=[True, False, True]), patch.object(setup, "run") as run:
                 original_umask = setup.os.umask(0o077)
                 try:
                     setup.clones()
@@ -60,6 +61,30 @@ class GitHubSetup(unittest.TestCase):
                     setup.os.umask(original_umask)
             run.assert_called_once_with("git", "clone", "--", "https://github.com/me/new.git", str(root / "Personal/new"))
             self.assertEqual(json.loads(state.read_text()), {"root": str(root), "login": "me"})
+
+    def test_clone_error_is_reconciled_only_when_checkout_verified(self):
+        for recovered in (True, False):
+            with self.subTest(recovered=recovered), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                state = root / "state.json"
+                with patch.object(setup, "STATE", state), patch.object(setup, "inventory", return_value=("me", [("me", "new", "Personal")])), patch.object(setup.sys.stdin, "isatty", return_value=True), patch("builtins.input", return_value=tmp), patch.object(setup, "confirm", return_value=True), patch.object(setup, "checkout_ready", side_effect=[False, recovered, recovered]) as ready, patch.object(setup, "run", side_effect=subprocess.CalledProcessError(128, ["git", "clone"])):
+                    old_umask = setup.os.umask(0o077)
+                    try:
+                        if recovered:
+                            setup.clones()
+                        else:
+                            with self.assertRaises(ValueError):
+                                setup.clones()
+                    finally:
+                        setup.os.umask(old_umask)
+                ready.assert_any_call(root / "Personal/new", "me", "new", require_clean=True)
+                saved = json.loads(state.read_text())
+                self.assertEqual(saved.get("incomplete", []), [] if recovered else ["Personal/new"])
+                if not recovered:
+                    with patch.object(setup, "STATE", state), patch.object(setup, "inventory", return_value=("me", [("me", "new", "Personal")])), patch.object(setup, "checkout_ready", return_value=False) as verify:
+                        with self.assertRaises(ValueError):
+                            setup.clones(check=True)
+                        verify.assert_called_once_with(root / "Personal/new", "me", "new", require_clean=True)
 
     def test_paths(self):
         for invalid in (".", "..", "../test", "a/b"):

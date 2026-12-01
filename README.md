@@ -31,12 +31,15 @@ most people will want.
    - Signs in to GitHub using the browser if needed and configures Git credentials.
    - Offers to enable Touch ID for sudo using Apple's `sudo_local` file, after
      explicit confirmation. The script prints a rollback command.
-   - Offers secrets enrollment for each configured owner; asks for a unique machine
+   - Checks local committed enrollment and encrypted-file recipient metadata for
+     each configured owner first. Skips already enrolled owners, including renamed
+     Macs; otherwise offers enrollment or completion and asks for a unique machine
      label, hidden offline recovery keys, and optional SSH restoration. Existing
      SSH keys are kept. Do not run this in a recorded agent terminal.
    - Asks for a repository root (default `~/Projects`) and confirmation before
      cloning GitHub repositories into `Personal/`, `Fabrolabs/`, `I2Sage/`,
-     or other owner-name folders. Existing matching checkouts are kept as-is.
+     or other owner-name folders. Existing matching checkouts are kept as-is. Clone errors identify the affected
+     repository; incomplete clones remain flagged by the final check until repaired.
      Secrets repos and the already-cloned Workbench are excluded.
    - Installs shared agent tooling, Claude setup, and loads Agent Pod in Orca.
      When asked, quit Orca to apply preferences, then approve its plugin in Orca.
@@ -101,7 +104,7 @@ Secrets commands target `fabrolabs-innovations`, `i2sage-technologies`, and
 `mayankgautam-me` by default. Prefix any command with `OWNER=<github-owner>`
 to target one repo. For example, `OWNER=mayankgautam-me zsh ~/.workbench/bootstrap.sh secrets-doctor`.
 
-The guided setup runs these steps when you opt in. For manual setup on a fresh Mac, use a hostname label distinct from the old enrollment:
+The guided setup first checks whether both local identities are already registered and covered by the committed encrypted files. Only owners needing setup or recipient updates prompt for enrollment or recovery. It does not decrypt any secret during detection. For manual setup on a fresh Mac, use a hostname label distinct from the old enrollment:
 
 ```zsh
 zsh ~/.workbench/bootstrap.sh secrets-enroll --host NEW_HOST

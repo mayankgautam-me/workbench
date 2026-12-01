@@ -64,6 +64,8 @@ needs: [skills, settings]
 - [x] Images of each mod in the READMEs, kept in `docs/screenshots`: generated from the mods' own output with demo content, by `docs/screenshots/make/make.sh` {#docs-screenshots}
 - [x] Guided bootstrap: GitHub authentication and owner-grouped clones, secrets enrollment, Touch ID, Orca and consolidated verification {#bootstrap-guided}
 - [x] Install Claude Code through Homebrew, retire the legacy native CLI link safely, and verify bootstrap {#bootstrap-claude-brew}
+- [x] Detect existing secrets enrollment and recipient coverage before prompting, and skip fully enrolled owners {#bootstrap-secrets-preflight}
+- [x] Reconcile GitHub clone results with checkout verification and report exact failures {#bootstrap-clone-verification}
 - [ ] Run it end to end on a second machine: waits on you, there is no second machine here {#bootstrap-second-machine}
 
 ## Status band {#status-band}
