@@ -1,5 +1,5 @@
 #!/bin/bash
-# Portable Dock layout. Run via defaults.sh (which restarts Dock after applying).
+# Optional saved Dock layout. Run explicitly, then restart Dock; defaults.sh preserves pins.
 set -euo pipefail
 mode=${1:-apply}
 if [[ $mode != apply && $mode != --check ]]; then

@@ -9,6 +9,7 @@
 #   home     link home/ into ~, then install the mise runtimes
 #   macos    macOS settings and the Terminal profile
 #   agents [--check]  link shared instructions and skills for compatible providers
+#   agents-skills      install the portable third-party skill catalog and share it
 #   claude   link claude/ into ~/.claude, install the Claude Code CLI, skills and plugins
 #   orca     load the bundled Agent Pod plugin into an existing Orca installation
 #   orca-preferences [--check]  apply the minimal preset with Orca closed, or check drift
@@ -184,13 +185,8 @@ step_claude() {
   fi
   path=("$HOME/.local/bin" $path)
 
-  # Third-party skills that are not installed yet.
-  local sk
-  grep -vE '^\s*(#|$)' "$repo/claude/skills.txt" | while read -r sk; do
-    [[ -e $claude_home/skills/${sk##*@} ]] && continue
-    say "  skill: $sk"
-    mise exec node -- npx -y skills add "$sk" -g -y -a claude-code >/dev/null || say "  failed: $sk"
-  done
+  # Install portable third-party skills once for every provider.
+  zsh "$repo/shared/scripts/install-catalog.sh"
 
   # Marketplaces, then every enabled plugin that is not installed. The mods' marketplace is the
   # ~/.claude/mods link, so its path is the same on every Mac and is not kept in settings.json.
@@ -606,6 +602,7 @@ case $cmd in
   home)   hooks_path; step_home ;;
   macos)  step_macos ;;
   agents) step_agents "${2:-apply}" ;;
+  agents-skills) zsh "$repo/shared/scripts/install-catalog.sh" ;;
   claude) hooks_path; step_claude ;;
   orca)   step_orca ;;
   orca-preferences) shift; zsh "$repo/orca/apply-preferences.sh" "$@" ;;

@@ -11,7 +11,7 @@ profile="Tokyo Night"
 
 # domain | key | type | value
 settings=(
-  # Dock: compact, fast, pinned apps visible, no artificial spacers.
+  # Dock: compact, fast, editable app pins, no recent-app section.
   "com.apple.dock|orientation|string|bottom"
   "com.apple.dock|autohide|bool|true"
   "com.apple.dock|autohide-delay|float|0"
@@ -20,7 +20,7 @@ settings=(
   "com.apple.dock|magnification|bool|false"
   "com.apple.dock|largesize|int|56"
   "com.apple.dock|mineffect|string|scale"
-  "com.apple.dock|show-recents|bool|true"
+  "com.apple.dock|show-recents|bool|false"
   "com.apple.dock|show-process-indicators|bool|true"
   "com.apple.dock|minimize-to-application|bool|true"
   "com.apple.dock|launchanim|bool|true"
@@ -30,7 +30,7 @@ settings=(
   "com.apple.dock|single-app|bool|false"
   "com.apple.dock|size-immutable|bool|true"
   "com.apple.dock|position-immutable|bool|true"
-  "com.apple.dock|contents-immutable|bool|true"
+  "com.apple.dock|contents-immutable|bool|false"
   # Mission Control and Hot Corners.
   "com.apple.dock|expose-animation-duration|float|0.15"
   "com.apple.dock|expose-group-apps|bool|true"
@@ -171,7 +171,7 @@ if [[ "$mode" == --check ]]; then
     fi
   done
   check_finder_views || diff=1
-  bash "$here/dock-layout.sh" --check || diff=1
+  # Dock pins are user-managed, not preference drift.
   exit "$diff"
 fi
 
@@ -199,7 +199,7 @@ for key in "${finder_view_keys[@]}"; do
   value=$(/usr/bin/plutil -extract "$key" xml1 -o - "$here/finder-views.plist")
   defaults write com.apple.finder "$key" "$value" || failed+=("com.apple.finder $key")
 done
-bash "$here/dock-layout.sh" apply || failed+=("Dock layout")
+# Preserve the user-managed pinned apps and stacks. dock-layout.sh is opt-in.
 
 killall Dock Finder SystemUIServer 2>/dev/null || true
 echo "macOS settings applied. Log out and back in for keyboard, trackpad, Spaces and network browsing changes."

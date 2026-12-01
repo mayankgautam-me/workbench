@@ -70,3 +70,87 @@ setup() {
   [ -L "$XDG_CONFIG_HOME/opencode/AGENTS.md" ]
   [ -L "$COPILOT_HOME/copilot-instructions.md" ]
 }
+@test "all common installed skills are discovered dynamically and shared" {
+  mkdir -p "$HOME/.agents/skills/example" "$HOME/.agents/skills/.hidden" "$HOME/.agents/skills/collection/nested"
+  printf '%s\n' example > "$HOME/.agents/skills/example/SKILL.md"
+  touch "$HOME/.agents/skills/.hidden/SKILL.md" "$HOME/.agents/skills/collection/nested/SKILL.md"
+  run zsh "$ROOT/shared/scripts/link-providers.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Shared skills: 3"* ]]
+  for provider in .claude .gemini; do
+    [ -L "$HOME/$provider/skills/example" ]
+    [ ! -e "$HOME/$provider/skills/.hidden" ]
+    [ ! -e "$HOME/$provider/skills/collection" ]
+  done
+  printf '%s\n' updated > "$HOME/.agents/skills/example/SKILL.md"
+  [ "$(cat "$HOME/.claude/skills/example/SKILL.md")" = updated ]
+  mkdir -p "$HOME/.agents/skills/another"
+  echo another > "$HOME/.agents/skills/another/SKILL.md"
+  run zsh "$ROOT/shared/scripts/link-providers.sh" --check
+  [ "$status" -eq 1 ]
+  [ ! -e "$HOME/.claude/skills/another" ]
+  run zsh "$ROOT/shared/scripts/link-providers.sh"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.claude/skills/another" ]
+}
+@test "identical provider copies are backed up and consolidated" {
+  mkdir -p "$HOME/.agents/skills/example" "$HOME/.claude/skills/example" "$HOME/.config/opencode/skills/example"
+  echo same > "$HOME/.agents/skills/example/SKILL.md"
+  cp "$HOME/.agents/skills/example/SKILL.md" "$HOME/.claude/skills/example/"
+  cp "$HOME/.agents/skills/example/SKILL.md" "$HOME/.config/opencode/skills/example/"
+  run zsh "$ROOT/shared/scripts/link-providers.sh"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.claude/skills/example" ]
+  [ -L "$HOME/.config/opencode/skills/example" ]
+  [ "$(cat "$HOME"/.workbench-backup/agents-*/.claude/skills/example/SKILL.md)" = same ]
+}
+@test "different provider skills and private collections are preserved and conflicts reported" {
+  mkdir -p "$HOME/.agents/skills/example" "$HOME/.claude/skills/example" "$HOME/.claude/skills/synced/private"
+  echo common > "$HOME/.agents/skills/example/SKILL.md"
+  echo custom > "$HOME/.claude/skills/example/SKILL.md"
+  echo private > "$HOME/.claude/skills/synced/private/SKILL.md"
+  run zsh "$ROOT/shared/scripts/link-providers.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"skill conflict (kept unchanged)"* ]]
+  [ "$(cat "$HOME/.claude/skills/example/SKILL.md")" = custom ]
+  [ ! -e "$HOME/.agents/skills/private" ]
+  [ ! -e "$HOME/.gemini/skills/private" ]
+}
+@test "common skill links to an existing provider directory never create symlink cycles" {
+  mkdir -p "$HOME/.agents/skills" "$HOME/.claude/skills/example"
+  echo example > "$HOME/.claude/skills/example/SKILL.md"
+  ln -s "$HOME/.claude/skills/example" "$HOME/.agents/skills/example"
+  run zsh "$ROOT/shared/scripts/link-providers.sh"
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.claude/skills/example" ]
+  [ "$(cat "$HOME/.agents/skills/example/SKILL.md")" = example ]
+  [ "$(cat "$HOME/.gemini/skills/example/SKILL.md")" = example ]
+}
+@test "catalog installer installs missing selected skills once and links them" {
+  mkdir -p "$HOME/bin"
+  cat > "$HOME/bin/mise" <<'MOCK'
+#!/bin/bash
+printf '%s\n' "$*" >> "$HOME/install-calls"
+while [ "$#" -gt 0 ] && [ "$1" != -s ]; do shift; done
+shift
+for name in "$@"; do
+  mkdir -p "$HOME/.agents/skills/$name"
+  printf 'name: %s\n' "$name" > "$HOME/.agents/skills/$name/SKILL.md"
+done
+MOCK
+  chmod +x "$HOME/bin/mise"
+  export PATH="$HOME/bin:$PATH"
+  run zsh "$ROOT/shared/scripts/install-catalog.sh"
+  [ "$status" -eq 0 ]
+  while IFS= read -r item; do
+    [[ -z "$item" || "$item" == \#* ]] && continue
+    name="${item##*@}"
+    [ -f "$HOME/.agents/skills/$name/SKILL.md" ]
+    [ -L "$HOME/.claude/skills/$name" ]
+    [ -L "$HOME/.gemini/skills/$name" ]
+  done < "$ROOT/shared/skills.txt"
+  before=$(wc -l < "$HOME/install-calls")
+  run zsh "$ROOT/shared/scripts/install-catalog.sh"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$HOME/install-calls")" = "$before" ]
+}

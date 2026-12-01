@@ -1,16 +1,17 @@
-# Optional third-party catalog (owner/repo@skill), one per line. Claude bootstrap installs missing entries; other providers may opt in after reviewing compatibility.
-Leonxlnx/taste-skill@brandkit
+# Portable third-party catalog (owner/repo@skill or pinned GitHub tree URL@skill).
+# Six Taste skills were removed upstream; use their last compatible release tree.
+https://github.com/Leonxlnx/taste-skill/tree/f6831c5df8ad546c2567535442f1691a823868e3/skills/brandkit@brandkit
 Leonxlnx/taste-skill@design-taste-frontend
-Leonxlnx/taste-skill@high-end-visual-design
-Leonxlnx/taste-skill@industrial-brutalist-ui
-Leonxlnx/taste-skill@minimalist-ui
-Leonxlnx/taste-skill@redesign-existing-projects
-Leonxlnx/taste-skill@stitch-design-taste
+https://github.com/Leonxlnx/taste-skill/tree/f6831c5df8ad546c2567535442f1691a823868e3/skills/soft-skill@high-end-visual-design
+https://github.com/Leonxlnx/taste-skill/tree/f6831c5df8ad546c2567535442f1691a823868e3/skills/brutalist-skill@industrial-brutalist-ui
+https://github.com/Leonxlnx/taste-skill/tree/f6831c5df8ad546c2567535442f1691a823868e3/skills/minimalist-skill@minimalist-ui
+https://github.com/Leonxlnx/taste-skill/tree/f6831c5df8ad546c2567535442f1691a823868e3/skills/redesign-skill@redesign-existing-projects
+https://github.com/Leonxlnx/taste-skill/tree/f6831c5df8ad546c2567535442f1691a823868e3/skills/stitch-skill@stitch-design-taste
 aklofas/kicad-happy@bom
 aklofas/kicad-happy@jlcpcb
 aklofas/kicad-happy@kicad
 aklofas/kicad-happy@pcbway
-cloudflare/security-audit-skill@security-audit
+# Not auto-installed: cloudflare/security-audit-skill@security-audit (includes a full vulnerability reproduction and penetration-testing workflow).
 jeffallan/claude-skills@embedded-systems
 mattpocock/skills@research
 mindrally/skills@mqtt-development

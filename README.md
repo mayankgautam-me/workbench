@@ -45,6 +45,7 @@ first, never deleted.
 | `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Anthropic's installer, then the missing skills and plugins. |
 | `bootstrap.sh orca` | Validates and loads the bundled Agent Pod plugin into an existing Orca installation. Worker access requires explicit approval. |
 | `bootstrap.sh agents` | Link common instructions and skills for Claude, Codex, OpenCode, Gemini and Copilot CLI; no provider configuration or credentials are modified. |
+| `bootstrap.sh agents-skills` | Install missing portable third-party catalog skills into the common directory and share them. |
 | `bootstrap.sh all` | Apps, home, macOS, Claude (including shared agents), Orca. |
 | `bootstrap.sh check` | Lists what differs from the repository: missing apps, missing links, macOS settings, the Claude CLI. Exits 1 if anything needs fixing. Notes, which need no fix, cover apps installed outside the Brewfile, `versions.lock` drift and uncommitted changes. |
 | `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. |
@@ -54,7 +55,7 @@ refuses a commit that adds your absolute home path.
 
 ## Shared agent setup
 
-Run `zsh ~/.workbench/bootstrap.sh agents` to link the same instructions and skills for supported coding tools. Edit [shared/AGENTS.md](shared/AGENTS.md) once, and all the links see the change. New standard projects get a root `AGENTS.md` plus a Claude-compatible link. Claude retains its own hooks, routes, permissions and mods; Codex and other providers retain their own settings. See [shared/README.md](shared/README.md) for adapter details, verification and adding other providers.
+Run `zsh ~/.workbench/bootstrap.sh agents` to link the same instructions and skills for supported coding tools. Edit [shared/AGENTS.md](shared/AGENTS.md) once, and all the links see the change. Every portable skill installed in `~/.agents/skills/` is also discovered and shared automatically when the command runs. New standard projects get a root `AGENTS.md` plus a Claude-compatible link. Claude retains its own hooks, routes, permissions and mods; Codex and other providers retain their own settings. See [shared/README.md](shared/README.md) for adapter details, verification and adding other providers.
 
 ## Orca setup
 
@@ -136,11 +137,11 @@ through `includeIf` for `~/Projects/Fabrolabs/` and `~/Projects/I2Sage/`.
 **macOS** (`macos/`): The current native desktop setup is reproduced by
 `bootstrap.sh macos` and checked by `bootstrap.sh check`.
 
-- **Dock:** compact 42 pt icons, instant auto-hide, fast animations, recent apps and running
-  indicators, minimized windows on their app icons, dimmed hidden apps, locked size/position/layout,
-  no artificial spacers. Pins are restored in the saved order and the Downloads stack is recreated.
-  Missing apps are skipped; install them first if you want their pins. Applying this step replaces
-  a different pinned-app/stack layout, but never uninstalls an app or deletes a file.
+- **Dock:** compact 42 pt icons, instant auto-hide, fast animations, running indicators, minimized windows on their app icons, dimmed hidden apps, fixed size/position,
+  editable app pins, and no recent-app section. Existing pinned apps and stacks are preserved when
+  applying or checking preferences. To deliberately restore the saved pins and Downloads stack,
+  run `bash ~/.workbench/macos/dock-layout.sh apply && killall Dock` (this replaces the custom layout,
+  but never uninstalls apps or deletes files).
 - **Windows:** separate display Spaces, native edge/top/Option-drag tiling, margins, fixed Spaces
   ordering, grouped Mission Control windows and all four Hot Corners. Single-app mode stays off.
 - **Finder:** List view with Name, Date Modified, Size and Kind columns; name sorting, folders first,
@@ -156,7 +157,7 @@ through `includeIf` for `~/Projects/Fabrolabs/` and `~/Projects/I2Sage/`.
 - **Appearance:** Dark mode, plain-text TextEdit, Tokyo Night Terminal profile in Maple Mono NF.
 
 The macOS step requires no administrator privileges and only manages the named preferences,
-Finder default view dictionaries and Dock layout. It does not copy machine-specific preference
+Finder default view dictionaries. Dock layout restoration is opt-in. It does not copy machine-specific preference
 files, credentials, historical app data, or perform the previous uninstall/cleanup operations.
 Some undocumented preferences may be ignored on different macOS releases; log out and back in
 for display Spaces, keyboard/trackpad and SMB changes.

@@ -12,10 +12,13 @@ zsh ~/.workbench/bootstrap.sh agents
 zsh ~/.workbench/bootstrap.sh agents --check
 ```
 
-The first command links only the managed files and skills. Existing conflicting
-files are moved to a timestamped directory under `~/.workbench-backup/` before
-replacement; unrelated files and skills, auth, accounts, configs, hooks and
-Orca preferences are untouched. To undo an individual link, remove that symlink
+The first command links shared instructions and discovers every top-level skill
+with a `SKILL.md` in `~/.agents/skills/`. The Workbench-owned skill directories
+are also discovered automatically. Identical provider-local copies and replaced
+instruction files are backed up under `~/.workbench-backup/`. Different
+provider-local skills are preserved and reported as conflicts. System skills,
+plugin caches, synced collections, hidden directories, auth, accounts, configs,
+hooks and Orca preferences are untouched. To undo an individual link, remove that symlink
 and restore its backed-up file. Re-running is idempotent. Start a fresh agent
 session after applying the links.
 
@@ -39,6 +42,23 @@ A Codex override file takes precedence and is deliberately preserved. Custom
 harnesses or cloud agents may not read local home files; configure their instruction
 mechanism to include the project AGENTS.md or the shared file.
 
+## Share additional skills
+
+Install portable user skills into `~/.agents/skills/<name>/SKILL.md` (with their
+supporting resources alongside). Then run `bootstrap.sh agents` again to
+create compatibility links for Claude and Gemini. Codex, OpenCode, Copilot CLI
+and Cursor discover this directory directly, so additional native links are
+not needed. If a provider has its own same-named skill, the check reports a
+conflict instead of silently changing it. Tools required by a skill still need
+to be available in the active provider.
+
+Provider-owned built-ins, private synchronized skills and plugins remain local
+to their own clients. The catalog in `skills.txt` lists selected third-party packages. The normal
+sharing command does not fetch them. Install the catalog explicitly with
+`zsh ~/.workbench/bootstrap.sh agents-skills`; it installs missing entries once
+into the common directory, then links them for compatible providers. The command
+reports unavailable packages without overwriting already installed skills. Six older Taste skills are pinned to their last compatible upstream tree because the repository consolidated them. The upstream security-audit workflow is excluded from automatic installation; use defensive source review and remediation guidance instead.
+
 ## Workflows
 
 - `project-profile`: read-only stack detection. Run
@@ -47,9 +67,9 @@ mechanism to include the project AGENTS.md or the shared file.
 - `project-standard`: project scaffolding, auditing, make targets, and project
   docs. New projects use a canonical AGENTS.md and a Claude compatibility
   symlink. Existing project instruction files are never overwritten.
-- `skills.txt`: optional third-party catalog, not vendored or automatically
-  downloaded by the shared link command. Claude's existing bootstrap still
-  manages its marketplace dependencies. Provider-specific plugins, agent
+- `skills.txt`: portable third-party catalog, not vendored. Use `bootstrap.sh agents-skills`
+  to restore it; Claude bootstrap also calls this installer before setting up its
+  provider-specific marketplace dependencies. Provider-specific plugins, agent
   definitions and hooks are not portable and remain in their own adapters.
 
 ## Test

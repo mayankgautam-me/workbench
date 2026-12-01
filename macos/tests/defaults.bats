@@ -20,6 +20,8 @@ setup() {
   [ "$status" -eq 0 ]
   [ -d "$HOME/Pictures/Screenshots" ]
   [ "$(defaults read com.apple.finder AppleShowAllFiles)" = 0 ]
+  [ "$(defaults read com.apple.dock contents-immutable)" = 0 ]
+  [ "$(defaults read com.apple.dock show-recents)" = 0 ]
   [ "$(defaults read com.apple.screencapture target-screenshot)" = clipboard ]
   [ "$(defaults read com.apple.screencapture location)" = "$HOME/Pictures/Screenshots" ]
   run bash "$script" --check
@@ -29,6 +31,8 @@ setup() {
 @test "Dock layout is idempotent and preserves matching pins" {
   run bash "$script"
   [ "$status" -eq 0 ]
+  run bash "$layout" apply
+  [ "$status" -eq 0 ]
   before=$(wc -l < "$MOCK_DEFAULTS_DIR/writes.log")
   run bash "$layout" apply
   [ "$status" -eq 0 ]
@@ -37,7 +41,7 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
-@test "check detects preference and Dock layout drift without writing" {
+@test "check detects preference drift but ignores user-managed Dock pins" {
   run bash "$script"
   [ "$status" -eq 0 ]
   defaults write com.apple.finder AppleShowAllFiles -bool true
@@ -46,6 +50,19 @@ setup() {
   run bash "$script" --check
   [ "$status" -eq 1 ]
   [[ "$output" == *'AppleShowAllFiles'* ]]
-  [[ "$output" == *'Dock pinned apps'* ]]
+  [[ "$output" != *'Dock pinned apps'* ]]
   [ "$(wc -l < "$MOCK_DEFAULTS_DIR/writes.log")" = "$before" ]
+}
+
+@test "reapplying preferences preserves custom Dock apps and stacks" {
+  defaults write com.apple.dock persistent-apps '<?xml version="1.0"?><plist version="1.0"><array><string>custom-app</string></array></plist>'
+  defaults write com.apple.dock persistent-others '<?xml version="1.0"?><plist version="1.0"><array><string>custom-stack</string></array></plist>'
+  before_apps=$(defaults read com.apple.dock persistent-apps)
+  before_stacks=$(defaults read com.apple.dock persistent-others)
+  run bash "$script"
+  [ "$status" -eq 0 ]
+  [ "$(defaults read com.apple.dock persistent-apps)" = "$before_apps" ]
+  [ "$(defaults read com.apple.dock persistent-others)" = "$before_stacks" ]
+  run bash "$script" --check
+  [ "$status" -eq 0 ]
 }

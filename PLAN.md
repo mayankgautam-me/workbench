@@ -362,6 +362,7 @@ needs: [bootstrap, instructions, settings]
 - [x] Brewfile with the agreed formulas, casks and App Store apps {#workbench-brewfile}
 - [x] home/: dotfiles, XDG git config with includeIf, ssh config {#workbench-home}
 - [x] macos/: defaults.sh and the Terminal profile import {#workbench-macos}
+- [x] Unlock Dock app editing, hide recent apps and preserve user pin changes during bootstrap {#workbench-dock-editing}
 - [x] claude/: move the tracked ~/.claude files, link them back, re-add the mods marketplace {#workbench-claude}
 - [x] Drop NotchNook's hooks from settings.json {#workbench-notchnook}
 - [x] bootstrap.sh all | apps | home | macos | claude | check, and a pre-commit home-path guard {#workbench-bootstrap}
@@ -392,6 +393,11 @@ needs: [bootstrap, instructions, settings]
 - [x] Share project skills and detection with provider adapters {#shared-skills}
 - [x] Add safe bootstrap and drift checks for compatible providers {#shared-bootstrap}
 - [x] Verify local links, legacy compatibility and project scaffolding {#shared-validation}
+- [x] Discover and synchronise all common installed skills across compatible providers {#shared-all-skills}
+- [x] Verify dynamic discovery, collision handling and live links {#shared-all-skills-tests}
+- [x] Retire unused Paseo skills from the common and provider skill directories {#shared-retire-paseo}
+- [x] Restore portable third-party catalog skills into the common directory (20 installed; upstream full penetration-testing workflow excluded) {#shared-third-party}
+- [x] Verify catalog installs, provider links and reproducible bootstrap {#shared-third-party-check}
 
 ## decisions
 - 2026-11-07: every firmware build is signed with the real key, so the image tested is the image shipped; it costs a Touch ID per build
