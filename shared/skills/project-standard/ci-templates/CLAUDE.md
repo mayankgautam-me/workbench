@@ -8,7 +8,7 @@ README.md shows the calls.
 ## Where to change things
 
 - This repository is published from the project-standard skill: the source is
-  `~/.workbench/claude/skills/project-standard/ci-templates/` in the workbench repository. Change the files
+  `~/.workbench/shared/skills/project-standard/ci-templates/` in the workbench repository. Change the files
   there, never here; a change made only here is lost at the next publish.
 - Publishing a version: copy the source over this clone (`rsync -a --delete --exclude .git <source>/ ./`), commit it
   on `main` as "v<version>", tag it `v<version>` (the skill's `templates/project/make/VERSION`, now `v1.14`) and push

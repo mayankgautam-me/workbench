@@ -44,12 +44,17 @@ first, never deleted.
 | `bootstrap.sh macos` | Applies [macos/defaults.sh](macos/defaults.sh) and imports the Tokyo Night Terminal profile. |
 | `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Anthropic's installer, then the missing skills and plugins. |
 | `bootstrap.sh orca` | Validates and loads the bundled Agent Pod plugin into an existing Orca installation. Worker access requires explicit approval. |
-| `bootstrap.sh all` | The five above, in that order. |
+| `bootstrap.sh agents` | Link common instructions and skills for Claude, Codex, OpenCode, Gemini and Copilot CLI; no provider configuration or credentials are modified. |
+| `bootstrap.sh all` | Apps, home, macOS, Claude (including shared agents), Orca. |
 | `bootstrap.sh check` | Lists what differs from the repository: missing apps, missing links, macOS settings, the Claude CLI. Exits 1 if anything needs fixing. Notes, which need no fix, cover apps installed outside the Brewfile, `versions.lock` drift and uncommitted changes. |
 | `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. |
 
 `bootstrap.sh` also turns on the repository's commit guard (`.githooks/pre-commit`), which
 refuses a commit that adds your absolute home path.
+
+## Shared agent setup
+
+Run `zsh ~/.workbench/bootstrap.sh agents` to link the same instructions and skills for supported coding tools. Edit [shared/AGENTS.md](shared/AGENTS.md) once, and all the links see the change. New standard projects get a root `AGENTS.md` plus a Claude-compatible link. Claude retains its own hooks, routes, permissions and mods; Codex and other providers retain their own settings. See [shared/README.md](shared/README.md) for adapter details, verification and adding other providers.
 
 ## Orca setup
 
@@ -120,7 +125,7 @@ Makefiles still handle project-specific secrets and CI keys.
 
 **Apps.** The bare minimum: the shell and its tools, git, mise, the tools for the encrypted
 secrets repo, and a few apps. Everything a project needs beyond that comes from the project's
-own `make setup` ([project standard](claude/skills/project-standard/SKILL.md)). Nothing is
+own `make setup` ([project standard](shared/skills/project-standard/SKILL.md)). Nothing is
 uninstalled; `check` lists what is installed but not in the Brewfile. Kaset comes from its
 developer's `sozercan/repo` tap.
 
@@ -156,8 +161,8 @@ files, credentials, historical app data, or perform the previous uninstall/clean
 Some undocumented preferences may be ignored on different macOS releases; log out and back in
 for display Spaces, keyboard/trackpad and SMB changes.
 
-**Claude Code** (`claude/`): global instructions, settings, the project-detection hook, the
-project-standard skill, the list of third-party skills and four mods.
+**Shared agents** (`shared/`): global instructions, project detection, project-standard and the optional
+third-party skill catalog. **Claude Code** (`claude/`): specialised instructions, settings, hooks and four mods.
 See [claude/README.md](claude/README.md).
 
 ## How the links work
@@ -175,7 +180,8 @@ bootstrap.sh       the steps above
 Brewfile           formulas, casks, App Store apps
 home/              mirrors ~ ; every file is linked into place
 macos/             defaults.sh, Finder view defaults, Dock layout and the Terminal profile
-claude/            linked into ~/.claude; its own README
+shared/            common instructions, project skills, routes, adapters and tests
+claude/            Claude-specific adapter, settings, hooks and mods; legacy skill links
 orca/plugins/      bundled Orca plugins (Agent Pod)
 .claude/CLAUDE.md  guide to this repository for Claude, loaded when working in ~/.workbench
 .githooks/         the commit guard

@@ -2205,7 +2205,11 @@ done
 place make/project.mk own
 place make/local.mk own
 place README.md own
-place CLAUDE.md own
+# Preserve existing project-owned files; new projects use one canonical AGENTS.md.
+place AGENTS.md own
+if [[ ! -e "$DEST/CLAUDE.md" && ! -L "$DEST/CLAUDE.md" ]]; then
+  ln -s AGENTS.md "$DEST/CLAUDE.md"
+fi
 place PLAN.md own
 # tests against a deployed service: only for the kinds with smoke and test-remote targets
 if grep -Eqx 'cloud-worker|web-pages' <<<"$USED_KINDS"; then

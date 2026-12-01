@@ -10,6 +10,10 @@ It is one person's setup, published as it is used. The mods stand on their own a
 
 <sub>The project map, drawn by the mod's own code from a demo plan. All images here are generated from the mods' output with demo content, not captured from the app.</sub>
 
+## Shared with other providers
+
+The canonical global instructions now live in [shared/AGENTS.md](../shared/AGENTS.md). Claude's `CLAUDE.md` imports these and the shared planning rules, then adds Claude-specific routing and mod guidance. The two project skills and third-party skill catalog live in `shared/`; existing `claude/skills/` and `claude/skills.txt` paths remain compatibility links. Run `bootstrap.sh agents` to connect compatible providers without installing Claude plugins or changing their settings.
+
 ## What is in it
 
 | Part | What it does | Where |
@@ -20,7 +24,7 @@ It is one person's setup, published as it is used. The mods stand on their own a
 | Git graph | The repository's commits as a graph, with a branch filter, a find box, and git actions that each show their command and wait for a yes. | [mods/git-graph](mods/git-graph/README.md) |
 | Project detection | A session-start hook that looks at the project's files and prints which agents and skills fit it. | [hooks/detect-project.sh](hooks/detect-project.sh) |
 | Open tasks | A Stop and SubagentStop hook: lists background commands and agents still running. The session sees them when it stops; an agent that started background work of its own cannot finish until that work is done or stopped. | [hooks/open-tasks.sh](hooks/open-tasks.sh) |
-| Global instructions | `CLAUDE.md`: preferences, the skill routes the hook prints, and the rules for keeping a `PLAN.md`. | [CLAUDE.md](CLAUDE.md) |
+| Global instructions | `CLAUDE.md`: imports shared preferences and planning rules, adds Claude-specific skill routes. | [CLAUDE.md](CLAUDE.md) |
 | Bootstrap | Links these files into `~/.claude` and reinstalls skills and plugins (`bootstrap.sh claude`). | [bootstrap.sh](../bootstrap.sh) |
 
 ## Requirements
@@ -90,7 +94,7 @@ Only do this if you want this setup as the base of your own: it replaces your `C
 Then make it yours:
 
 - **`settings.json`** holds the author's permissions and the list of enabled plugins. It contains no machine-specific path: the mods' marketplace is registered by the script as `~/.claude/mods`. Go through the `permissions` and `enabledPlugins` and keep what you want.
-- **`CLAUDE.md`** describes the author's machine, tools and preferences. Rewrite the first sections. Keep the "Skill routing" and "Projects with a PLAN.md" sections if you want the hook and the project map to work as described here.
+- **`CLAUDE.md`** imports the shared instructions and contains Claude-specific routing. Edit the common machine preferences in `shared/AGENTS.md` and the planning rules in `shared/rules/planning.md`; keep the Claude adapter’s "Skill routing" section for the hook.
 - **`skills.txt`** is the author's choice of third-party skills. Remove what you do not need before running the script, or uninstall afterwards.
 
 Logging in to Claude is separate; no login data is part of this repository.
@@ -161,7 +165,7 @@ zsh ~/.workbench/bootstrap.sh lock
 Each of these is linked into `~/.claude` under the same name, except this README and `docs/`. `~/.claude` also holds sessions, history, caches and login data; none of that is in the repository.
 
 ```
-CLAUDE.md                 global instructions, skill routes, PLAN.md rules
+CLAUDE.md                 shared instruction imports, Claude-specific skill routes
 settings.json             permissions, the session-start hook, enabled plugins, marketplaces
 skills.txt                third-party skills, as owner/repo@skill
 versions.lock             skill, marketplace and plugin versions last installed

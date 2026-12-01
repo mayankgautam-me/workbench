@@ -895,8 +895,8 @@ fi
 [[ -f "$DIR/Brewfile" ]] ||
   add warn tools Brewfile "missing (system tools for make setup)" "write it from the skill's template"
 
-for doc in README.md CLAUDE.md PLAN.md; do
-  [[ -f "$DIR/$doc" ]] || add warn docs "$doc" "missing" "write it from the skill's template"
+for doc in README.md AGENTS.md PLAN.md; do
+  [[ -f "$DIR/$doc" || ( "$doc" == AGENTS.md && -f "$DIR/CLAUDE.md" ) ]] || add warn docs "$doc" "missing" "write it from the skill's template"
 done
 
 # The document set: project docs, and per part its README, CHANGELOG and the kind's docs in docs/<part>/.

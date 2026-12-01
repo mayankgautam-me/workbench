@@ -1,0 +1,23 @@
+# Provider-neutral project routes
+
+- Flutter/Dart app development and device/UI tests. <!--route:flutter-->
+- React Native/Expo app development and mobile testing. <!--route:react-native-->
+- Swift/SwiftUI development and platform testing. <!--route:swift-->
+- Kotlin/Compose development and Android testing. <!--route:android-->
+- Tauri/Rust desktop integration; use tauri-development if installed. <!--route:tauri-->
+- Svelte/SvelteKit; use available Svelte skills. <!--route:svelte-->
+- Next.js/React architecture, routing and frontend tests. <!--route:nextjs-->
+- Zephyr firmware and board configuration. <!--route:zephyr-->
+- ARM Cortex-M firmware, toolchain and board tests. <!--route:cortex-m-->
+- ESP-IDF firmware and device tests. <!--route:esp-idf-->
+- Arduino/PlatformIO firmware. <!--route:platformio-->
+- Embedded Rust and no_std workflows. <!--route:embedded-rust-->
+- Rust development and cargo tests. <!--route:rust-->
+- Use the project’s build, flash and device test workflow; confirm destructive device operations. <!--route:firmware-->
+- KiCad hardware design and DRC/ERC; avoid editing open board files. <!--route:kicad-->
+- Go services and go test. <!--route:go-->
+- AI/LLM application development and evaluation. <!--route:ai-->
+- ML training and reproducible evaluation. <!--route:ml-->
+- Data engineering and pipeline testing. <!--route:data-->
+- MQTT integration and protocol tests. <!--route:mqtt-->
+- Use project-standard for the common make workflow; offer adoption rather than changing a nonstandard repository silently. <!--route:standard-->

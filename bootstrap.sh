@@ -4,10 +4,11 @@
 #   git clone https://github.com/mayankgautam-me/workbench.git ~/.workbench
 #   zsh ~/.workbench/bootstrap.sh all
 #
-#   all      apps, home, macos, claude and orca, in that order
+#   all      apps, home, macos, agents, claude and orca, in that order
 #   apps     install Homebrew if missing, then install the Brewfile
 #   home     link home/ into ~, then install the mise runtimes
 #   macos    macOS settings and the Terminal profile
+#   agents [--check]  link shared instructions and skills for compatible providers
 #   claude   link claude/ into ~/.claude, install the Claude Code CLI, skills and plugins
 #   orca     load the bundled Agent Pod plugin into an existing Orca installation
 #   orca-preferences [--check]  apply the minimal preset with Orca closed, or check drift
@@ -57,7 +58,7 @@ stash() {
 # link SRC DEST: makes DEST a symlink to SRC, stashing whatever was there.
 link() {
   local src=$1 dest=$2
-  [[ -L $dest && $(readlink "$dest") == "$src" ]] && return 0
+  [[ -L $dest && "${dest:A}" == "${src:A}" ]] && return 0
   [[ -e $dest || -L $dest ]] && stash "$dest"
   mkdir -p "${dest:h}"
   ln -s "$src" "$dest"
@@ -147,8 +148,13 @@ step_macos() {
   bash "$repo/macos/defaults.sh"
 }
 
+step_agents() {
+  zsh "$repo/shared/scripts/link-providers.sh" "${1:-apply}"
+}
+
 step_claude() {
   say "claude"
+  step_agents
   mkdir -p "$claude_home"
 
   # Retire the old ~/.claude repo once: its files now live here.
@@ -246,13 +252,15 @@ step_check() {
   done
   [[ -e $HOME/.gitconfig ]] && issues+=("~/.gitconfig exists and overrides ~/.config/git/config")
   for l in $claude_links; do
-    [[ -L $claude_home/$l && $(readlink "$claude_home/$l") == "$repo/claude/$l" ]] && continue
+    [[ -L $claude_home/$l && "${${:-$claude_home/$l}:A}" == "${${:-$repo/claude/$l}:A}" ]] && continue
     if [[ $l == settings.json && -f $claude_home/$l ]]; then
       issues+=("~/.claude/settings.json was replaced by a plain file (an app wrote it); bootstrap.sh claude keeps its changes and relinks it")
     else
       issues+=("not linked: ~/.claude/$l")
     fi
   done
+  # Shared agent links
+  out=$(step_agents --check 2>&1) || issues+=("$out")
   # macOS
   out=$(bash "$repo/macos/defaults.sh" --check 2>&1) || issues+=("$out")
   # Claude
@@ -408,7 +416,7 @@ step_secrets() {
   PROJECT='' STD_OWNER_FROM=bootstrap GITHUB_OWNER="$owner" \
     SECRETS_DIR="$HOME/.secrets-$owner" SECRETS_REMOTE="https://github.com/$owner/secrets.git" \
     SOPS_AGE_KEY="$recovery_key" \
-    bash "$repo/claude/skills/project-standard/templates/make/bin/secrets.sh" "$action" "${args[@]}"
+    bash "$repo/shared/skills/project-standard/templates/make/bin/secrets.sh" "$action" "${args[@]}"
 }
 
 # Sets the caller's local recovery_key without echoing the input.
@@ -597,6 +605,7 @@ case $cmd in
   apps)   step_apps ;;
   home)   hooks_path; step_home ;;
   macos)  step_macos ;;
+  agents) step_agents "${2:-apply}" ;;
   claude) hooks_path; step_claude ;;
   orca)   step_orca ;;
   orca-preferences) shift; zsh "$repo/orca/apply-preferences.sh" "$@" ;;

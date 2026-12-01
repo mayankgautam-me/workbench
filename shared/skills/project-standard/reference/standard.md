@@ -55,7 +55,7 @@ them are the same everywhere.
     images/  <part>/images/   SVG, or PNG
   tests/smoke/        quick checks against a deployed environment  (only with a cloud-worker or web-pages part)
   tests/remote/       the deployed test suite (staging)            (only with a cloud-worker or web-pages part)
-  README.md CLAUDE.md PLAN.md
+  README.md AGENTS.md CLAUDE.md PLAN.md
 ```
 
 Folders are lowercase. Each part lives in the folder of its kind:
@@ -116,7 +116,7 @@ PDF, such as a schematic, is a release asset; a datasheet belongs in the shared 
 
 The scaffold writes every doc below once, with its headings and a one-line italic hint per section, and never
 overwrites one that exists: a later `scaffold.sh --force` adds only the missing ones (in a part folder that
-exists too, without its starter code). `CLAUDE.md` tells Claude to keep them current: a CHANGELOG entry under
+exists too, without its starter code). `AGENTS.md` asks agents to keep them current: a CHANGELOG entry under
 `## [Unreleased]` for each user-visible change, `docs/<part>/` updated when an interface, the protocol or the data
 changes.
 

@@ -123,7 +123,7 @@ sa_scaffold_all() {
 
   # project files
   for f in make/local.mk Brewfile mise.toml secrets.schema .gitignore .gitattributes .github/workflows/checks.yml \
-    .github/workflows/release.yml README.md CLAUDE.md PLAN.md tests/smoke/README.md tests/remote/README.md; do
+    .github/workflows/release.yml README.md AGENTS.md CLAUDE.md PLAN.md tests/smoke/README.md tests/remote/README.md; do
     [ -f "$d/$f" ]
     sa_absent -q '@@' "$d/$f"
   done
@@ -847,7 +847,9 @@ PARTS
   grep -Fq 'cloud-api cloud-web worker-image._' "$d/docs/operations.md"
   for f in docs/README.md docs/architecture.md docs/operations.md; do sa_absent -q '@@' "$d/$f"; done
   sa_hinted "$d/docs/operations.md"
-  # CLAUDE.md asks to keep them current
+  # Shared AGENTS.md and its Claude compatibility link ask to keep them current
+  [ -L "$d/CLAUDE.md" ]
+  cmp "$d/AGENTS.md" "$d/CLAUDE.md"
   grep -Fq '## [Unreleased]' "$d/CLAUDE.md"
   grep -Fq 'Never commit a binary document' "$d/CLAUDE.md"
 }
@@ -1492,4 +1494,19 @@ PARTS
   run "$skill/scripts/scaffold.sh" "$d2" --force --project demo --part firmware:silabs
   [ "$status" -eq 0 ]
   [[ "$output" != *"git init"* ]] || false
+}
+
+@test "scaffold preserves existing Claude instructions and adds common AGENTS.md on adoption" {
+  d="$BATS_TEST_TMPDIR/legacy"
+  mkdir -p "$d"
+  printf '# Existing Claude notes\n' > "$d/CLAUDE.md"
+  run "$SA_REAL_SKILL/scripts/scaffold.sh" "$d" --force --project demo --part gateway:go
+  [ "$status" -eq 0 ]
+  [ "$(cat "$d/CLAUDE.md")" = '# Existing Claude notes' ]
+  [ -f "$d/AGENTS.md" ]
+  grep -Fq '## Rules' "$d/AGENTS.md"
+  printf '# Existing common notes\n' > "$d/AGENTS.md"
+  run "$SA_REAL_SKILL/scripts/scaffold.sh" "$d" --force --project demo --part gateway:go
+  [ "$status" -eq 0 ]
+  [ "$(cat "$d/AGENTS.md")" = '# Existing common notes' ]
 }

@@ -32,7 +32,7 @@ files: [claude/settings.json]
 
 ## Project detection {#detect}
 tech: bash SessionStart hook, project-profile skill
-files: [claude/hooks/**, claude/skills/project-profile/**]
+files: [claude/hooks/**, claude/skills/project-profile, shared/scripts/detect-project.sh, shared/skills/project-profile/**]
 needs: [settings, instructions]
 - [x] Detect app, web, firmware, hardware, backend, AI and data projects {#detect-types}
 - [x] Embedded Rust from Cargo.toml dependencies; a linker script alone is not Cortex-M {#detect-precision}
@@ -42,7 +42,7 @@ needs: [settings, instructions]
 
 ## Skills and plugins {#skills}
 tech: skills CLI, wshobson/agents marketplace
-files: [claude/skills.txt, claude/versions.lock]
+files: [claude/skills.txt, shared/skills.txt, claude/versions.lock]
 needs: [settings]
 - [x] skills.txt lists every third-party skill {#skills-list}
 - [x] versions.lock records skill hashes, the marketplace commit and plugin versions {#skills-lock}
@@ -192,7 +192,7 @@ links: [status-band, session-tint]
 
 ## Project standard {#project-standard}
 tech: skill, make fragments for GNU make 3.81+, bash, sops + age (Secure Enclave), GitHub reusable workflows (ci-templates)
-files: [claude/skills/project-standard/**]
+files: [claude/skills/project-standard, shared/skills/project-standard/**]
 needs: [instructions, detect, bootstrap]
 - [x] Contract: macro names, part registration, secrets wrapper, guards {#std-contract}
 - [x] common.mk: help, ENV and CONFIRM guards, stage fan-out, secrets loading {#std-common}
@@ -383,6 +383,15 @@ needs: [bootstrap, agent-map]
 - [x] Refine Agent Pod interface, responsive controls and project progress overview {#orca-ui-revamp}
 - [x] Replace Ocean with agent overview, reported subagents, tasks, and jobs {#orca-overview}
 - [x] Expose Agent Pod as a center tab through Orca’s + menu {#orca-center-tab}
+
+## Shared agent setup {#shared-agents}
+tech: Markdown, Agent Skills, zsh, Bash
+files: [shared/**, AGENTS.md]
+needs: [bootstrap, instructions, settings]
+- [x] Extract provider-neutral instructions and planning conventions {#shared-instructions}
+- [x] Share project skills and detection with provider adapters {#shared-skills}
+- [x] Add safe bootstrap and drift checks for compatible providers {#shared-bootstrap}
+- [x] Verify local links, legacy compatibility and project scaffolding {#shared-validation}
 
 ## decisions
 - 2026-11-07: every firmware build is signed with the real key, so the image tested is the image shipped; it costs a Touch ID per build

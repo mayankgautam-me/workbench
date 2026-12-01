@@ -1,52 +1,19 @@
-# Global instructions
+# Claude Code adapter
 
-## This machine
+@~/.workbench/shared/AGENTS.md
 
-- Apple Silicon Mac, zsh, Homebrew at `/opt/homebrew`.
-- Install software with Homebrew (`brew install`, `brew install --cask`) rather than downloading installers.
-- Node and Python are managed by mise, not Homebrew. Use `mise use <tool>@<version>` inside a project for a project-specific version and `mise use -g` for the global default. Never use `sudo` with `npm` or `pip`.
-- `ls`, `cat` and `vim` are aliased to `eza`, `bat` and `nvim` in interactive shells. In scripts and when parsing output, call `/bin/ls` and `/bin/cat`.
-- Also installed: `rg`, `fd`, `fzf`, `zoxide`, `jq`, `tmux`, Neovim.
-
-## Dotfiles
-
-- Shell: `~/.zshrc`. Prompt: `~/.config/starship.toml`. tmux: `~/.tmux.conf`. Neovim: `~/.config/nvim/init.lua`.
-- Also `~/.zprofile`, git at `~/.config/git/` (one config, a commit email per folder through `includeIf`), mise at `~/.config/mise/config.toml`, ssh at `~/.ssh/config`.
-- Terminal is Apple's Terminal.app with a profile named "Tokyo Night" and the Maple Mono NF font. The profile is kept at `~/.workbench/macos/Tokyo Night.terminal`.
-- Every one of these is a symlink into `~/.workbench/home/` (see "This setup is a git repo"). Edit them in place and keep their existing structure and comments; that edits the repo. Verify a shell change with `zsh -ic exit` before reporting it done.
-
-## Preferences
-
-- Visual style: minimal but detailed. Plain coloured text, no boxes, pills, heavy borders or decorative backgrounds. Tokyo Night colours.
-- For anything visual (terminal, prompt, UI), look at the real result with a screenshot before saying it looks right. Do not judge appearance from config alone.
-- When a choice is a matter of taste (fonts, themes, layouts), ask with a few concrete options instead of guessing.
-- Keep replies short and lead with the result.
-
-## Git
-
-- Do not add a `Co-Authored-By` line or any other Claude attribution to commit messages.
-- Do not add a "Generated with Claude Code" line or any other Claude attribution to pull request descriptions.
-- Always ask me which branch to work on. In a project's git repository, before the first change of a piece of work, say which branch is checked out and ask, with these as options: stay on it, commit to `main`, or a new branch (suggest a name). Never choose for me, and never commit to `main` unless I picked it for this piece of work.
-  - Ask once for a piece of work, not before each commit, and again when I start something new or the branch changes under us.
-  - Agents work in worktrees on branches of their own; the question is which branch their work is brought into.
-  - An answer in one project or session does not carry to another.
-  - The one exception is `~/.workbench` (which holds `~/.claude`'s files), committed and pushed to `main` as said below.
-
-## Security settings
-
-- I run commands that need `sudo` or change security settings myself. Give me the exact command in a code block and say what it does and how to undo it. `settings.json` denies `Bash(sudo *)` to enforce this.
-- Touch ID is enabled for `sudo`, including inside tmux (`/etc/pam.d/sudo_local`).
+@~/.workbench/shared/rules/planning.md
 
 ## This setup is a git repo
 
-- `~/.workbench` is the git repo that sets up this Mac and a new one, and it is public: github.com/mayankgautam-me/workbench. `bootstrap.sh` there has the steps (`all | apps | home | macos | claude | check | lock`); `zsh ~/.workbench/bootstrap.sh check` lists what has drifted. Its own guide for Claude is `~/.workbench/.claude/CLAUDE.md`.
-- It holds the `Brewfile` (the bare minimum: a project's tools come from its own `make setup`), `home/` (dotfiles, each linked to the same path under `~`), `macos/` (`defaults.sh` and the Terminal profile) and `claude/`, linked into `~/.claude`: this `CLAUDE.md`, `settings.json`, `mods/`, `hooks/`, `skills/project-profile/`, `skills/project-standard/`, `skills.txt`, `versions.lock`. Editing any of those files through `~` or `~/.claude` edits the repo.
+- `~/.workbench` is the git repo that sets up this Mac and a new one, and it is public: github.com/mayankgautam-me/workbench. `bootstrap.sh` there has the steps (`all | apps | home | macos | agents | claude | orca | check | lock`); `zsh ~/.workbench/bootstrap.sh check` lists what has drifted. Its own guide for Claude is `~/.workbench/.claude/CLAUDE.md`.
+- It holds the `Brewfile` (the bare minimum: a project's tools come from its own `make setup`), `home/` (dotfiles, each linked to the same path under `~`), `macos/` (`defaults.sh` and the Terminal profile) and `claude/`, linked into `~/.claude`: this adapter, `settings.json`, `mods/`, `hooks/`, `skills.txt`, `versions.lock`, with common instructions and skills from `shared/`. Editing any of those files through `~` or `~/.claude` edits the repo.
 - A new app goes into the `Brewfile`, a new dotfile into `home/` (then `bootstrap.sh home` links it), a new macOS setting into `macos/defaults.sh`'s table.
 - The images in `claude/docs/screenshots` are generated from the mods' own output with demo content. After changing how a mod looks, run `zsh ~/.workbench/claude/docs/screenshots/make/make.sh` and commit the new images.
 - Everything committed here is published. Never commit a secret, a token, an absolute path under my home folder, or the address of a private remote; use `~` or `$HOME`. The repo's pre-commit hook refuses home paths.
 - After changing what a mod does, a command, or how something is installed, update the README that describes it in the same commit (`README.md`, or `claude/README.md` for the Claude part).
-- After changing any tracked file, commit it in `~/.workbench` with a short message and push to `origin main` without asking. Stage files by name: other sessions may be editing the same checkout.
-- After installing or removing a skill in `~/.claude/skills`, update `claude/skills.txt` (`owner/repo@skill`, one per line) in the same commit.
+- Work on the current Workbench branch. Commit and push only when requested. Stage files by name: other sessions may be editing the same checkout.
+- After installing or removing a skill in `~/.claude/skills`, update `shared/skills.txt` (`owner/repo@skill`, one per line) in the same commit.
 - After installing, removing or updating a skill or a `claude-code-workflows` plugin, run `zsh ~/.workbench/bootstrap.sh lock` and commit `claude/versions.lock` in the same commit. It records the versions in use so another machine can tell when upstream has moved.
 - After changing a mod in `~/.workbench/claude/mods`, bump its version in `plugin.json` and run `claude plugin update <mod>@local-mods`. Without that the app keeps loading the older installed copy, and `/reload-plugins` alone does not pick the change up.
 - An app that rewrites `~/.claude/settings.json` can replace the link with a plain file; `bootstrap.sh claude` copies its content into the repo and relinks it. Review that diff before committing.
@@ -210,33 +177,6 @@ Load the listed skill, or hand off to the listed agent, before starting the matc
 
 - Every project uses the `project-standard` skill's layout and `make` commands, one set per stage of work (setup, dev, test, Cloudflare, secrets, deploy, CI, firmware, hardware, release). In a standard project, run its `make` commands (`make help` lists them) instead of calling wrangler, west, idf.py, pio, kicad-cli, flutter or gradle directly, and keep every secret in the encrypted secrets repo through `make secrets-*`, never in the project. A new project starts from the skill's `new` mode. A project not on the standard: say so once and offer the skill's `adopt` mode; change nothing until I ask. <!--route:standard-->
 - `ENV=local|staging|production`; anything touching production, and every destroy, wipe, reset or erase, needs `CONFIRM=<env>` from me. Never add `CONFIRM` on my behalf.
-
-### Projects with a PLAN.md
-
-- A `PLAN.md` at the project root lists the project's components and their tasks; the `agent-map` mod draws it as the project map and re-reads it whenever it is edited.
-- `PLAN.md` comes first, without my asking. Before writing any code or files for a piece of work, put the work into `PLAN.md`: its tasks as `- [ ]` under the right component, a new component with its `files:` globs where the work is a new part of the project, and globs for any new files. Only then start, so the project map shows the work while it happens.
-- Then mark as the work goes: `- [~]` on the task being worked on right now, `- [x]` the moment it is finished and checked, one task at a time. Not all at the end.
-- `- [~]` means being worked on now, by me or by you in this turn. Before ending a turn, look at every `- [~]` in the file: one whose work is finished becomes `- [x]`, one that is waiting on me or put aside goes back to `- [ ]` (say what it waits on in the task line), and only work that really continues in the next turn stays `- [~]`. The map shows these as in progress, so a stale one reads as work that is not happening.
-- A change is not finished until `PLAN.md` matches it: work that grew beyond the tasks written first gets its tasks added as soon as that is clear.
-- If a task cannot be done, mark it `- [!]` and say why in the task line.
-- Change only the marks of the tasks being worked on. Add a task or a component only when the work is not covered by an existing one, and ask before removing any.
-- Keep the file in the format the map reads. Anything else is ignored by the map, so a component written another way silently disappears from it:
-  - A component is a heading `## Name {#id}`, the id made of letters, digits, `-` and `_` and unique in the file. A `##` heading without `{#id}`, such as `## decisions`, is not drawn.
-  - Under it, one per line and not as list items: `tech: ...`, `files: [glob, glob]`, `needs: [id, id]` (drawn as arrows from what it depends on), `links: [id]` (a looser relation, kept in the file but not drawn), `kind: ...`.
-  - Tasks are list items directly under the component: `- [ ] text {#task-id}`, with `[~]` in progress, `[x]` done, `[!]` blocked.
-  - `files:` globs are relative to the project root, `**` for any depth. The first component that claims a file gets it; a file no component claims shows on an "Unplanned files" card.
-- Keep it true to the project while working, in the same change as the work:
-  - A new file or folder that no glob covers: add it to the right component's `files:`, or add a component for it.
-  - A file or folder renamed, moved or deleted: fix the globs that named it.
-  - A component added, renamed or removed: fix every `needs:` and `links:` that names its id, and never leave one pointing at an id that does not exist.
-  - A new dependency between components: add it to `needs:`.
-- When I ask for a `PLAN.md` in a project that has none, or run `/map init` (which sends that request with the format spelled out), write it in this format from the project's real structure: one component per part I would name when describing the project, usually 4 to 12, each with globs that together cover the tracked files.
-- The `agent-map` mod checks the file mechanically after every edit to it and adds what the map cannot read to the edit's result, as `PLAN.md:<line>: error: ...` or `note: ...`. Fix every error before moving on; a note (a glob that matches no file, a component with no `files:`) needs a look and a fix only if it is stale. `/map check` runs the same check on demand.
-- If a `PLAN.md` exists but is not in this format, say so and ask before rewriting it.
-- Plan mode (`/plan`) feeds the file. Once I approve a plan, the first step of carrying it out is to put it in `PLAN.md`:
-  - Where the project has one: add the plan's steps as `- [ ]` tasks under the components they touch, a new component only where none fits, and new files' globs as above.
-  - Where it has none: create it in this format from the project's real structure, with the approved plan's steps as the tasks.
-  - Then work through those tasks, marking them as above. The plan-mode write-up itself stays where plan mode keeps it; `PLAN.md` holds the components and tasks, not the prose.
 
 ### Rarely used
 

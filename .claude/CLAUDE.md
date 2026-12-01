@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS settings) and their Claude Code setup in `claude/`. `claude/CLAUDE.md` is the user's global instructions, linked to `~/.claude/CLAUDE.md` and loaded in every project, so it is not the place for notes about this repo; they live here. The global file's "This setup is a git repo" rules (publish nothing private, commit and push to `main`, README in the same commit, bump and update a mod) apply on top of this.
+This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS settings) and their Claude Code setup in `claude/`. `claude/CLAUDE.md` is the Claude adapter, linked to `~/.claude/CLAUDE.md` and loaded in every project; it imports `shared/AGENTS.md`, so it is not the place for notes about this repo; they live here. The global file's "This setup is a git repo" rules (publish nothing private, commit and push only when requested, README in the same commit, bump and update a mod) apply on top of this.
 
 ## Links
 
@@ -14,7 +14,7 @@ This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS s
 
 ```bash
 zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI; exit 1 to fix
-zsh bootstrap.sh <step>              # apps | home | macos | claude | all; each is safe to re-run
+zsh bootstrap.sh <step>              # apps | home | macos | agents | claude | orca | all; each is safe to re-run
 zsh bootstrap.sh lock                # rewrite claude/versions.lock after a skill or plugin change
 bash macos/defaults.sh --check       # only the macOS settings
 shellcheck macos/defaults.sh .githooks/pre-commit
@@ -49,10 +49,12 @@ zsh docs/screenshots/make/make.sh    # regenerate the README images after a visu
 
 Colours are Tokyo Night hex constants (`const C = { ... }`) in each mod; they are not configurable. Use the `plugin-authoring` skill for mod work: its types file is the API reference.
 
-**Project detection** (`claude/hooks/detect-project.sh`): the SessionStart hook wired in `settings.json`. It recognises the project type from files up to three levels deep and prints a "Project profile". It has no route text of its own: it greps `../CLAUDE.md` for lines ending in `<!--route:NAME-->` (override the file with `CLAUDE_ROUTES`). The bats tests check that routes in the script and markers in `CLAUDE.md` match both ways, so changing either means running `bats hooks/tests`.
+**Project detection** (`claude/hooks/detect-project.sh`): the SessionStart hook wired in `settings.json`. It recognises the project type from files up to three levels deep and prints a "Project profile". It has no route text of its own: it greps `../CLAUDE.md` for lines ending in `<!--route:NAME-->` (override the file with `CLAUDE_ROUTES`). The shell wrapper invokes the detector in `shared/scripts/detect-project.sh`. The bats tests check that its routes and markers in `CLAUDE.md` match both ways, so changing either means running `bats hooks/tests`.
 
 **Skills**: `claude/skills/project-profile/` re-runs detection; `claude/skills/project-standard/` is the make-based project layout, with its own bats tests. Third-party skills are not tracked: `claude/skills.txt` lists them as `owner/repo@skill`, and `bootstrap.sh claude` installs the missing ones with `npx skills add`.
 
 **Screenshots** (`claude/docs/screenshots/make/`): `make.sh` copies each `<mod>.demo.test.tsx` into the mod as a temporary test, collects the `DEMO <name> <json>` trees it prints, renders them to HTML with `build.mts` and to PNG with `html2png.swift` (WebKit). It needs macOS, `swiftc` and Node 22+.
 
 **PLAN.md**: this repo's components and tasks, in the format the agent-map mod parses (`claude/mods/agent-map/hooks/core.ts`). There is no worktree for agents here: the app loads mods and the user's shell loads dotfiles from this checkout.
+
+**Shared agent setup:** canonical instructions, project-standard, project-profile and the detector live in `shared/`. Claude paths remain compatibility links; `bootstrap.sh agents` links the shared files for compatible providers without changing settings. Run `bats shared/tests` after adapter changes.

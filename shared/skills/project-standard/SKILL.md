@@ -11,7 +11,7 @@ Mac) is `reference/standard.md` in this skill; read the section you need before 
 question about it. `reference/tools.md` lists every target of every part kind and the tool it runs.
 `reference/contract.md` is how the pieces fit together, for changing the skill.
 
-Skill folder: `~/.claude/skills/project-standard` (below: `$SKILL`).
+Skill folder: `~/.agents/skills/project-standard` (below: `$SKILL`).
 
 Pick the mode from the request. If a folder is not standard and the user did not ask to adopt it,
 offer adopt; never change it silently.
@@ -186,7 +186,7 @@ Read-only until the user says yes.
      `scaffold.sh <worktree> --force --project ... --part ...` (managed files are written, files the project owns
      are kept, missing docs are added: a part folder that exists gets its README and CHANGELOG, never its starter
      code; an existing `.gitignore` gets the standard's missing CI and release lines appended: `.ci/`, the ci-local
-     ones, each part's `release/`); merge the old README / CLAUDE.md / .gitignore content by hand (the `.gitignore`
+     ones, each part's `release/`); merge the old README / AGENTS.md / CLAUDE.md / .gitignore content by hand (the `.gitignore`
      needs the binary documents block, and `.gitattributes` loses its `*.pdf` / `*.xlsx` LFS lines); `git rm --cached`
      the committed binary documents;
      a part's own `.gitignore` (SvelteKit's `app/.gitignore`, a KiCad folder's) goes into the root one: add the

@@ -34,7 +34,7 @@ make/local.mk            the project's own targets, documented with `## ` commen
 make/VERSION             the standard version the managed files came from: `1.3`
 ```
 
-Besides these, `scaffold.sh` writes the project-owned files once (kept with `--force`): `README.md`, `CLAUDE.md`,
+Besides these, `scaffold.sh` writes the project-owned files once (kept with `--force`): `README.md`, `AGENTS.md` (with a Claude-compatible `CLAUDE.md` link),
 `PLAN.md`, `.gitattributes`, `Brewfile`, `mise.toml`, `secrets.schema`, `.github/workflows/checks.yml` and `release.yml`, and `.gitignore`
 (`templates/project/.gitignore` + `kind_ignore` per kind + `<dir>/production/` per hardware or altium
 part + `<dir>/outputs/` per altium part + `<dir>/release/` per part). An existing `.gitignore` gets the missing required
@@ -503,7 +503,7 @@ from the environment, never from a command line. On a Mac gh uses its own login 
 
 ## Tests
 
-`skills/project-standard/tests/*.bats`, run with `bats ~/.claude/skills/project-standard/tests`.
+`skills/project-standard/tests/*.bats`, run with `bats ~/.agents/skills/project-standard/tests`.
 Tests build projects in `$BATS_TEST_TMPDIR`, put stub tools (wrangler, west, sops when needed, gh, actionlint, act,
 security, age-plugin-se...) first on `PATH`, and assert on output and exit codes. Real sops + age are
 used for the secrets tests with throwaway age keys (`age-keygen`), never the Secure Enclave and never

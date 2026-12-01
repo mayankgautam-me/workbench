@@ -218,14 +218,14 @@ detect() { run "$HOOK" "$P"; }
 }
 
 @test "every route the hook names is marked in CLAUDE.md" {
-  for name in $(grep -oE '^[[:space:]]*(has|contains|\[|add|firmware).*add "[^"]+" [a-z-]+|add "[^"]+" [a-z-]+' "$HOOK" | grep -oE '[a-z-]+$' | sort -u); do
+  for name in $(grep -oE '^[[:space:]]*(has|contains|\[|add|firmware).*add "[^"]+" [a-z-]+|add "[^"]+" [a-z-]+' "${BATS_TEST_DIRNAME}/../../../shared/scripts/detect-project.sh" | grep -oE '[a-z-]+$' | sort -u); do
     grep -qF -- "<!--route:$name-->" "${BATS_TEST_DIRNAME}/../../CLAUDE.md" || { echo "no line marked <!--route:$name-->"; return 1; }
   done
 }
 
 @test "every route marked in CLAUDE.md is one the hook can print" {
   for name in $(grep -oE '<!--route:[a-z-]+-->' "${BATS_TEST_DIRNAME}/../../CLAUDE.md" | sed -e 's/<!--route://' -e 's/-->//' | sort -u); do
-    grep -qE "add \"[^\"]+\" $name\$" "$HOOK" || { echo "the hook never prints route $name"; return 1; }
+    grep -qE "add \"[^\"]+\" $name\$" "${BATS_TEST_DIRNAME}/../../../shared/scripts/detect-project.sh" || { echo "the hook never prints route $name"; return 1; }
   done
 }
 
