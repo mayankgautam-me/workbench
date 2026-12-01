@@ -42,6 +42,7 @@ cask "font-maple-mono-nf"
 cask "kicad"
 cask "freecad"
 cask "codex"   # Codex CLI
+cask "orca"
 cask "sozercan/repo/kaset"
 cask "segger-jlink"
 cask "domzilla-caffeine"   # Caffeine by Dominic Rodemer (net.domzilla.caffeine)

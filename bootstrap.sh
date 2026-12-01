@@ -4,7 +4,7 @@
 #   git clone https://github.com/mayankgautam-me/workbench.git ~/.workbench
 #   zsh ~/.workbench/bootstrap.sh all
 #
-#   all      apps, home, macos, agents, claude and orca, in that order
+#   all      guided fresh-Mac setup, followed by the complete check
 #   apps     install Homebrew if missing, then install the Brewfile
 #   home     link home/ into ~, then install the mise runtimes
 #   macos    macOS settings and the Terminal profile
@@ -13,7 +13,11 @@
 #   agents-office [--check]  install/check portable document toolchain
 #   execution [--check]  configure shared lifecycle/MCP adapters or report capabilities
 #   claude   link claude/ into ~/.claude, install the Claude Code CLI, skills and plugins
-#   orca     load the bundled Agent Pod plugin into an existing Orca installation
+#   github   authenticate GitHub and configure Git
+#   github-clone  choose a folder and clone missing repositories by owner
+#   touch-id [--check]  enable/check Touch ID for sudo
+#   secrets-setup  guided enrollment, offline recovery and SSH restoration
+#   orca     install Orca, apply preset and load Agent Pod
 #   orca-preferences [--check]  apply the minimal preset with Orca closed, or check drift
 #   check    report what differs from the repo; exits 1 if anything does
 #   lock     rewrite claude/versions.lock from what is installed
@@ -48,6 +52,22 @@ claude_links=(CLAUDE.md settings.json skills.txt versions.lock mods hooks
 old_repo_files=(.git .gitignore README.md LICENSE PLAN.md bootstrap.sh docs .claude/CLAUDE.md)
 
 say() { print -r -- "$*"; }
+confirm() {
+  local answer
+  [[ -t 0 ]] || return 1
+  read -r "answer?$1 [y/N] " || return 1
+  [[ ${answer:l} == y || ${answer:l} == yes ]]
+}
+refresh_path() {
+  local bin
+  for bin in /opt/homebrew/bin /usr/local/bin; do
+    [[ -x $bin/brew ]] && { path=("$bin" "${bin:h}/sbin" $path); break; }
+  done
+  path=("$HOME/.local/bin" "$HOME/.local/share/mise/shims" $path)
+  typeset -U path
+  rehash
+}
+refresh_path
 rel() { print -r -- "~/${1#$HOME/}"; }
 
 # Moves PATH into the backup folder, keeping its place under ~.
@@ -133,7 +153,7 @@ step_apps() {
     brew list --cask "$c" >/dev/null 2>&1 || brew install --cask --adopt "$c" || say "  failed: $c"
   done
   brew bundle install --no-upgrade --file "$repo/Brewfile" \
-    || say "  some entries failed; App Store apps need you signed in to the App Store"
+    || { say "  some entries failed; App Store apps need you signed in to the App Store"; return 1; }
 }
 
 step_home() {
@@ -142,8 +162,9 @@ step_home() {
   for f in ${(f)"$(home_files)"}; do link "$repo/home/$f" "$HOME/$f"; done
   # Git reads ~/.config/git/config; a ~/.gitconfig would override it.
   [[ -f $HOME/.gitconfig && ! -L $HOME/.gitconfig ]] && stash "$HOME/.gitconfig"
-  command -v mise >/dev/null && mise install --yes >/dev/null && say "  mise runtimes installed"
-  return 0
+  command -v mise >/dev/null || { say "mise is missing; run bootstrap.sh apps"; return 1; }
+  mise install --yes >/dev/null
+  say "  mise runtimes installed"
 }
 
 step_macos() {
@@ -208,34 +229,74 @@ step_claude() {
   say "  To set up access to a secrets repo, run: zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER"
 }
 
-# Orca itself must be installed and running. Never automatically grant worker consent.
+orca_cli() {
+  if command -v orca >/dev/null; then command -v orca
+  elif [[ -x /Applications/Orca.app/Contents/Resources/bin/orca ]]; then
+    say /Applications/Orca.app/Contents/Resources/bin/orca
+  else return 1
+  fi
+}
 step_orca() {
   say "orca"
-  local cli="" plugin="$repo/orca/plugins/agent-pod" out
-  if command -v orca >/dev/null; then
-    cli=$(command -v orca)
-  elif [[ -x /Applications/Orca.app/Contents/Resources/bin/orca ]]; then
-    cli=/Applications/Orca.app/Contents/Resources/bin/orca
-  else
-    say "  Orca is not installed; install it first, then run bootstrap.sh orca."
-    return 0
+  local cli plugin="$repo/orca/plugins/agent-pod" out
+  cli=$(orca_cli) || {
+    ensure_homebrew
+    brew install --cask --adopt orca
+    cli=$(orca_cli) || return 1
+  }
+  "$cli" --help >/dev/null
+  if ! "$cli" status --environment local --json | jq -e '.result.runtime.reachable == true' >/dev/null; then
+    "$cli" open --environment local --json >/dev/null
   fi
-  "$cli" plugin validate "$plugin" --json || return 1
-  if out=$("$cli" plugin dev load "$plugin" --json); then
-    say "  Agent Pod loaded from $(rel "$plugin")"
-  else
+  if ! ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh" --check; then
+    confirm "Quit Orca with Cmd+Q (use Terminal for this setup), then apply its Workbench preferences?" || return 1
+    if pgrep -x Orca >/dev/null; then
+      say "Orca is still running; quit it and rerun bootstrap.sh orca."
+      return 1
+    fi
+    ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh"
+    "$cli" open --environment local --json >/dev/null
+  fi
+  "$cli" plugin validate "$plugin" --json >/dev/null
+  if ! out=$("$cli" plugin dev load "$plugin" --environment local --json); then
     say "$out"
-    say "  Review the Orca response above. If approval is required, run the command it prints."
+    say "Review the Orca response. Approve the plugin only if you trust its requested permissions."
+    return 1
+  fi
+  say "Agent Pod loaded from $(rel "$plugin")"
+  if ! "$cli" plugin list --environment local --json | jq -e --arg version "$(jq -r .version "$plugin/orca-plugin.json")" '.result.plugins | any(.pluginKey == "local.agent-pod" and .version == $version and (.status == "running" or .status == "idle") and .needsReconsent == false)' >/dev/null; then
+    say "Agent Pod needs attention or approval in Orca."
     return 1
   fi
 }
-
+step_all() {
+  local stage
+  local -a failed=()
+  for stage in apps home macos github touch-id secrets-setup github-clone claude agents-office execution orca; do
+    say ""
+    say "=== $stage ==="
+    if [[ $stage == secrets-setup || $stage == github-clone ]] && (( ${failed[(Ie)github]} )); then
+      say "Skipped: GitHub authentication did not complete."
+      failed+=("$stage")
+      continue
+    fi
+    if ! zsh "$repo/bootstrap.sh" "$stage"; then failed+=("$stage"); fi
+    refresh_path
+  done
+  say ""
+  say "=== Final check ==="
+  if ! zsh "$repo/bootstrap.sh" check; then failed+=(check); fi
+  if (( ${#failed} )); then
+    say "Setup needs attention: ${(j:, :)failed}. Rerun individual steps after fixing the issues."
+    return 1
+  fi
+  say "Setup complete. Log out and in for keyboard settings; start new agent sessions."
+}
 step_check() {
   local issues=() out f l
   # Apps
   if command -v brew >/dev/null; then
-    out=$(brew bundle check --no-upgrade --verbose --file "$repo/Brewfile" 2>/dev/null | grep '^→' || true)
-    [[ -n $out ]] && issues+=("apps missing:"$'\n'"${out//→/ }")
+    out=$(HOMEBREW_NO_AUTO_UPDATE=1 brew bundle check --no-upgrade --verbose --file "$repo/Brewfile" 2>&1) || issues+=("Brewfile: $out")
     # What was installed on purpose (leaves and casks) but is not in the Brewfile.
     out=$(comm -23 <({ brew leaves; brew list --cask; } | LC_ALL=C sort) \
                    <({ brew bundle list --formula --file "$repo/Brewfile"; brew bundle list --cask --file "$repo/Brewfile"; } \
@@ -267,6 +328,46 @@ step_check() {
     out=$(comm -23 "$lock" <(versions))
     [[ -n $out ]] && say "note: claude/versions.lock differs from what is installed (upstream moved, or an install failed):"$'\n'"$out"
   fi
+  local enabled installed
+  installed=$(jq -r '.plugins | keys[]' "$claude_home/plugins/installed_plugins.json" 2>/dev/null || true)
+  enabled=$(jq -r '.enabledPlugins | to_entries[] | select(.value) | .key | select(endswith("@builtin") | not)' "$repo/claude/settings.json")
+  for l in ${(f)enabled}; do
+    grep -qxF "$l" <<< "$installed" || issues+=("missing Claude plugin: $l")
+  done
+  # All additional setup components (checks never apply changes).
+  local label cli plugin="$repo/orca/plugins/agent-pod" owner
+  for label in node python3 codex mise; do
+    command -v "$label" >/dev/null || issues+=("missing tool: $label")
+  done
+  out=$(python3 "$repo/shared/scripts/github-setup.py" auth-check 2>&1) || issues+=("$out")
+  out=$(python3 "$repo/shared/scripts/github-setup.py" clone-check 2>&1) || issues+=("$out")
+  [[ -z $out ]] || say "$out"
+  out=$(zsh "$repo/shared/office/install.sh" --check 2>&1) || issues+=("$out")
+  out=$(python3 "$repo/shared/scripts/execution.py" check 2>&1) || issues+=("$out")
+  while IFS= read -r label; do
+    [[ -z $label || $label == \#* ]] && continue
+    [[ -f "$HOME/.agents/skills/${label##*@}/SKILL.md" ]] || issues+=("missing catalog skill: ${label##*@}")
+  done < "$repo/shared/skills.txt"
+  out=$(bash "$repo/macos/touch-id.sh" --check 2>&1) || issues+=("$out")
+  if cli=$(orca_cli); then
+    out=$(ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh" --check 2>&1) || issues+=("$out")
+    "$cli" plugin validate "$plugin" --json >/dev/null 2>&1 || issues+=("Agent Pod manifest invalid")
+    if ! "$cli" plugin list --environment local --json 2>/dev/null | jq -e --arg version "$(jq -r .version "$plugin/orca-plugin.json")" '.result.plugins | any(.pluginKey == "local.agent-pod" and .version == $version and (.status == "running" or .status == "idle") and .needsReconsent == false)' >/dev/null 2>&1; then
+      issues+=("Agent Pod not verified: open Orca and check plugin approval")
+    fi
+  else
+    issues+=("Orca CLI missing")
+  fi
+  for owner in fabrolabs-innovations i2sage-technologies mayankgautam-me; do
+    if [[ -d "$HOME/.secrets-$owner/.git" ]]; then
+      out=$(OWNER=$owner run_secrets doctor 2>&1) || issues+=("Secrets doctor ($owner): $out")
+      [[ -r "$HOME/.config/project-standard/age/se.txt" ]] || issues+=("Secrets: missing Secure Enclave identity")
+      security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" >/dev/null 2>&1 || issues+=("Secrets: development Keychain identity missing")
+    else
+      say "note: secrets for $owner not enrolled"
+    fi
+  done
+  [[ -f "$HOME/.ssh/id_ed25519" ]] || say "note: personal SSH key not restored"
   # Repo
   out=$(git -C "$repo" status --short)
   [[ -n $out ]] && say "note: uncommitted changes in $(rel "$repo"):"$'\n'"$out"
@@ -356,6 +457,73 @@ run_secrets() {
     fi
   done
   return "$overall"
+}
+
+# The guided path never overwrites a hostname registered to another Mac.
+# The existing commands remain available for deliberate manual maintenance.
+step_secrets_setup() {
+  set +x
+  local host default_host owner checkout se_pub dev_pub branch remote failed=0
+  local identity="$HOME/.config/project-standard/age/se.txt"
+  confirm "Enroll this Mac in the encrypted secrets repositories and update their recipients? This requires offline recovery keys and pushes changes to GitHub." || { say "Secrets enrollment skipped"; return 0; }
+  default_host=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
+  read -r "host?Unique machine label [$default_host]: "
+  host=${host:-$default_host}
+  [[ $host =~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' ]] || { say "Invalid machine label"; return 2; }
+  for owner in fabrolabs-innovations i2sage-technologies mayankgautam-me; do
+    confirm "Set up $owner/secrets?" || continue
+    checkout="$HOME/.secrets-$owner"
+    if [[ ! -e $checkout && ! -L $checkout ]]; then
+      if ! (umask 077; git clone --quiet "https://github.com/$owner/secrets.git" "$checkout"); then
+        failed=1; continue
+      fi
+    fi
+    if [[ -L $checkout || ! -d $checkout/.git ]] ||
+       ! remote=$(git -C "$checkout" remote get-url origin) ||
+       [[ $remote != "https://github.com/$owner/secrets.git" && $remote != "git@github.com:$owner/secrets.git" ]]; then
+      say "Unexpected secrets checkout; refusing to modify $checkout."
+      failed=1; continue
+    fi
+    if [[ -n $(git -C "$checkout" status --porcelain) ]] ||
+       ! branch=$(git -C "$checkout" symbolic-ref --short HEAD) ||
+       ! git -C "$checkout" pull --ff-only origin "$branch"; then
+      say "Secrets checkout needs manual attention: $owner"
+      failed=1; continue
+    fi
+    se_pub=''
+    dev_pub=''
+    if [[ -r $identity ]]; then
+      se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
+    fi
+    dev_pub=$(security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" -w 2>/dev/null | age-keygen -y 2>/dev/null || true)
+    if [[ -e "$checkout/recipients/se/$host.txt" || -e "$checkout/recipients/dev/$host.txt" ]]; then
+      if [[ -z $se_pub || -z $dev_pub ||
+            ! -f "$checkout/recipients/se/$host.txt" || ! -f "$checkout/recipients/dev/$host.txt" ||
+            "$(<"$checkout/recipients/se/$host.txt")" != "$se_pub" ||
+            "$(<"$checkout/recipients/dev/$host.txt")" != "$dev_pub" ]]; then
+        say "Machine label $host is already registered to different keys in $owner; choose a new label."
+        failed=1; continue
+      fi
+      say "This Mac already has matching registered keys in $owner."
+      confirm "Update encrypted file recipients using the offline recovery key (skip if already completed)?" || continue
+    else
+      if ! zsh "$repo/bootstrap.sh" secrets-enroll "$owner" --host "$host"; then failed=1; continue; fi
+    fi
+    if ! zsh "$repo/bootstrap.sh" secrets-add-machine "$owner" "$host" --recovery-key; then failed=1; continue; fi
+    # The legacy command reports local commit success even when its push fails.
+    if ! remote=$(git -C "$checkout" ls-remote origin "refs/heads/$branch") ||
+       [[ ${remote%%$'\t'*} != $(git -C "$checkout" rev-parse HEAD) ]]; then
+      say "Secrets changes for $owner are not verified on GitHub; check the push."
+      failed=1
+    fi
+  done
+  zsh "$repo/bootstrap.sh" secrets-doctor || failed=1
+  if [[ -e "$HOME/.ssh/id_ed25519" || -L "$HOME/.ssh/id_ed25519" ]]; then
+    say "Existing personal SSH key kept."
+  elif confirm "Restore your personal SSH key from the encrypted backup?"; then
+    zsh "$repo/bootstrap.sh" secrets-restore-ssh || failed=1
+  fi
+  return "$failed"
 }
 
 step_secrets() {
@@ -599,7 +767,11 @@ step_secrets_list() {
 
 cmd="${1:-}"
 case $cmd in
-  all)    hooks_path; step_apps; step_home; step_macos; step_claude; zsh "$repo/shared/office/install.sh"; python3 "$repo/shared/scripts/execution.py" apply; step_orca; say "done. Start a new Claude session, and log out and in for the keyboard settings." ;;
+  all)    step_all ;;
+  github) python3 "$repo/shared/scripts/github-setup.py" auth ;;
+  github-clone) python3 "$repo/shared/scripts/github-setup.py" clone ;;
+  touch-id) shift; bash "$repo/macos/touch-id.sh" "$@" ;;
+  secrets-setup) step_secrets_setup ;;
   apps)   step_apps ;;
   home)   hooks_path; step_home ;;
   macos)  step_macos ;;

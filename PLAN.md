@@ -50,7 +50,7 @@ needs: [settings]
 
 ## Bootstrap {#bootstrap}
 tech: zsh
-files: [bootstrap.sh, README.md, LICENSE, .gitignore, .githooks/**, PLAN.md, docs/**, claude/README.md, claude/docs/**]
+files: [bootstrap.sh, README.md, LICENSE, .gitignore, .githooks/**, PLAN.md, docs/**, claude/README.md, claude/docs/**, shared/scripts/github-setup.py, shared/tests/bootstrap-guided.bats, shared/tests/github-setup-test.py]
 needs: [skills, settings]
 - [x] Turn ~/.claude into the repo, keeping a copy of replaced files {#bootstrap-move}
 - [x] Install missing command-line tools and warn about missing dotfiles {#bootstrap-tools}
@@ -62,6 +62,7 @@ needs: [skills, settings]
 - [x] A branch `public` with one fresh commit to publish from, so the old history and its email stay private {#public-fresh-history}
 - [x] Create the public project `mayankgautam_me/claude-code-setup`, push the fresh commit to it as `main`, and make it this checkout's `origin` {#public-push}
 - [x] Images of each mod in the READMEs, kept in `docs/screenshots`: generated from the mods' own output with demo content, by `docs/screenshots/make/make.sh` {#docs-screenshots}
+- [x] Guided bootstrap: GitHub authentication and owner-grouped clones, secrets enrollment, Touch ID, Orca and consolidated verification {#bootstrap-guided}
 - [ ] Run it end to end on a second machine: waits on you, there is no second machine here {#bootstrap-second-machine}
 
 ## Status band {#status-band}
