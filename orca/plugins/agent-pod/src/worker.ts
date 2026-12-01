@@ -9,6 +9,7 @@ import { PlanReader } from './project-map/reader'
 import { ProjectMapTracker } from './project-map/tracker'
 import { UNPLANNED_AREA } from './project-map/core'
 import { OverviewTracker } from './overview/observations'
+import { readExecutionMetrics } from './overview/execution'
 
 const TOOLS_PER_AGENT = 20
 const FLUSH_MS = 400
@@ -165,7 +166,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
   orca.panels.handle('pod.overview.read',async ({workspaceIds}):Promise<OverviewSnapshot>=>{
     const ids=[...new Set(workspaceIds)].filter(id=>knownRows.has(id)).slice(0,16)
-    return {agents:overview.snapshot([...knownAgents.values()]),workspaces:await mapLimit(ids,4,brief),at:Date.now()}
+    return {agents:overview.snapshot([...knownAgents.values()]),workspaces:await mapLimit(ids,4,brief),execution:await readExecutionMetrics(),at:Date.now()}
   })
 
   // Direct user interaction only: use the most recent snapshot, never accept arbitrary targets.

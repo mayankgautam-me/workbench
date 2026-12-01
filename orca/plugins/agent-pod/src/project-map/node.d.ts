@@ -14,4 +14,4 @@ declare module 'node:child_process' {
   export function execFile(file:string,args:string[],options:{cwd:string;timeout:number;maxBuffer:number;encoding:'utf8'},callback:(err:Error|null,stdout:string)=>void):unknown
 }
 
-declare module 'node:os' { export function tmpdir():string }
+declare module 'node:os' { export function tmpdir():string; export function homedir():string }

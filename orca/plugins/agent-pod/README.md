@@ -49,3 +49,7 @@ orca plugin dev watch . --check --json
 ```
 
 The worker and panel use a shared protocol (`src/protocol.ts`). Orca transpiles TypeScript at load time. `src/panel/` contains the overview, compact navigator, live bridge, Project Map panel and demo data. `src/overview/` contains the bounded observation tracker and tests. Tests cover snapshots, tool event batching, safe navigation, search/status filtering, plan parsing and rendering, plan file access, live tool attribution and background-task reports. HTML panels require a live rendering check in Orca; `plugin check` does not render them.
+
+### Shared execution activity
+
+Overview includes an expandable, host-wide **Execution activity** summary when Workbench lifecycle adapters are configured. It reads bounded, aggregate provider counters from the local state file; no prompts, commands, session identifiers, token estimates or costs are recorded. Demo mode does not display real counters. Orca agent status, plan progress, task dependencies and the station inspector remain the source of workspace-specific activity.

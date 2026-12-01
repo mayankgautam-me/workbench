@@ -10,6 +10,7 @@
 #   macos    macOS settings and the Terminal profile
 #   agents [--check]  link shared instructions and skills for compatible providers
 #   agents-skills      install the portable third-party skill catalog and share it
+#   execution [--check]  configure shared lifecycle/MCP adapters or report capabilities
 #   claude   link claude/ into ~/.claude, install the Claude Code CLI, skills and plugins
 #   orca     load the bundled Agent Pod plugin into an existing Orca installation
 #   orca-preferences [--check]  apply the minimal preset with Orca closed, or check drift
@@ -597,12 +598,13 @@ step_secrets_list() {
 
 cmd="${1:-}"
 case $cmd in
-  all)    hooks_path; step_apps; step_home; step_macos; step_claude; step_orca; say "done. Start a new Claude session, and log out and in for the keyboard settings." ;;
+  all)    hooks_path; step_apps; step_home; step_macos; step_claude; python3 "$repo/shared/scripts/execution.py" apply; step_orca; say "done. Start a new Claude session, and log out and in for the keyboard settings." ;;
   apps)   step_apps ;;
   home)   hooks_path; step_home ;;
   macos)  step_macos ;;
   agents) step_agents "${2:-apply}" ;;
   agents-skills) zsh "$repo/shared/scripts/install-catalog.sh" ;;
+  execution) if [[ ${2:-} == --check ]]; then python3 "$repo/shared/scripts/execution.py" check; elif [[ -z ${2:-} ]]; then step_agents; python3 "$repo/shared/scripts/execution.py" apply; else print -u2 "usage: bootstrap.sh execution [--check]"; exit 2; fi ;;
   claude) hooks_path; step_claude ;;
   orca)   step_orca ;;
   orca-preferences) shift; zsh "$repo/orca/apply-preferences.sh" "$@" ;;

@@ -89,3 +89,7 @@ files: [src/panel/operations-art.ts, src/panel/overview.ts, src/panel/index.html
 - [x] Illustrated live workspace bays with animated stations, reported delegates, task tiles and job racks {#operations-scene}
 - [x] On-demand station inspector preserves detailed activity and navigation {#operations-inspector}
 - [x] Responsive multi-bay layout, provider-specific robot styling and meaningful state poses {#operations-polish}
+
+## Shared execution metrics {#execution-metrics}
+files: [src/overview/execution.ts, src/overview/execution.test.ts]
+- [x] Render safe host-wide lifecycle aggregates without inferring session identity or token usage {#execution-metrics-view}

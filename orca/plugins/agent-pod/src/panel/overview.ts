@@ -1,4 +1,4 @@
-import { agentDisplayName, providerLabel, type AgentOverview, type DelegationState, type ObservedCall, type OverviewSnapshot, type PodAgent, type PodWorkspace, type WorkspaceOverview } from '../protocol'
+import { agentDisplayName, providerLabel, type AgentOverview, type ExecutionMetrics, type DelegationState, type ObservedCall, type OverviewSnapshot, type PodAgent, type PodWorkspace, type WorkspaceOverview } from '../protocol'
 import { stationArt } from './operations-art'
 import { ago } from './pod'
 import { needs, workspaceName } from './navigator'
@@ -45,7 +45,7 @@ export class OverviewView {
  reset():void{this.generation++;this.info=null;this.selectedKey=null;this.expanded.clear();this.planExpanded.clear();this.detailProblem=null;this.requested='';this.busy=false;this.signature='';this.data=null;this.root.replaceChildren()}
  update(data:Model):void{this.data=data;if(!this.active)return;this.render();const ids=[...new Set(data.agents.map(a=>a.workspaceId))].slice(0,16).join('|');if(ids!==this.requested&&!data.demo)void this.refresh()}
  private async refresh():Promise<void>{
-  if(!this.active||this.busy||!this.data||this.data.demo||!this.data.agents.length)return
+  if(!this.active||this.busy||!this.data||this.data.demo)return
   const generation=this.generation,workspaceIds=[...new Set(this.data.agents.map(a=>a.workspaceId))].slice(0,16);this.requested=workspaceIds.join('|');this.busy=true
   try{const snapshot=await orca.plugin.request('pod.overview.read',{workspaceIds},{timeoutMs:20000});if(generation!==this.generation)return;this.info=snapshot;this.detailProblem=null;this.render()}
   catch(error){if(generation===this.generation){this.detailProblem=`Detail feed unavailable: ${(error as Error).message}`;this.render()}}
@@ -91,15 +91,34 @@ export class OverviewView {
   }
   return card
  }
+ private execution(metrics:ExecutionMetrics[]):HTMLElement{
+  const section=make('details','execution-summary');const head=make('summary','execution-title')
+  head.append(make('strong','','Execution activity'),make('span','sub',metrics.length?`${metrics.length} reporting ${metrics.length===1?'provider':'providers'} · host-wide`:'No lifecycle events yet'))
+  section.append(head)
+  const body=make('div','execution-body')
+  if(!metrics.length)body.append(emptyText('Workbench lifecycle adapters report here after providers start with hooks enabled.'))
+  for(const m of metrics){
+   const row=make('div','execution-row')
+   const label=make('div','execution-provider');label.append(make('strong','',providerLabel(m.provider)),make('span','sub',`${m.last?m.last.replaceAll('_',' '):'Last event'} · ${ago(m.at,Date.now())} ago`))
+   row.append(label)
+   for(const [name,key] of [['Starts','session_start'],['Turns ended','turn_end'],['Tools finished','tool_after'],['Children started','child_start']] as const){
+    const metric=make('div','execution-metric');metric.append(make('strong','',String(m.counts[key]??'—')),make('span','sub',name));row.append(metric)
+   }
+   body.append(row)
+  }
+  body.append(make('div','detail-empty','Cumulative hook events, not unique sessions, task totals, token usage or cost. Native approvals and event coverage vary by provider.'))
+  section.append(body);return section
+ }
  private render(force=false):void{
   if(!this.active||!this.data)return
-  const data=this.data,visible=data.agents,info=data.demo?{agents:visible.map(demoDetails),workspaces:data.workspaces.filter(w=>visible.some(a=>a.workspaceId===w.id)).map(w=>demoPlan(w.id)),at:Date.now()}:this.info
+  const data=this.data,visible=data.agents,info:OverviewSnapshot|null=data.demo?{agents:visible.map(demoDetails),workspaces:data.workspaces.filter(w=>visible.some(a=>a.workspaceId===w.id)).map(w=>demoPlan(w.id)),at:Date.now()}:this.info
   if(!visible.some(a=>a.key===this.selectedKey))this.selectedKey=null
-  const signature=JSON.stringify([this.selectedKey,data.agents,data.workspaces,data.demo,data.loading,data.problem,data.filterActive,data.showToolDetail,data.demo?visible.map(a=>[a.key,a.state,a.tools.at(-1)?.at]):info?.agents,info?.workspaces,this.detailProblem,Array.from(this.expanded),Array.from(this.planExpanded),Math.floor(Date.now()/10000)])
+  const signature=JSON.stringify([this.selectedKey,data.agents,data.workspaces,data.demo,data.loading,data.problem,data.filterActive,data.showToolDetail,data.demo?visible.map(a=>[a.key,a.state,a.tools.at(-1)?.at]):info?.agents,info?.workspaces,info?.execution,this.detailProblem,Array.from(this.expanded),Array.from(this.planExpanded),Math.floor(Date.now()/10000)])
   if(!force&&signature===this.signature)return;this.signature=signature
-  const focus=(document.activeElement as HTMLElement|null)?.dataset.focusKey,inspectorScroll=this.root.querySelector('.ops-inspector')?.scrollTop??0
+  const executionOpen=this.root.querySelector<HTMLDetailsElement>('.execution-summary')?.open??false;const focus=(document.activeElement as HTMLElement|null)?.dataset.focusKey,inspectorScroll=this.root.querySelector('.ops-inspector')?.scrollTop??0
   const frag=document.createDocumentFragment(),lead=make('div','section-lead overview-lead');const heading=make('div','ops-heading');heading.append(make('div','section-title','Operations floor'),make('div','sub',data.demo?'Simulation · select any station':'Live workspaces · select any station'));lead.append(heading);frag.append(lead)
   if(visible.length){const legend=make('div','ops-legend');for(const [label,state] of [['Working','working'],['Needs you','needs'],['Done','done']]){const item=make('span');item.append(make('i',`dot ${state}`),document.createTextNode(label));legend.append(item)}legend.append(make('span','legend-explain','⑂ Subagents   ▤ Tasks   ▥ Jobs'));lead.append(legend)}
+  if(!data.demo){const execution=this.execution(info?.execution??[]);(execution as HTMLDetailsElement).open=executionOpen;frag.append(execution)}
   if(!visible.length){const box=make('div','empty');box.append(make('strong','',data.problem?'Connection issue':data.loading?'Connecting…':data.filterActive?'No matching agents':'No agents yet'),make('div','',data.problem??(data.loading?'Reading your Orca workspaces.':data.filterActive?'Clear the filters to see other agents.':'Start an agent in Orca, or try demo mode.')));if(data.filterActive)box.append(action('Clear filters',this.clearFilters,'empty-clear'));frag.append(box)}
   if(this.detailProblem&&!data.demo)frag.append(make('div','overview-warning',this.detailProblem))
   const layout=make('div',`ops-layout ${this.selectedKey?'has-inspector':''}`),rooms=make('div','ops-rooms');layout.append(rooms)

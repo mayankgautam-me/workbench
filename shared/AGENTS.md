@@ -60,3 +60,8 @@ These are personal defaults for coding agents on this Mac. Follow the current us
 
 - `~/.workbench/shared/` owns provider-neutral instructions, skills and project detection. Provider folders own settings, credentials-independent adapters, UI plugins and hooks.
 - Edit shared files at their source, not generated copies. Keep README and bootstrap checks current. Never publish secrets or machine-specific runtime files.
+
+## Shared execution
+
+- Use the `workbench-execution` skill for role selection, requested orchestration, capability checks and provider handoffs. Shared role definitions live in `~/.workbench/shared/roles/`; the execution workflow and handoff template live in `shared/workflows/`.
+- Treat capability checks as discovery, not permission grants. Use only available authorised tools, and never assume provider telemetry, model usage or child identities.

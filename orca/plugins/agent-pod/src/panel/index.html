@@ -294,6 +294,14 @@
     @keyframes ops-type {to {transform:rotate(5deg)}}
     @media(prefers-reduced-motion:reduce) {.ops-arm {animation:none}.ops-station {transition:none}}
     @media(max-width:560px) {.ops-room-head {display:flex;gap:8px}.ops-room-head .overview-plan {width:53%;padding-left:8px}.ops-legend {justify-content:flex-start}.legend-explain {border:0;padding:0}}
+    .execution-summary {margin:0 0 12px;border-bottom:1px solid var(--border);padding:0 0 8px}
+    .execution-title {cursor:pointer;display:flex;align-items:center;gap:12px;font-size:12px;list-style:none}
+    .execution-title::before {content:"›";font-size:16px;color:var(--accent)}
+    .execution-summary[open] .execution-title::before {content:"⌄"}
+    .execution-body {padding:8px 0 0;display:grid;gap:5px}
+    .execution-row {display:grid;grid-template-columns:minmax(100px,1.5fr) repeat(4,minmax(42px,1fr));gap:8px;align-items:center;padding:6px 4px;border-top:1px solid var(--border)}
+    .execution-provider,.execution-metric {display:grid;gap:3px;min-width:0}.execution-metric {text-align:center;font-variant-numeric:tabular-nums}
+    .execution-provider strong,.execution-metric strong {font-size:12px}
   </style>
 </head>
 <body>

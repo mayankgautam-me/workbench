@@ -76,7 +76,7 @@ setup() {
   touch "$HOME/.agents/skills/.hidden/SKILL.md" "$HOME/.agents/skills/collection/nested/SKILL.md"
   run zsh "$ROOT/shared/scripts/link-providers.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Shared skills: 3"* ]]
+  [[ "$output" == *"Shared skills: 4"* ]]
   for provider in .claude .gemini; do
     [ -L "$HOME/$provider/skills/example" ]
     [ ! -e "$HOME/$provider/skills/.hidden" ]
@@ -153,4 +153,15 @@ MOCK
   run zsh "$ROOT/shared/scripts/install-catalog.sh"
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$HOME/install-calls")" = "$before" ]
+}
+
+@test "Gemini discovers Orca-managed skills from the common directory without redundant links" {
+  mkdir -p "$HOME/.agents/skills/orca-cli"
+  echo orca > "$HOME/.agents/skills/orca-cli/SKILL.md"
+  run zsh "$ROOT/shared/scripts/link-providers.sh"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.claude/skills/orca-cli" ]
+  [ ! -e "$HOME/.gemini/skills/orca-cli" ]
+  run zsh "$ROOT/shared/scripts/link-providers.sh" --check
+  [ "$status" -eq 0 ]
 }

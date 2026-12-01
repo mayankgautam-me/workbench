@@ -48,7 +48,7 @@ Install portable user skills into `~/.agents/skills/<name>/SKILL.md` (with their
 supporting resources alongside). Then run `bootstrap.sh agents` again to
 create compatibility links for Claude and Gemini. Codex, OpenCode, Copilot CLI
 and Cursor discover this directory directly, so additional native links are
-not needed. If a provider has its own same-named skill, the check reports a
+not needed. Gemini also discovers Orca-managed skills directly from the common directory; its redundant Orca links are not managed because Orca removes them during its own synchronization. If a provider has its own same-named skill, the check reports a
 conflict instead of silently changing it. Tools required by a skill still need
 to be available in the active provider.
 
@@ -79,3 +79,31 @@ bats shared/tests
 bats claude/hooks/tests
 bats shared/skills/project-standard/tests/scaffold.bats
 ```
+
+## Shared execution layer
+
+```zsh
+zsh ~/.workbench/bootstrap.sh execution
+zsh ~/.workbench/bootstrap.sh execution --check
+python3 ~/.workbench/shared/scripts/execution.py handoff --dest ./HANDOFF.md
+```
+
+- **Roles:** developer, architect, reviewer, researcher and tester are plain Markdown under `roles/`. The portable `workbench-execution` skill and read-only MCP server can retrieve them. Roles are guidance, not automatic permission to launch a new agent.
+- **Orchestration:** `workflows/orchestration.md` defines task boundaries, worktree isolation, dependencies, approval and verification using Orca's existing orchestration when requested. `HANDOFF.template.md` keeps transferable context separate from provider history.
+- **Lifecycle:** small observe-only adapters append aggregate counts and last event timestamps to `~/.local/state/workbench/execution.json`. They do not retain raw hook payloads, prompt text, command arguments, tool outputs, paths or session IDs; they do not block or approve tool calls. Codex and Gemini SessionStart can supply read-only stack context. The private file is not tracked. Agent Pod reads only the bounded aggregate schema.
+- **MCP:** one local stdio server named `workbench` exposes `capabilities`, `role` and `workflow`. It has no network connections, arbitrary filesystem or shell tools and no credential requirements. External servers and accounts remain provider-specific until explicitly configured.
+- **Capabilities:** `capabilities.json` distinguishes common features from provider-dependent ones. The execution check reports installed CLIs and configured adapters; it does not grant permissions or claim runtime support for a missing CLI.
+
+| Client | Lifecycle adapter | MCP adapter |
+| --- | --- | --- |
+| Claude | add observer groups to existing settings hooks | native user MCP registration |
+| Codex | merge hooks.json; native trust review required | native user MCP registration |
+| Gemini | merge settings.json hooks | settings.json stdio entry |
+| OpenCode | compatible V1/V2 observer plugin (V2 config) | V2 local stdio entry |
+| Copilot CLI | dedicated user-level hook file | user MCP config |
+
+Native hook and MCP settings are merged without removing existing entries; JSON configuration changes are backed up privately. Existing same-name MCP configurations are not replaced. OpenCode JSONC or incompatible V1 configurations require review rather than overwriting. New clients must be installed and restarted before runtime verification; for Codex, review the new hooks via `/hooks` or Settings → Hooks. Do not bypass the user's hook trust, sandbox or approval settings.
+
+Agent Pod's Overview shows an expandable **Execution activity** section with local host-wide observed event counts. These are not unique session counts or token/cost estimates; workspace-specific dependency and task progress remain in Project Map.
+
+Sources: [Codex hooks](https://developers.openai.com/codex/hooks), [Claude hooks](https://code.claude.com/docs/en/hooks), [Gemini hooks](https://geminicli.com/docs/hooks/reference/), [OpenCode server plugins](https://opencode.ai/docs/build/plugins/server), and [Copilot CLI user hooks](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks).

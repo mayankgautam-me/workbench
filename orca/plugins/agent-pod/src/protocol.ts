@@ -66,7 +66,9 @@ export type ReportedTask = { id:string; title:string; state:'todo'|'working'|'bl
 export type AgentOverview = { key:string; observed:number; calls:ObservedCall[]; delegations:ObservedDelegation[]; jobs:MapTask[]; tasks:ReportedTask[] }
 export type PlanPreview = { component:string; title:string; state:'todo'|'working'|'stuck' }
 export type WorkspaceOverview = { workspaceId:string; status:ProjectMapSnapshot['status']; done:number; total:number; working:number; blocked:number; preview:PlanPreview[] }
-export type OverviewSnapshot = { agents:AgentOverview[]; workspaces:WorkspaceOverview[]; at:number }
+export type ExecutionEvent = 'session_start'|'session_end'|'turn_start'|'turn_end'|'tool_before'|'tool_after'|'tool_error'|'child_start'|'child_end'|'interrupt'
+export type ExecutionMetrics = { provider:string; counts:Partial<Record<ExecutionEvent,number>>; at:number; last:ExecutionEvent|null }
+export type OverviewSnapshot = { agents:AgentOverview[]; workspaces:WorkspaceOverview[]; execution?:ExecutionMetrics[]; at:number }
 
 declare module 'orca'  {
   interface PluginRequests {

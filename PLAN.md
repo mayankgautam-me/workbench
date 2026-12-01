@@ -399,6 +399,16 @@ needs: [bootstrap, instructions, settings]
 - [x] Restore portable third-party catalog skills into the common directory (20 installed; upstream full penetration-testing workflow excluded) {#shared-third-party}
 - [x] Verify catalog installs, provider links and reproducible bootstrap {#shared-third-party-check}
 
+## Shared execution {#shared-execution}
+tech: Python, JSON, Markdown, Orca
+files: [shared/roles/**, shared/hooks/**, shared/mcp/**, shared/workflows/**, shared/skills/workbench-execution/**, shared/scripts/execution.py, shared/capabilities.json]
+needs: [shared-agents, orca-setup]
+- [x] Define shared agent roles, task coordination and handoffs {#execution-roles}
+- [x] Normalize provider lifecycle observations without logging sensitive data {#execution-hooks}
+- [x] Configure common read-only MCP context and capability registry {#execution-mcp}
+- [x] Integrate observed execution metrics into Agent Pod {#execution-pod}
+- [x] Validate adapters, privacy, and live plugin rendering {#execution-verify}
+
 ## decisions
 - 2026-11-07: every firmware build is signed with the real key, so the image tested is the image shipped; it costs a Touch ID per build
 - 2026-11-07: one command set per stage of work for every project, from the project-standard skill; secrets live encrypted in one private repo, unlocked by a Secure Enclave key
