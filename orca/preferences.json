@@ -1,7 +1,9 @@
 {
   "settings": {
     "theme": "dark",
-    "leftSidebarAppearanceMode": "default",
+    "leftSidebarAppearanceMode": "tinted",
+    "leftSidebarTintColor": "#18181b",
+    "leftSidebarTintOpacity": 0.08,
     "windowBackgroundBlur": false,
     "reduceVisualEffects": true,
     "terminalFontSize": 15,

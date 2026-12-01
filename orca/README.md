@@ -4,6 +4,7 @@
 
 ## UI and navigation
 
+- The left sidebar uses a subtle dark tint (`#18181b`, opacity 8%).
 - Workspaces are grouped by repository and sorted by recent activity; project order stays manual. Compact worktree cards show status, unread state, and pull request context without the extra metadata row.
 - Native agents use compact rows, status groups and a visible search field, with child agents and model labels hidden. All workspaces remain available; no repository or session is removed.
 - Keep the central conversation/editor wide. The right sidebar is 380 px and closed by default for new workspaces; open files or Git when needed.

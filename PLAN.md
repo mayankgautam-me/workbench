@@ -382,6 +382,7 @@ tech: zsh, JSON, Orca trusted worker, TypeScript, Canvas, SVG
 files: [orca/**]
 needs: [bootstrap, agent-map]
 - [x] Reproducible Orca preference preset and guarded offline application {#orca-preferences}
+- [x] Capture selected tinted sidebar appearance from Orca {#orca-sidebar-tint}
 - [x] Agent Pod ocean and compact navigator {#orca-pod}
 - [x] Port Claude Project Map to Agent Pod with live workspace and tool data {#orca-project-map}
 - [x] Validate, test and verify actual Orca panel rendering {#orca-verify}
