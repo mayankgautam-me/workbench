@@ -52,13 +52,13 @@ this repo (`claude-code-setup`), whose Claude files become one part of it. Agree
 
 ## macOS settings (macos/defaults.sh)
 
-- Dock: auto-hide, no delay, icon size 37, no recent apps, bottom-right hot corner shows Desktop.
-- Finder: hidden files, all extensions, path bar, status bar, list view, folders first,
-  search the current folder, new windows open Home, no .DS_Store on network drives.
-- Keyboard: KeyRepeat 2, InitialKeyRepeat 15, no press-and-hold, no autocorrect,
-  no smart quotes or dashes.
-- Look: Dark mode. Screenshots: PNG, no shadow, into `~/Pictures/Screenshots`.
-- TextEdit: plain text by default.
+The current setup is defined in `macos/defaults.sh`, `macos/finder-views.plist` and
+`macos/dock-layout.sh`; the README describes the managed settings. `bootstrap.sh macos`
+applies the same portable preferences on another Mac, and `bootstrap.sh check` detects drift
+in scalar values, Finder view dictionaries, and the Dock layout. Dock pins use bundle IDs and
+standard install paths, not the original Mac's bookmarks or absolute home path. Uninstalled
+apps are skipped; their data is never deleted by bootstrap. Finder folder-level overrides,
+credentials, and other machine-specific preferences are not imported.
 
 ## Terminal and fonts
 

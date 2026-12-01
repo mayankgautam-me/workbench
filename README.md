@@ -108,17 +108,40 @@ Makefiles still handle project-specific secrets and CI keys.
 **Apps.** The bare minimum: the shell and its tools, git, mise, the tools for the encrypted
 secrets repo, and a few apps. Everything a project needs beyond that comes from the project's
 own `make setup` ([project standard](claude/skills/project-standard/SKILL.md)). Nothing is
-uninstalled; `check` lists what is installed but not in the Brewfile.
+uninstalled; `check` lists what is installed but not in the Brewfile. Kaset comes from its
+developer's `sozercan/repo` tap.
 
 **Dotfiles** (`home/`): zsh (`.zshrc`, `.zprofile`), tmux, starship, Neovim, mise's global
 runtimes, the ssh config (never keys), and git: one config with a commit email per folder,
 through `includeIf` for `~/Projects/Fabrolabs/` and `~/Projects/I2Sage/`.
 
-**macOS** (`macos/`): Dock (auto-hide, no delay, small, no recent apps, bottom-right corner
-shows the Desktop), Finder (hidden files and extensions, path and status bars, list view,
-folders first, search the current folder), fast key repeat without autocorrect or smart
-punctuation, Dark mode, screenshots as PNG into `~/Pictures/Screenshots`, plain-text TextEdit,
-and the Tokyo Night profile as Terminal's default, in Maple Mono NF.
+**macOS** (`macos/`): The current native desktop setup is reproduced by
+`bootstrap.sh macos` and checked by `bootstrap.sh check`.
+
+- **Dock:** compact 42 pt icons, instant auto-hide, fast animations, recent apps and running
+  indicators, minimized windows on their app icons, dimmed hidden apps, locked size/position/layout,
+  no artificial spacers. Pins are restored in the saved order and the Downloads stack is recreated.
+  Missing apps are skipped; install them first if you want their pins. Applying this step replaces
+  a different pinned-app/stack layout, but never uninstalls an app or deletes a file.
+- **Windows:** separate display Spaces, native edge/top/Option-drag tiling, margins, fixed Spaces
+  ordering, grouped Mission Control windows and all four Hot Corners. Single-app mode stays off.
+- **Finder:** List view with Name, Date Modified, Size and Kind columns; name sorting, folders first,
+  no grouping, extensions visible, hidden files hidden, path/status/tab bars, full folder paths,
+  tabs preferred, 225 pt sidebar, current-folder search, and faster SMB browsing. Existing
+  folder-specific view overrides may still take precedence; the bootstrap does not delete `.DS_Store`.
+- **Keyboard/trackpad:** fast key repeat, full keyboard navigation, tap to click, three-finger drag,
+  four-finger Spaces/Mission Control gestures and spring-loaded folders. No autocorrect or smart
+  quotes/dashes. Reduced animation delays and expanded save/print dialogs.
+- **Screenshots:** PNG, clipboard destination, no shadows or floating thumbnails; file saves and
+  recordings use `~/Pictures/Screenshots`. Press Control with the screenshot shortcut to explicitly
+  copy to the clipboard.
+- **Appearance:** Dark mode, plain-text TextEdit, Tokyo Night Terminal profile in Maple Mono NF.
+
+The macOS step requires no administrator privileges and only manages the named preferences,
+Finder default view dictionaries and Dock layout. It does not copy machine-specific preference
+files, credentials, historical app data, or perform the previous uninstall/cleanup operations.
+Some undocumented preferences may be ignored on different macOS releases; log out and back in
+for display Spaces, keyboard/trackpad and SMB changes.
 
 **Claude Code** (`claude/`): global instructions, settings, the project-detection hook, the
 project-standard skill, the list of third-party skills and four mods.
@@ -138,7 +161,7 @@ plain file; `check` reports that, and `bootstrap.sh claude` copies that file's c
 bootstrap.sh       the steps above
 Brewfile           formulas, casks, App Store apps
 home/              mirrors ~ ; every file is linked into place
-macos/             defaults.sh and the Terminal profile
+macos/             defaults.sh, Finder view defaults, Dock layout and the Terminal profile
 claude/            linked into ~/.claude; its own README
 .claude/CLAUDE.md  guide to this repository for Claude, loaded when working in ~/.workbench
 .githooks/         the commit guard

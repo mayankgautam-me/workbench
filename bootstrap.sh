@@ -115,9 +115,15 @@ ensure_homebrew() {
 step_apps() {
   say "apps"
   ensure_homebrew
+  # Kaset lives in its developer’s tap. Trust only that requested cask on newer Homebrew.
+  brew tap sozercan/repo
+  if brew help trust >/dev/null 2>&1; then
+    brew trust --cask sozercan/repo/kaset
+  fi
   # A cask whose app is already in /Applications (installed by hand) is adopted, not reinstalled.
   local c
   for c in $(brew bundle list --cask --file "$repo/Brewfile"); do
+    [[ $c == kaset ]] && c=sozercan/repo/kaset
     brew list --cask "$c" >/dev/null 2>&1 || brew install --cask --adopt "$c" || say "  failed: $c"
   done
   brew bundle install --no-upgrade --file "$repo/Brewfile" \

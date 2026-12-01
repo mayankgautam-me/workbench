@@ -28,6 +28,7 @@ files: [claude/settings.json]
 - [x] Allow rules narrowed: shell rc edits and brew installs prompt {#settings-allow}
 - [x] Disabled plugins uninstalled {#settings-plugins}
 - [x] Worktrees: a new worktree starts from the current HEAD, and an agent that writes in a git repository works in its own worktree {#settings-worktrees}
+- [x] Drop Paseo's hooks from settings.json {#settings-paseo-hooks}
 
 ## Project detection {#detect}
 tech: bash SessionStart hook, project-profile skill
@@ -367,6 +368,8 @@ needs: [bootstrap, instructions, settings]
 - [x] README and the CLAUDE.md sections "Dotfiles" and "This setup is a git repo" rewritten {#workbench-docs}
 - [x] Push to github.com/mayankgautam-me/workbench; `check` reports a clean Mac but for TextEdit {#workbench-publish}
 - [x] The GitLab project is deleted {#workbench-gitlab}
+- [x] Remove Paseo from the uncommitted setup: paseo/, the bootstrap step, Brewfile casks, Dock pin, README and docs {#workbench-remove-paseo}
+- [x] Keep the Codex CLI in the Brewfile on its own {#workbench-keep-codex}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
 ## decisions
