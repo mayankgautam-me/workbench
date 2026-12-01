@@ -32,3 +32,34 @@ SH
   run python3 "$ROOT/shared/tests/github-setup-test.py"
   [ "$status" -eq 0 ]
 }
+
+@test "Claude Code uses Homebrew and backs up the legacy native symlink only after verification" {
+  export MOCK_BREW_PREFIX="$HOME/mock-brew"
+  export BREW_LOG="$BATS_TEST_TMPDIR/brew-log"
+  mkdir -p "$MOCK_BREW_PREFIX/bin" "$HOME/.local/share/claude/versions"
+  printf '#!/bin/sh\necho version\n' > "$MOCK_BREW_PREFIX/bin/claude"
+  chmod +x "$MOCK_BREW_PREFIX/bin/claude"
+  printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/share/claude/versions/legacy"
+  chmod +x "$HOME/.local/share/claude/versions/legacy"
+  ln -s "$HOME/.local/share/claude/versions/legacy" "$HOME/.local/bin/claude"
+  # Load functions only, without executing any bootstrap stage.
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" > "$BATS_TEST_TMPDIR/functions.zsh"
+  run /bin/zsh -c '
+    source "$1"
+    ensure_homebrew() { path=("$HOME/.local/bin" "$MOCK_BREW_PREFIX/bin" $path); }
+    brew() {
+      case "$1" in
+        list) return 1 ;;
+        install) print -r -- "$*" >> "$BREW_LOG" ;;
+        --prefix) print -r -- "$MOCK_BREW_PREFIX" ;;
+      esac
+    }
+    ensure_claude_cli
+    [[ "$(command -v claude)" == "$MOCK_BREW_PREFIX/bin/claude" ]]
+  ' _ "$BATS_TEST_TMPDIR/functions.zsh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BREW_LOG")" = "install --cask claude-code" ]
+  [ ! -L "$HOME/.local/bin/claude" ]
+  [ -L "$(find "$HOME/.workbench-backup" -type l -name claude)" ]
+  [ -x "$HOME/.local/share/claude/versions/legacy" ]
+}

@@ -45,7 +45,7 @@ this repo (`claude-code-setup`), whose Claude files become one part of it. Agree
 - Taps: inequitas/tap dropped (performance-monitor not kept); agentasticai/tap removed.
 - Casks: claude orbstack font-maple-mono-nf kicad domzilla-caffeine github. (Caffeine is Dominic Rodemer's app, the `domzilla-caffeine` cask; the `caffeine` cask is a different, older app.)
 - App Store (mas): Xcode, Telegram, WhatsApp, CleanMyMac, Grammarly for Safari.
-- Claude Code CLI: Anthropic's installer, run by `bootstrap.sh claude`, not brew.
+- Claude Code CLI: Homebrew cask `claude-code`, installed by `bootstrap.sh apps` or `bootstrap.sh claude`.
 - Left out: glab, gitlab-ci-local, rust (rustup is not kept either), Sourcetree, VS Code,
   Chrome, Parallels, Ledger Wallet, NotchNook Pro, and the other formulas and casks of today.
   `bootstrap.sh check` lists installed leaves that are not in the Brewfile; nothing is uninstalled.

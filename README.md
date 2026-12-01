@@ -60,7 +60,7 @@ first, never deleted.
 | `bootstrap.sh apps` | Installs Homebrew if needed, then installs the [Brewfile](Brewfile): formulas, casks and App Store apps. A cask whose app is already in `/Applications` is adopted, not reinstalled. |
 | `bootstrap.sh home` | Links every file in `home/` to the same place under `~`, moves a `~/.gitconfig` aside (git reads `~/.config/git/config`), and installs the mise runtimes. |
 | `bootstrap.sh macos` | Applies [macos/defaults.sh](macos/defaults.sh) and imports the Tokyo Night Terminal profile. |
-| `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Anthropic's installer, then the missing skills and plugins. |
+| `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Homebrew, then the missing skills and plugins. After verifying the Homebrew CLI, it backs up a legacy native-installer symlink if present; Claude settings and data are preserved. |
 | `bootstrap.sh github` | Authenticate GitHub and configure the Git credential helper. |
 | `bootstrap.sh github-clone` | Choose a root and clone missing accessible own, organization and collaborator repositories; never overwrite or pull matching checkouts. |
 | `bootstrap.sh touch-id [--check]` | Enable or verify Touch ID for sudo using Apple’s supported local PAM configuration. Requires your confirmation and password when applying. |

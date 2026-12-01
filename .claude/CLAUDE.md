@@ -36,7 +36,7 @@ zsh docs/screenshots/make/make.sh    # regenerate the README images after a visu
 
 ## Architecture
 
-**bootstrap.sh** (zsh): `apps` installs the `Brewfile` (adopting casks whose app is already in `/Applications`), `home` links dotfiles and runs `mise install`, `macos` runs `macos/defaults.sh`, `claude` links `claude/` into `~/.claude`, installs the Claude CLI with Anthropic's installer and the missing skills and plugins. A file a link replaces is moved to `~/.workbench-backup/<time>/`. When `~/.claude/.workbench-linked` exists and `settings.json` is a plain file, an app replaced the link: `claude` copies it into `claude/settings.json` and relinks.
+**bootstrap.sh** (zsh): `apps` installs the `Brewfile` (adopting casks whose app is already in `/Applications`), `home` links dotfiles and runs `mise install`, `macos` runs `macos/defaults.sh`, `claude` links `claude/` into `~/.claude`, installs the Claude CLI with Homebrew and the missing skills and plugins. A file a link replaces is moved to `~/.workbench-backup/<time>/`. When `~/.claude/.workbench-linked` exists and `settings.json` is a plain file, an app replaced the link: `claude` copies it into `claude/settings.json` and relinks.
 
 **macos/defaults.sh** (bash): one table of `domain|key|type|value`; `--check` compares, no argument applies and restarts Dock and Finder. A sandboxed app's domain (TextEdit) cannot be written from Claude's shell; it is reported for the user to run from Terminal.
 

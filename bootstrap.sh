@@ -176,8 +176,29 @@ step_agents() {
   zsh "$repo/shared/scripts/link-providers.sh" "${1:-apply}"
 }
 
+ensure_claude_cli() {
+  ensure_homebrew
+  if ! brew list --cask claude-code >/dev/null 2>&1; then
+    brew install --cask claude-code
+  fi
+  local cli="$(brew --prefix)/bin/claude" legacy="$HOME/.local/bin/claude"
+  [[ -x $cli ]] || { say "  Homebrew Claude CLI is missing: $cli"; return 1; }
+  # The native installer places a versioned symlink ahead of Homebrew in PATH.
+  # Back up only that known link after confirming the replacement works.
+  "$cli" --version >/dev/null
+  if [[ -L $legacy && "${legacy:A}" == "${HOME:A}/.local/share/claude/versions/"* ]]; then
+    stash "$legacy"
+  fi
+  rehash
+  if [[ "$(command -v claude || true)" != "$cli" ]]; then
+    say "  Another Claude CLI shadows Homebrew; inspect: $(command -v claude || true)"
+    return 1
+  fi
+}
+
 step_claude() {
   say "claude"
+  ensure_claude_cli
   step_agents
   mkdir -p "$claude_home"
 
@@ -201,12 +222,6 @@ step_claude() {
   local l
   for l in $claude_links; do link "$repo/claude/$l" "$claude_home/$l"; done
   print -r -- "$repo" > "$marker"
-
-  # The Claude Code CLI, from Anthropic's installer (it updates itself).
-  if ! command -v claude >/dev/null && [[ ! -x $HOME/.local/bin/claude ]]; then
-    curl -fsSL https://claude.ai/install.sh | bash
-  fi
-  path=("$HOME/.local/bin" $path)
 
   # Install portable third-party skills once for every provider.
   zsh "$repo/shared/scripts/install-catalog.sh"
@@ -323,7 +338,12 @@ step_check() {
   # macOS
   out=$(bash "$repo/macos/defaults.sh" --check 2>&1) || issues+=("$out")
   # Claude
-  command -v claude >/dev/null || [[ -x $HOME/.local/bin/claude ]] || issues+=("the claude CLI is missing")
+  if command -v brew >/dev/null && brew list --cask claude-code >/dev/null 2>&1; then
+    local brew_claude="$(brew --prefix)/bin/claude"
+    [[ -x $brew_claude && "$(command -v claude || true)" == "$brew_claude" ]] || issues+=("Homebrew Claude CLI missing or shadowed: run bootstrap.sh claude")
+  else
+    issues+=("Claude Code Homebrew cask missing: run bootstrap.sh claude")
+  fi
   if [[ -f $lock ]]; then
     out=$(comm -23 "$lock" <(versions))
     [[ -n $out ]] && say "note: claude/versions.lock differs from what is installed (upstream moved, or an install failed):"$'\n'"$out"

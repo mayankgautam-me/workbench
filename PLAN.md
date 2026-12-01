@@ -63,6 +63,7 @@ needs: [skills, settings]
 - [x] Create the public project `mayankgautam_me/claude-code-setup`, push the fresh commit to it as `main`, and make it this checkout's `origin` {#public-push}
 - [x] Images of each mod in the READMEs, kept in `docs/screenshots`: generated from the mods' own output with demo content, by `docs/screenshots/make/make.sh` {#docs-screenshots}
 - [x] Guided bootstrap: GitHub authentication and owner-grouped clones, secrets enrollment, Touch ID, Orca and consolidated verification {#bootstrap-guided}
+- [x] Install Claude Code through Homebrew, retire the legacy native CLI link safely, and verify bootstrap {#bootstrap-claude-brew}
 - [ ] Run it end to end on a second machine: waits on you, there is no second machine here {#bootstrap-second-machine}
 
 ## Status band {#status-band}

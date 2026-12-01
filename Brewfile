@@ -41,6 +41,7 @@ tap "sozercan/repo"  # Kaset’s official tap
 cask "font-maple-mono-nf"
 cask "kicad"
 cask "freecad"
+cask "claude-code"   # Claude Code CLI
 cask "codex"   # Codex CLI
 cask "orca"
 cask "sozercan/repo/kaset"
