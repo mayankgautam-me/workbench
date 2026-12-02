@@ -348,12 +348,25 @@ Vite, `<dir>/out` for Next, `<dir>` for a static site. Package binaries run thro
 | Target | What it does |
 |---|---|
 | setup | Resolves the Swift packages |
-| dev | Builds for the simulator, installs and launches |
-| check / test | SwiftLint (strict, when configured) and a compile check / unit and UI tests on the simulator |
-| build | Release build for `TARGET=ios\|macos`, unsigned |
-| archive *extra* | Release archive into `build/` |
-| release | Archive, export and upload to TestFlight with the App Store key (`CONFIRM=production`, checked before the archive) |
-| logs / version / clean | Simulator log stream; marketing version; clean |
+| dev | Builds for the simulator, installs and launches. macos: builds Debug into `<dir>/build/dd`, then `open`s `<part>_PROCESS`.app or runs the tool `<part>_PROCESS`, with `<part>_DEV_ARGS` |
+| check / test | SwiftLint (strict, when configured) and a compile check / unit and UI tests on the simulator (macos: on this Mac). `<part>_CHECK_LINT := 0`: check is only what `make/local.mk` adds as its prerequisites (1.15) |
+| build | Release build for `TARGET=ios\|macos` (default the part's platform), unsigned |
+| archive *extra* | Release archive into `build/`. macos: only with `<part>_ASC_KEY_ID`, as release |
+| release | Archive, export and upload to TestFlight with the App Store key (`CONFIRM=production`, checked before the archive). macos: the `.pkg`, only with `<part>_ASC_KEY_ID` (else not in help, and refused) |
+| logs / version | Simulator log stream (macos: the unified log of the process `<part>_PROCESS`); marketing version |
+| clean / distclean | `xcodebuild clean` on `<dir>/build/dd`, and removes `<dir>/build` / plus `<dir>/DerivedData`; `<dir>/release` stays (distclean 1.15) |
+
+Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `<part>_PLATFORM` | `ios` | `macos`: a Mac app or command line tool (1.15); `TARGET` and `PLATFORM` are then macos unless given (`TARGET=ios` still builds iOS) |
+| `<part>_DEST` | `platform=macOS,arch=arm64` | macos only: the xcodebuild destination |
+| `<part>_PROCESS` | the scheme | macos only: the product and process name, for dev and logs |
+| `<part>_DEV_ARGS` | none | macos only: the arguments dev passes |
+| `<part>_CHECK_LINT` | on | `0`: check runs no SwiftLint and no compile check of its own (1.15) |
+| `<part>_SCHEME`, `<part>_SIM` | the part name, `iPhone 17 Pro` | the shared scheme; the simulator |
+| `<part>_ASC_KEY_ID`, `<part>_ASC_ISSUER` | none | the App Store Connect key, for release |
 
 ### app-android: Kotlin / Gradle (phone or Wear OS)
 

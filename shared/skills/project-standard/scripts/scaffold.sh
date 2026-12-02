@@ -32,7 +32,7 @@
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.14
+readonly STD_VERSION=1.15
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
@@ -231,6 +231,15 @@ kind_settings() {
     hardware)
       echo "# the board's own sym-lib-table and fp-lib-table instead of the shared KiCad library"
       echo "# ${p}_LIBRARY := local"
+      ;;
+    app-xcode)
+      echo "# a Mac app or command line tool instead of an iOS app"
+      echo "# ${p}_PLATFORM := macos"
+      echo "# its product and process name (default the scheme), and what make $p-dev passes to it"
+      echo "# ${p}_PROCESS := <name>"
+      echo "# ${p}_DEV_ARGS := --help"
+      echo "# no SwiftLint and compile check of the kind: $p-check is what make/local.mk adds to it"
+      echo "# ${p}_CHECK_LINT := 0"
       ;;
     web-pages)
       echo "# what gets deployed: the build output folder"
@@ -485,7 +494,8 @@ readme_build() {
       ;;
     app-xcode)
       echo "Create the Xcode project in this folder, then use \`make $p-build\`, \`make $p-dev\` (simulator) and"
-      echo "\`make $p-release TARGET=ios|macos CONFIRM=production\` from the project root."
+      echo "\`make $p-release TARGET=ios|macos CONFIRM=production\` from the project root. A Mac app or command line tool:"
+      echo "\`${p}_PLATFORM := macos\` in \`make/project.mk\` (\`make $p-dev\` then runs it here)."
       ;;
     app-android)
       echo "Create the Gradle project in this folder (Android Studio, New Project), then use \`make $p-build\` and"

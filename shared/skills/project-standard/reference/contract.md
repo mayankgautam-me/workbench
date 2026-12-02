@@ -159,6 +159,13 @@ and the kind tables of `scaffold.sh` (`kind_group`, `kind_tech`, `kind_brew`, `k
 `tests/ci.bats`. altium's `STD_DIRS` is only `.venv` (the Altium library's tools, 1.4) and teardown skips its `clean`:
 its `outputs/` come only from Altium on Windows.
 
+app-xcode (1.15): `<part>_PLATFORM`, `<part>_CHECK_LINT` and `<part>_ASC_KEY_ID` pick recipes with `ifeq` inside the
+template, so they are read when the kind is evaluated: `make/project.mk`, not `make/local.mk`. A `std_verb` or
+`std_extra` that depends on a setting is wrapped in `$(if ...)`, because an untaken `ifeq` branch is still expanded.
+With `<part>_PLATFORM` unset or `ios` the recipes are the pre-1.15 ones (clean excepted): keep it so. The assets helper
+`app_xcode_release_assets` is a plain variable a project may replace in `make/local.mk`; it takes `part,dir`, and
+`PLATFORM` is `macos` in a macos part's `release-assets`.
+
 Root targets for the firmware verbs (`flash`, `monitor`, ...) only run when exactly one part has the
 verb; with several they list the part targets and exit 2. Likewise a part's targets that talk to a board run
 for one build configuration: in pio, flash, erase, monitor, debug and provision start with `pio_one_env`
@@ -494,7 +501,7 @@ from the environment, never from a command line. On a Mac gh uses its own login 
   `run_release: true` (a cloud-worker or web-pages part's job also passes `confirm: production`: its tag deploys
   production, then makes the notes-only Release), then the production
   jobs, with `if: github.event_name == 'workflow_dispatch' && inputs.part == '<part>' && inputs.confirm == 'production'`.
-- Settings that apply to every job (`STD_APT_PACKAGES`, `KICAD_LIBRARY_REPO`, `ALTIUM_LIBRARY_REPO`, `SECRETS_REPO`, `MACOS_CI`) are repository
+- Settings that apply to every job (`STD_APT_PACKAGES`, `STD_BREW_PACKAGES` (app-xcode, 1.15), `KICAD_LIBRARY_REPO`, `ALTIUM_LIBRARY_REPO`, `SECRETS_REPO`, `MACOS_CI`) are repository
   variables, read with defaults (`${NAME:-default}`). No workflow sets them on a job, where they would override the repository
   value. Every apt-get install line appends `${STD_APT_PACKAGES:-}`. `tests/ci.bats` checks it.
 - Production and store jobs run only with `confirm: production` (free private repositories have no environments). Store

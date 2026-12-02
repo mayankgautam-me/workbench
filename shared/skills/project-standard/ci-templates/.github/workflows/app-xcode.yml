@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.14: app-xcode (a native Swift or SwiftUI app on a macOS runner; every macOS job needs the MACOS_CI variable).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-xcode.yml@v1.14.
+# project-standard ci-templates v1.15: app-xcode (a native Swift or SwiftUI app on a macOS runner; every macOS job needs the MACOS_CI variable).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-xcode.yml@v1.15.
 
 on:
   workflow_call:
@@ -26,6 +26,7 @@ jobs:
       PART: ${{ inputs.part }}
       PART_DIR: ${{ inputs.part_dir }}
       STD_APT_PACKAGES: ${{ vars.STD_APT_PACKAGES }}
+      STD_BREW_PACKAGES: ${{ vars.STD_BREW_PACKAGES }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +94,18 @@ jobs:
           echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
           mise install
+      - name: Install the Homebrew formulae of STD_BREW_PACKAGES that are missing
+        if: ${{ vars.STD_BREW_PACKAGES != '' }}
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          set -euo pipefail
+          # Opt-in (1.15): a repository variable, like STD_APT_PACKAGES, for tools make <part>-setup or -check needs.
+          for f in $STD_BREW_PACKAGES; do
+            [[ $f =~ ^[A-Za-z0-9][A-Za-z0-9@+._/-]*$ ]] || { echo "STD_BREW_PACKAGES: '$f' is not a formula name" >&2; exit 1; }
+            brew list --formula "$f" >/dev/null 2>&1 || brew install --formula "$f"
+          done
       - name: Install dependencies (no CI key)
         run: env -u SOPS_AGE_KEY make "$PART-setup"
       - name: Check
@@ -106,6 +119,7 @@ jobs:
       PART: ${{ inputs.part }}
       PART_DIR: ${{ inputs.part_dir }}
       STD_APT_PACKAGES: ${{ vars.STD_APT_PACKAGES }}
+      STD_BREW_PACKAGES: ${{ vars.STD_BREW_PACKAGES }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,6 +187,18 @@ jobs:
           echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
           mise install
+      - name: Install the Homebrew formulae of STD_BREW_PACKAGES that are missing
+        if: ${{ vars.STD_BREW_PACKAGES != '' }}
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          set -euo pipefail
+          # Opt-in (1.15): a repository variable, like STD_APT_PACKAGES, for tools make <part>-setup or -check needs.
+          for f in $STD_BREW_PACKAGES; do
+            [[ $f =~ ^[A-Za-z0-9][A-Za-z0-9@+._/-]*$ ]] || { echo "STD_BREW_PACKAGES: '$f' is not a formula name" >&2; exit 1; }
+            brew list --formula "$f" >/dev/null 2>&1 || brew install --formula "$f"
+          done
       - name: Install dependencies (no CI key)
         run: env -u SOPS_AGE_KEY make "$PART-setup"
       - name: Build
@@ -188,6 +214,7 @@ jobs:
       PART: ${{ inputs.part }}
       PART_DIR: ${{ inputs.part_dir }}
       STD_APT_PACKAGES: ${{ vars.STD_APT_PACKAGES }}
+      STD_BREW_PACKAGES: ${{ vars.STD_BREW_PACKAGES }}
       PLATFORM: macos
     steps:
       - name: Check out
@@ -256,6 +283,18 @@ jobs:
           echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
           mise install
+      - name: Install the Homebrew formulae of STD_BREW_PACKAGES that are missing
+        if: ${{ vars.STD_BREW_PACKAGES != '' }}
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          set -euo pipefail
+          # Opt-in (1.15): a repository variable, like STD_APT_PACKAGES, for tools make <part>-setup or -check needs.
+          for f in $STD_BREW_PACKAGES; do
+            [[ $f =~ ^[A-Za-z0-9][A-Za-z0-9@+._/-]*$ ]] || { echo "STD_BREW_PACKAGES: '$f' is not a formula name" >&2; exit 1; }
+            brew list --formula "$f" >/dev/null 2>&1 || brew install --formula "$f"
+          done
       - name: Install dependencies (no CI key)
         run: env -u SOPS_AGE_KEY make "$PART-setup"
       - name: Make the GitHub Release files
@@ -271,6 +310,7 @@ jobs:
       PART: ${{ inputs.part }}
       PART_DIR: ${{ inputs.part_dir }}
       STD_APT_PACKAGES: ${{ vars.STD_APT_PACKAGES }}
+      STD_BREW_PACKAGES: ${{ vars.STD_BREW_PACKAGES }}
     steps:
       - name: Export the workspace paths (in a container, github.workspace is the host path)
         shell: bash
@@ -327,6 +367,18 @@ jobs:
       - name: Install sops and age
         shell: bash
         run: command -v sops >/dev/null 2>&1 && command -v age >/dev/null 2>&1 || mise use -g --yes sops@3 age@1
+      - name: Install the Homebrew formulae of STD_BREW_PACKAGES that are missing
+        if: ${{ vars.STD_BREW_PACKAGES != '' }}
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          set -euo pipefail
+          # Opt-in (1.15): a repository variable, like STD_APT_PACKAGES, for tools make <part>-setup or -check needs.
+          for f in $STD_BREW_PACKAGES; do
+            [[ $f =~ ^[A-Za-z0-9][A-Za-z0-9@+._/-]*$ ]] || { echo "STD_BREW_PACKAGES: '$f' is not a formula name" >&2; exit 1; }
+            brew list --formula "$f" >/dev/null 2>&1 || brew install --formula "$f"
+          done
       - name: Install dependencies (no CI key)
         run: env -u SOPS_AGE_KEY make "$PART-setup"
       - name: Publish (production)

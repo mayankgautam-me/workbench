@@ -847,7 +847,7 @@ that version. Every file is a release asset of it, with a download link on the R
 | Platform | Built by | Notes |
 |---|---|---|
 | macos | a Mac: `make <part>-github-release FORCE=1`; a CI job on `macos-latest`, only when the repository variable `MACOS_CI` is `true` | Tauri: universal `.dmg` and `.app.zip`; Flutter: universal `.zip`; signed with the production secrets when present |
-| ios | a Mac: `PLATFORM=ios FORCE=1` (app-xcode: the default, since v8, is ios; a macOS app passes `PLATFORM=macos`) | dSYMs zip; the TestFlight build number is a line under `### Builds` in the Release notes; no ipa |
+| ios | a Mac: `PLATFORM=ios FORCE=1` (app-xcode: the default, since v8, is ios; with `<part>_PLATFORM := macos` it is macos, 1.15; another macOS app passes `PLATFORM=macos`) | dSYMs zip; the TestFlight build number is a line under `### Builds` in the Release notes; no ipa |
 | android | a Mac: `PLATFORM=android FORCE=1` (app-android always builds android) | release apk attached; `.aab` and R8 mapping are workflow artifacts only |
 | linux-amd64 | the release job on `ubuntu-24.04` | Tauri deb, rpm, AppImage; Flutter `.tar.gz` (no deb yet) |
 | linux-arm64 | the release job on `ubuntu-24.04-arm` | the same files as linux-amd64 |
@@ -888,7 +888,7 @@ saying so, a missing required one fails):
 | web-pages | none, as cloud-worker: the notes only, after the tag's production deploy |
 | app-flutter | per PLATFORM (since v8): android `-android.apk` (linked), `.aab` and `-android-mapping.txt` (workflow artifact only); ios `-ios-dSYMs.zip` (the build number goes to the notes); macos `-macos-universal.zip`; linux-amd64 and linux-arm64 `-<platform>.tar.gz`; windows `-windows-x64.zip` (Flutter's arm64 Windows build needs an arm64 host: not built) |
 | app-tauri | per PLATFORM (since v8): macos `-macos-universal.dmg` and `.app.zip`; linux-amd64 and linux-arm64 `-<platform>.deb`, `.rpm`, `.AppImage`; windows `-windows-x64.msi`, `-windows-x64.exe` and `-windows-arm64.exe`; ios `-ios-dSYMs.zip` (build number in the notes); android `-android.apk` (`.aab` workflow artifact only). Spaces in names become dashes, updater files are not released |
-| app-xcode | per PLATFORM (since v8): ios or macos `-<platform>-dSYMs.zip` from the archive; for ios the TestFlight build number goes to the notes. The ipa is store-signed and goes to TestFlight only |
+| app-xcode | per PLATFORM (since v8): ios or macos `-<platform>-dSYMs.zip` from the archive; for ios the TestFlight build number goes to the notes. The ipa is store-signed and goes to TestFlight only. `<part>_PLATFORM := macos`: macos by default, from an unsigned archive when the part has no App Store key (1.15). A project that ships more (a zip, a DMG) sets its own `app_xcode_release_assets` in `make/local.mk`, starting with `std_rel_begin` and ending with `std_rel_end_plat` |
 | app-android | `-android.apk` (one apk; ABI splits are refused), `.aab` and `-android-mapping.txt` (workflow artifact only), from `assembleRelease bundleRelease` |
 | docker | `image.json`: registry, image, tag (the version), digest and platforms of the image the release pushed. The image stays in `ghcr.io/<owner>` |
 | go | `<part>-<version>-<os>-<arch>` for `<part>_PLATFORMS` (default linux and darwin, amd64 and arm64) |
@@ -1135,7 +1135,7 @@ The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/
 `mayankgautam-me/ci-templates`), tagged `v1.12` (`v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.14`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.15`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1211,6 +1211,8 @@ on each job:
   commit the project's submodule pins (4.10). `make ci-setup` sets it from `ALTIUM_LIBRARY_PROJECT` when the project
   has an altium part.
 - `STD_APT_PACKAGES`: extra Debian packages for every apt install, e.g. `libudev-dev` for the `hidapi` crate.
+- `STD_BREW_PACKAGES` (1.15): Homebrew formulae the app-xcode jobs install before `make <part>-setup` when they are
+  missing, e.g. `swiftlint shellcheck` (the jobs do not run `brew bundle`). Unset, nothing is installed.
 - `STD_RUNNER`: the runner label for every Linux job (default `ubuntu-24.04`, GitHub's). Set it on the organization to
   a self-hosted runner's label (a Linux machine with Docker, amd64, since the jobs run amd64 containers) and every
   project's CI runs there; unset it to go back to GitHub's runners.
@@ -1453,6 +1455,23 @@ the project's owner's, 5.1), `STD_CONFIG` (default `~/.config/project-standard`)
 Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) and the number in a project's `make/VERSION`, its managed
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
+
+- **1.15** (2026-12-02): app-xcode builds macOS apps and command line tools. `make/VERSION`, the managed headers and the
+  workflows' `@v1.15` say 1.15; `mayankgautam-me/ci-templates` gets the tag `v1.15` (app-xcode.yml gains a step) and keeps
+  `v1.14` to `v1.0`.
+  - Why: a macOS command line tool had to replace the kind's destinations, dev, logs, clean, help and release entries
+    in `make/local.mk`.
+  - `<part>_PLATFORM := macos` (default `ios`, whose recipes do not change): destination `<part>_DEST`
+    (`platform=macOS,arch=arm64`); dev builds Debug and opens the app or runs the tool with `<part>_DEV_ARGS`; logs
+    follows `<part>_PROCESS` (default the scheme) in the unified log; `TARGET` and `PLATFORM` default to macos for that
+    part; archive and release are in help and in the root `make release` only with `<part>_ASC_KEY_ID`, and refuse
+    without it; a macOS release uploads the exported `.pkg`.
+  - Every platform: clean names the part's own derived data (`<dir>/build/dd`), not Xcode's global one; new
+    `<part>-distclean` (clean, plus `<dir>/DerivedData`; keeps `release/`), in teardown's list too;
+    `<part>_CHECK_LINT := 0` skips the kind's SwiftLint and compile check.
+  - CI: the app-xcode jobs install the formulae of the repository variable `STD_BREW_PACKAGES` that are missing.
+  - Update from 1.14: refresh the managed files and move the `uses:` lines to `@v1.15`. A project whose `make/local.mk`
+    has its own `<part>-distclean`, or its own macOS overrides, follows the note in `SKILL.md` (update).
 
 - **1.14** (2026-11-29): a board's revision can be a letter. `make/VERSION`, the managed headers and the workflows'
   `@v1.14` say 1.14; `mayankgautam-me/ci-templates` gets the tag `v1.14` (its workflows change only in the version)

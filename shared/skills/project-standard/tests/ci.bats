@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 bats_require_minimum_version 1.5.0
-# The reusable GitHub workflows in ci-templates/.github/workflows/ (v1.14). Parsed with PyYAML and checked on the raw
+# The reusable GitHub workflows in ci-templates/.github/workflows/ (v1.15). Parsed with PyYAML and checked on the raw
 # text, so the comments count too. Nothing here runs a workflow: a real run needs the repo, the secrets and the runners.
 
 WF="$BATS_TEST_DIRNAME/../ci-templates/.github/workflows"
@@ -34,7 +34,7 @@ PINS = {
     "subosito/flutter-action": "1a449444c387b1966244ae4d4f8c696479add0b2",
     "android-actions/setup-android": "be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
 }
-VARS = {"SECRETS_REPO", "KICAD_LIBRARY_REPO", "ALTIUM_LIBRARY_REPO", "KICAD_LIB_PREFIX", "STD_APT_PACKAGES", "STD_IBOM_COMMIT", "MACOS_CI", "STD_RUNNER", "STD_RUNNER_WINDOWS", "STD_RUNNER_MACOS", "STD_RUNNER_LINUX_ARM"}
+VARS = {"SECRETS_REPO", "KICAD_LIBRARY_REPO", "ALTIUM_LIBRARY_REPO", "KICAD_LIB_PREFIX", "STD_APT_PACKAGES", "STD_BREW_PACKAGES", "STD_IBOM_COMMIT", "MACOS_CI", "STD_RUNNER", "STD_RUNNER_WINDOWS", "STD_RUNNER_MACOS", "STD_RUNNER_LINUX_ARM"}
 SETUP_STEP = re.compile(r"^(Install|Check out|Git setting|Get |Keep |Log in|Export)")
 FORBIDDEN = re.compile(r"gitlab|glab|CI_|GITLAB|packages/generic|\brules:|\bextends:", re.IGNORECASE)
 
@@ -79,10 +79,10 @@ def check_names():
     for f in files:
         first = open(f).readline()
         kind = os.path.basename(f)[:-4]
-        if f"project-standard ci-templates v1.14: {kind}" not in first:
-            fails.append(f"{kind}.yml: header line does not name v1.14 and the kind")
-        if f"workflows/{kind}.yml@v1.14" not in open(f).read():
-            fails.append(f"{kind}.yml: header has no uses: line with @v1.14")
+        if f"project-standard ci-templates v1.15: {kind}" not in first:
+            fails.append(f"{kind}.yml: header line does not name v1.15 and the kind")
+        if f"workflows/{kind}.yml@v1.15" not in open(f).read():
+            fails.append(f"{kind}.yml: header has no uses: line with @v1.15")
 
 
 def check_uses():
@@ -250,7 +250,7 @@ PY
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
 
-@test "there is one workflow per kind, named for the kind, with the v1.14 header and the uses: line" {
+@test "there is one workflow per kind, named for the kind, with the v1.15 header and the uses: line" {
   run check names
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
@@ -364,6 +364,13 @@ for f in sys.argv[1:]:
 PY
 }
 
+@test "app-xcode: every job can install the STD_BREW_PACKAGES formulae before setup, only when the variable is set (1.15)" {
+  f="$BATS_TEST_DIRNAME/../ci-templates/.github/workflows/app-xcode.yml"
+  [ "$(grep -c "if: \${{ vars.STD_BREW_PACKAGES != '' }}" "$f")" -eq 4 ]
+  [ "$(awk '/name: Install the Homebrew formulae/ { b = 1 } /make "\$PART-setup"/ { if (b) n++; b = 0 } END { print n }' "$f")" -eq 4 ]
+  [ "$(grep -c 'brew install --formula "\$f"' "$f")" -eq 4 ]
+}
+
 @test "the KiCad image pin and the InteractiveHtmlBom pin are kept from v8" {
   grep -q 'kicad/kicad:10.0.8@sha256:3f4a01786dfbe803a65f345c3342b765db9add913f5e9448f8356793714ddc34' "$WF/hardware.yml"
   grep -q '5c192e794cd66fde04bab11810601b711bf8581b' "$WF/hardware.yml"
@@ -372,19 +379,19 @@ PY
 
 @test "the README and the workflows name the public mayankgautam-me/ci-templates, with no Access step for it (1.7)" {
   README="$BATS_TEST_DIRNAME/../ci-templates/README.md"
-  grep -q 'uses: mayankgautam-me/ci-templates/.github/workflows/cloud-worker.yml@v1.14' "$README"
+  grep -q 'uses: mayankgautam-me/ci-templates/.github/workflows/cloud-worker.yml@v1.15' "$README"
   [ "$(grep -c '<owner>/ci-templates' "$README")" -eq 0 ]
   [ "$(grep -c 'Accessible from repositories owned by the same user' "$README")" -eq 0 ]
   grep -q 'This repository is public' "$README"
   for f in "$WF"/*.yml; do
-    grep -q "uses: mayankgautam-me/ci-templates/.github/workflows/$(basename "$f")@v1.14" "$f" ||
+    grep -q "uses: mayankgautam-me/ci-templates/.github/workflows/$(basename "$f")@v1.15" "$f" ||
       { echo "$f does not name mayankgautam-me/ci-templates"; false; }
   done
 }
 
-@test "the README documents the v1.14 call shape, the inputs, the secrets and the four variables" {
+@test "the README documents the v1.15 call shape, the inputs, the secrets and the four variables" {
   README="$BATS_TEST_DIRNAME/../ci-templates/README.md"
-  grep -q 'workflows/cloud-worker.yml@v1.14' "$README"
+  grep -q 'workflows/cloud-worker.yml@v1.15' "$README"
   for v in SECRETS_REPO KICAD_LIBRARY_REPO STD_APT_PACKAGES MACOS_CI SECRETS_DEPLOY_KEY SOPS_AGE_KEY KICAD_LIBRARY_DEPLOY_KEY; do
     grep -q "$v" "$README" || { echo "README does not mention $v"; false; }
   done

@@ -262,6 +262,17 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.14 to v1.15: re-copy the managed files and set every `uses:` line to `@v1.15`. An iOS part needs nothing else.
+   New for app-xcode: `<part>-distclean`. A `<part>-distclean` of the project's own in `make/local.mk` now replaces the
+   kind's recipe (make warns) and its `std_verb` line registers it twice: drop the `std_verb` line and the recipe, and
+   keep extra removals as a prerequisite with another name (`<part>-distclean: <part>-clean-caches`). A `<part>_XREF`
+   with `-derivedDataPath` added to it for clean goes: clean passes that option itself, and xcodebuild takes it once.
+   A Mac app or command line tool: in `make/project.mk` set `<part>_PLATFORM := macos`, `<part>_PROCESS` when the
+   product is not named like the scheme, and `<part>_DEV_ARGS`; then remove the project's `TARGET` / `PLATFORM`
+   defaults from `make/project.mk`, and from `make/local.mk` its destinations, its own dev and logs, and what hid or
+   blocked archive and release (absent without `<part>_ASC_KEY_ID`). Its own lint in a `<part>-check` prerequisite:
+   `<part>_CHECK_LINT := 0` (check then runs nothing else, so the prerequisites must cover it). Its own
+   `app_xcode_release_assets` stays. Homebrew tools in CI: `gh variable set STD_BREW_PACKAGES --body 'swiftlint shellcheck'`.
    From v1.11 to v1.12: re-copy the managed files and set every `uses:` line to `@v1.12`. Firmware builds now lock
    their build folder (a second run of the same folder waits, then stops), always pass the env's defines (an empty
    set clears a cached one) and record their images' sha256 (`std-env.sha256`), which flash and release check right

@@ -329,6 +329,143 @@ SH
   grep -q 'CODE_SIGNING_ALLOWED=NO' "$STUB_LOG"
 }
 
+# --- app-xcode for macOS (1.15), on the real common.mk -------------------------------------------
+# xcmac LINES...   a project with one app-xcode part `app`, and LINES in make/project.mk
+xcmac() {
+  M="$BATS_TEST_TMPDIR/mac"
+  rm -rf "$M"
+  mkdir -p "$M/make/kinds" "$M/app/App.xcodeproj"
+  cp "$KINDS_SRC/../common.mk" "$M/make/"
+  cp "$KINDS_SRC/app-xcode.mk" "$M/make/kinds/"
+  cp -R "$KINDS_SRC/../bin" "$M/make/bin"
+  printf 'include make/project.mk\ninclude make/common.mk\n' >"$M/Makefile"
+  { printf 'PROJECT := demo\nPORT_BASE := 8100\nPARTS := app:app-xcode\napp_SCHEME := Demo\n'; printf '%s\n' "$@"; } >"$M/make/project.mk"
+  export STD_CONFIG="$BATS_TEST_TMPDIR/cfg" SECRETS_DIR="$BATS_TEST_TMPDIR/sec" NO_COLOR=1
+  unset PLATFORM TARGET
+}
+
+@test "xcode macos: check, test, build and logs are for this Mac, TARGET on the command line wins" {
+  xcmac 'app_PLATFORM := macos'
+  for v in check test build; do
+    : >"$STUB_LOG"
+    run make -C "$M" "app-$v"
+    [ "$status" -eq 0 ]
+    grep -q -- '-destination platform=macOS,arch=arm64 -derivedDataPath app/build/dd' "$STUB_LOG"
+  done
+  : >"$STUB_LOG"
+  run make -C "$M" app-build TARGET=ios
+  grep -q -- '-destination generic/platform=iOS ' "$STUB_LOG"
+  run make -n -C "$M" app-logs
+  [[ $output == *"/usr/bin/log stream --level debug --predicate 'process == \"Demo\"'"* ]] || false
+  xcmac 'app_PLATFORM := macos' 'app_PROCESS := demo-cli' 'app_DEST := platform=macOS'
+  run make -n -C "$M" app-logs
+  [[ $output == *'process == "demo-cli"'* ]] || false
+  run make -n -C "$M" app-build
+  [[ $output == *"-destination 'platform=macOS' "* ]] || false
+}
+
+@test "xcode macos: dev builds Debug, then runs the tool with its arguments or opens the app, and says when there is neither" {
+  xcmac 'app_PLATFORM := macos' 'app_PROCESS := demo' 'app_DEV_ARGS := --one two'
+  printf '#!/usr/bin/env bash\necho "open $*" >>"$STUB_LOG"\n' >"$BATS_TEST_TMPDIR/bin/open"
+  chmod +x "$BATS_TEST_TMPDIR/bin/open"
+  d="$M/app/build/dd/Build/Products/Debug"
+  run make -C "$M" dev
+  [ "$status" -ne 0 ]
+  [[ $output == *"set app_PROCESS"* ]] || false
+  grep -q -- '-configuration Debug -destination platform=macOS,arch=arm64 -derivedDataPath app/build/dd' "$STUB_LOG"
+  mkdir -p "$d"
+  printf '#!/usr/bin/env bash\necho "tool $*"\n' >"$d/demo"
+  chmod +x "$d/demo"
+  run make -C "$M" dev
+  [ "$status" -eq 0 ]
+  [[ $output == *"tool --one two"* ]] || false
+  mkdir -p "$d/demo.app"
+  run make -C "$M" dev
+  [ "$status" -eq 0 ]
+  grep -q '^open app/build/dd/Build/Products/Debug/demo.app --args --one two' "$STUB_LOG"
+  run ! grep -q simctl "$STUB_LOG"
+}
+
+@test "xcode macos: archive and release exist only with an App Store key" {
+  xcmac 'app_PLATFORM := macos'
+  run make -C "$M" help
+  [[ $output != *"app-archive"* ]] || false
+  [[ $output != *"app-release "* ]] || false
+  for t in app-archive "app-release CONFIRM=production"; do
+    # shellcheck disable=SC2086
+    run make -C "$M" $t
+    [ "$status" -ne 0 ]
+    [[ $output == *"app: no App Store key: set app_ASC_KEY_ID"* ]]
+  done
+  [ ! -s "$STUB_LOG" ]
+  run make -C "$M" release
+  [[ $output == *"no part has 'release'"* ]] || false
+  xcmac 'app_PLATFORM := macos' 'app_ASC_KEY_ID := K' 'app_ASC_ISSUER := I'
+  run make -C "$M" help
+  [[ $output == *"app-archive"* ]] || false
+  [[ $output == *"app-release "* ]] || false
+  run make -C "$M" app-release
+  [ "$status" -ne 0 ]
+  [[ $output == *"CONFIRM=production"* ]] || false
+  run make -n -C "$M" app-release CONFIRM=production
+  [[ $output == *"build/export/*.pkg"* ]] || false
+  [[ $output == *"--type macos"* ]] || false
+}
+
+@test "xcode macos: release-assets defaults to macos without a key, PLATFORM wins, and local.mk can replace the helper" {
+  xcmac 'app_PLATFORM := macos'
+  run make -n -C "$M" app-release-assets
+  [[ $output == *'plat="macos"'*'plat=macos;'*'app-archive-run TARGET=$plat'* ]] || false
+  run make -n -C "$M" app-release-assets PLATFORM=ios
+  [[ $output == *'plat="ios"'*'plat=ios;'* ]] || false
+  run make -C "$M" app-archive-run
+  [ "$status" -eq 0 ]
+  grep -q '^xcodebuild archive .*CODE_SIGNING_ALLOWED=NO' "$STUB_LOG"
+  printf 'app_xcode_release_assets = test "$(PLATFORM)" = macos; echo "own assets $(1) $(2)"\n' >"$M/make/local.mk"
+  run make -C "$M" app-release-assets
+  [ "$status" -eq 0 ]
+  [[ $output == *"own assets app app"* ]] || false
+}
+
+@test "xcode: an ios part is as before 1.15, and an unknown platform is refused" {
+  xcmac
+  run make -n -C "$M" app-check
+  [[ $output == *"-destination 'platform=iOS Simulator,name=iPhone 17 Pro'"* ]] || false
+  run make -n -C "$M" app-release-assets
+  [[ $output == *'plat=ios;'*'app-archive TARGET=$plat'* ]] || false
+  run make -C "$M" help
+  [[ $output == *"app-archive"* ]] || false
+  [[ $output == *"app-release "* ]] || false
+  xcmac 'app_PLATFORM := linux'
+  run make -C "$M" help
+  [ "$status" -ne 0 ]
+  [[ $output == *"app_PLATFORM := linux in make/project.mk: use ios or macos"* ]] || false
+}
+
+@test "xcode: CHECK_LINT 0 leaves check to the project's own prerequisites" {
+  xcmac 'app_CHECK_LINT := 0'
+  printf 'app-check: own-lint\nown-lint:\n\t@echo own lint ran\n' >"$M/make/local.mk"
+  run make -C "$M" app-check
+  [ "$status" -eq 0 ]
+  [[ $output == *"own lint ran"* ]] || false
+  [ ! -s "$STUB_LOG" ]
+}
+
+@test "xcode: clean uses the part's derived data, distclean also removes DerivedData and keeps release" {
+  xcmac
+  mkdir -p "$M/app/build/dd" "$M/app/DerivedData" "$M/app/release/1.0"
+  run make -C "$M" clean
+  [ "$status" -eq 0 ]
+  grep -q '^xcodebuild clean .*-derivedDataPath app/build/dd ' "$STUB_LOG"
+  [ ! -e "$M/app/build" ]
+  [ -d "$M/app/DerivedData" ]
+  run make -C "$M" distclean
+  [ "$status" -eq 0 ]
+  [ ! -e "$M/app/DerivedData" ]
+  [ -d "$M/app/release/1.0" ]
+  grep -q '^STD_DIRS_app-xcode := build DerivedData$' "$M/make/common.mk"
+}
+
 @test "tauri build with TARGET=host runs tauri build in the app directory" {
   run make -C "$P" tauri-build TARGET=host
   [ "$status" -eq 0 ]

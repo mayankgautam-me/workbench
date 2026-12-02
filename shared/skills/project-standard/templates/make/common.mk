@@ -1,4 +1,4 @@
-# project-standard v1.14 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.15 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # The stage commands, the same in every project. GNU make 3.81 compatible (macOS /usr/bin/make):
 # no .ONESHELL, .SHELLFLAGS, $(file), .RECIPEPREFIX, undefine, != or ::=.
@@ -561,7 +561,7 @@ endif
 STD_DIRS_app-android := .gradle app/build
 STD_DIRS_app-flutter := .dart_tool build
 STD_DIRS_app-tauri := node_modules dist dist-release dist-linux src-tauri/target
-STD_DIRS_app-xcode := build
+STD_DIRS_app-xcode := build DerivedData
 STD_DIRS_arm-gcc := build
 STD_DIRS_circuitpython := build
 STD_DIRS_cloud-worker := node_modules dist
