@@ -6,7 +6,7 @@
 
 ## This setup is a git repo
 
-- `~/.workbench` is the git repo that sets up this Mac and a new one, and it is public: github.com/mayankgautam-me/workbench. `bootstrap.sh` there has the steps (`all | apps | home | macos | agents | claude | orca | check | lock`); `zsh ~/.workbench/bootstrap.sh check` lists what has drifted. Its own guide for Claude is `~/.workbench/.claude/CLAUDE.md`.
+- `~/.workbench` is the git repo that sets up this Mac and a new one, and it is public: github.com/mayankgautam-me/workbench. `bootstrap.sh` there has the steps (`all | apps | home | macos | agents | claude | check | lock`); `zsh ~/.workbench/bootstrap.sh check` lists what has drifted. Its own guide for Claude is `~/.workbench/.claude/CLAUDE.md`.
 - It holds the `Brewfile` (the bare minimum: a project's tools come from its own `make setup`), `home/` (dotfiles, each linked to the same path under `~`), `macos/` (`defaults.sh` and the Terminal profile) and `claude/`, linked into `~/.claude`: this adapter, `settings.json`, `mods/`, `hooks/`, `skills.txt`, `versions.lock`, with common instructions and skills from `shared/`. Editing any of those files through `~` or `~/.claude` edits the repo.
 - A new app goes into the `Brewfile`, a new dotfile into `home/` (then `bootstrap.sh home` links it), a new macOS setting into `macos/defaults.sh`'s table.
 - The images in `claude/docs/screenshots` are generated from the mods' own output with demo content. After changing how a mod looks, run `zsh ~/.workbench/claude/docs/screenshots/make/make.sh` and commit the new images.

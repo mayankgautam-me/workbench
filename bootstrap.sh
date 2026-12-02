@@ -17,8 +17,6 @@
 #   github-clone  choose a folder and clone missing repositories by owner
 #   touch-id [--check]  enable/check Touch ID for sudo
 #   secrets-setup  guided enrollment, offline recovery and SSH restoration
-#   orca     install Orca, apply preset and load Agent Pod
-#   orca-preferences [--check]  apply the minimal preset with Orca closed, or check drift
 #   check    report what differs from the repo; exits 1 if anything does
 #   lock     rewrite claude/versions.lock from what is installed
 #
@@ -244,50 +242,10 @@ step_claude() {
   say "  To set up access to a secrets repo, run: zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER"
 }
 
-orca_cli() {
-  if command -v orca >/dev/null; then command -v orca
-  elif [[ -x /Applications/Orca.app/Contents/Resources/bin/orca ]]; then
-    say /Applications/Orca.app/Contents/Resources/bin/orca
-  else return 1
-  fi
-}
-step_orca() {
-  say "orca"
-  local cli plugin="$repo/orca/plugins/agent-pod" out
-  cli=$(orca_cli) || {
-    ensure_homebrew
-    brew install --cask --adopt orca
-    cli=$(orca_cli) || return 1
-  }
-  "$cli" --help >/dev/null
-  if ! "$cli" status --environment local --json | jq -e '.result.runtime.reachable == true' >/dev/null; then
-    "$cli" open --environment local --json >/dev/null
-  fi
-  if ! ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh" --check; then
-    confirm "Quit Orca with Cmd+Q (use Terminal for this setup), then apply its Workbench preferences?" || return 1
-    if pgrep -x Orca >/dev/null; then
-      say "Orca is still running; quit it and rerun bootstrap.sh orca."
-      return 1
-    fi
-    ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh"
-    "$cli" open --environment local --json >/dev/null
-  fi
-  "$cli" plugin validate "$plugin" --json >/dev/null
-  if ! out=$("$cli" plugin dev load "$plugin" --environment local --json); then
-    say "$out"
-    say "Review the Orca response. Approve the plugin only if you trust its requested permissions."
-    return 1
-  fi
-  say "Agent Pod loaded from $(rel "$plugin")"
-  if ! "$cli" plugin list --environment local --json | jq -e --arg version "$(jq -r .version "$plugin/orca-plugin.json")" '.result.plugins | any(.pluginKey == "local.agent-pod" and .version == $version and (.status == "running" or .status == "idle") and .needsReconsent == false)' >/dev/null; then
-    say "Agent Pod needs attention or approval in Orca."
-    return 1
-  fi
-}
 step_all() {
   local stage
   local -a failed=()
-  for stage in apps home macos github touch-id secrets-setup github-clone claude agents-office execution orca; do
+  for stage in apps home macos github touch-id secrets-setup github-clone claude agents-office execution; do
     say ""
     say "=== $stage ==="
     if [[ $stage == secrets-setup || $stage == github-clone ]] && (( ${failed[(Ie)github]} )); then
@@ -355,7 +313,7 @@ step_check() {
     grep -qxF "$l" <<< "$installed" || issues+=("missing Claude plugin: $l")
   done
   # All additional setup components (checks never apply changes).
-  local label cli plugin="$repo/orca/plugins/agent-pod" owner
+  local label owner
   for label in node python3 codex mise; do
     command -v "$label" >/dev/null || issues+=("missing tool: $label")
   done
@@ -369,15 +327,6 @@ step_check() {
     [[ -f "$HOME/.agents/skills/${label##*@}/SKILL.md" ]] || issues+=("missing catalog skill: ${label##*@}")
   done < "$repo/shared/skills.txt"
   out=$(bash "$repo/macos/touch-id.sh" --check 2>&1) || issues+=("$out")
-  if cli=$(orca_cli); then
-    out=$(ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh" --check 2>&1) || issues+=("$out")
-    "$cli" plugin validate "$plugin" --json >/dev/null 2>&1 || issues+=("Agent Pod manifest invalid")
-    if ! "$cli" plugin list --environment local --json 2>/dev/null | jq -e --arg version "$(jq -r .version "$plugin/orca-plugin.json")" '.result.plugins | any(.pluginKey == "local.agent-pod" and .version == $version and (.status == "running" or .status == "idle") and .needsReconsent == false)' >/dev/null 2>&1; then
-      issues+=("Agent Pod not verified: open Orca and check plugin approval")
-    fi
-  else
-    issues+=("Orca CLI missing")
-  fi
   for owner in fabrolabs-innovations i2sage-technologies mayankgautam-me; do
     if [[ -d "$HOME/.secrets-$owner/.git" ]]; then
       out=$(OWNER=$owner run_secrets doctor 2>&1) || issues+=("Secrets doctor ($owner): $out")
@@ -866,8 +815,6 @@ case $cmd in
   agents-office) if [[ ${2:-} == --check ]]; then zsh "$repo/shared/office/install.sh" --check; else zsh "$repo/shared/office/install.sh" "${2:-apply}"; step_agents; fi ;;
   execution) if [[ ${2:-} == --check ]]; then python3 "$repo/shared/scripts/execution.py" check; elif [[ -z ${2:-} ]]; then step_agents; python3 "$repo/shared/scripts/execution.py" apply; else print -u2 "usage: bootstrap.sh execution [--check]"; exit 2; fi ;;
   claude) hooks_path; step_claude ;;
-  orca)   step_orca ;;
-  orca-preferences) shift; zsh "$repo/orca/apply-preferences.sh" "$@" ;;
   check)  step_check ;;
   lock)   versions > "$lock"; say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)" ;;
   secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor|secrets-list|secrets-restore-ssh)

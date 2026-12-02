@@ -2,7 +2,7 @@
 
 ## Projects with a PLAN.md
 
-- A `PLAN.md` at the project root lists the project's components and their tasks; Agent Pod and the Claude Project Map use it to visualise progress.
+- A `PLAN.md` at the project root lists the project's components and their tasks; the Claude Project Map uses it to visualise progress.
 - `PLAN.md` comes first, without my asking. Before writing any code or files for a piece of work, put the work into `PLAN.md`: its tasks as `- [ ]` under the right component, a new component with its `files:` globs where the work is a new part of the project, and globs for any new files. Only then start, so the project map shows the work while it happens.
 - Then mark as the work goes: `- [~]` on the task being worked on right now, `- [x]` the moment it is finished and checked, one task at a time. Not all at the end.
 - `- [~]` means being worked on now, by me or by you in this turn. Before ending a turn, look at every `- [~]` in the file: one whose work is finished becomes `- [x]`, one that is waiting on me or put aside goes back to `- [ ]` (say what it waits on in the task line), and only work that really continues in the next turn stays `- [~]`. The map shows these as in progress, so a stale one reads as work that is not happening.

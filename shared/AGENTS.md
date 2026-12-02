@@ -54,7 +54,7 @@ These are personal defaults for coding agents on this Mac. Follow the current us
 - Available shared skills live at `~/.agents/skills/<name>/SKILL.md`; load the matching skill when needed. Use `project-profile` to identify the stack or run `~/.workbench/shared/scripts/detect-project.sh "$PWD"`. The detector is read-only and suggests relevant expertise, not mandatory provider-specific agent names.
 - Use skills and tools actually available in the current provider. If a named skill is not available, follow the project's established conventions and official documentation.
 - For work that changes a project with a root `PLAN.md`, read `~/.workbench/shared/rules/planning.md` before editing. Add or update the relevant tasks before work, mark live progress and completion only after verification. Leave analysis-only requests untouched.
-- The shared plan format uses `## Component {#id}`, `files: [glob]`, `needs: [id]`, and task states `[ ]`, `[~]`, `[x]`, `[!]`. Keep it consistent for Agent Pod and Claude Project Map.
+- The shared plan format uses `## Component {#id}`, `files: [glob]`, `needs: [id]`, and task states `[ ]`, `[~]`, `[x]`, `[!]`. Keep it consistent for Claude Project Map.
 
 ## Workbench
 

@@ -62,10 +62,11 @@ needs: [skills, settings]
 - [x] A branch `public` with one fresh commit to publish from, so the old history and its email stay private {#public-fresh-history}
 - [x] Create the public project `mayankgautam_me/claude-code-setup`, push the fresh commit to it as `main`, and make it this checkout's `origin` {#public-push}
 - [x] Images of each mod in the READMEs, kept in `docs/screenshots`: generated from the mods' own output with demo content, by `docs/screenshots/make/make.sh` {#docs-screenshots}
-- [x] Guided bootstrap: GitHub authentication and owner-grouped clones, secrets enrollment, Touch ID, Orca and consolidated verification {#bootstrap-guided}
+- [x] Guided bootstrap: GitHub authentication and owner-grouped clones, secrets enrollment, Touch ID and consolidated verification {#bootstrap-guided}
 - [x] Install Claude Code through Homebrew, retire the legacy native CLI link safely, and verify bootstrap {#bootstrap-claude-brew}
 - [x] Detect existing secrets enrollment and recipient coverage before prompting, and skip fully enrolled owners {#bootstrap-secrets-preflight}
 - [x] Reconcile GitHub clone results with checkout verification and report exact failures {#bootstrap-clone-verification}
+- [x] Remove all Orca setup from the repository: steps, files, hooks, docs and tests {#bootstrap-remove-orca}
 - [ ] Run it end to end on a second machine: waits on you, there is no second machine here {#bootstrap-second-machine}
 
 ## Status band {#status-band}
@@ -377,19 +378,6 @@ needs: [bootstrap, instructions, settings]
 - [x] Keep the Codex CLI in the Brewfile on its own {#workbench-keep-codex}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
-## Orca setup {#orca-setup}
-tech: zsh, JSON, Orca trusted worker, TypeScript, Canvas, SVG
-files: [orca/**]
-needs: [bootstrap, agent-map]
-- [x] Reproducible Orca preference preset and guarded offline application {#orca-preferences}
-- [x] Capture selected tinted sidebar appearance from Orca {#orca-sidebar-tint}
-- [x] Agent Pod ocean and compact navigator {#orca-pod}
-- [x] Port Claude Project Map to Agent Pod with live workspace and tool data {#orca-project-map}
-- [x] Validate, test and verify actual Orca panel rendering {#orca-verify}
-- [x] Refine Agent Pod interface, responsive controls and project progress overview {#orca-ui-revamp}
-- [x] Replace Ocean with agent overview, reported subagents, tasks, and jobs {#orca-overview}
-- [x] Expose Agent Pod as a center tab through Orca’s + menu {#orca-center-tab}
-
 ## Shared agent setup {#shared-agents}
 tech: Markdown, Agent Skills, zsh, Bash
 files: [shared/**, AGENTS.md]
@@ -405,13 +393,12 @@ needs: [bootstrap, instructions, settings]
 - [x] Verify catalog installs, provider links and reproducible bootstrap {#shared-third-party-check}
 
 ## Shared execution {#shared-execution}
-tech: Python, JSON, Markdown, Orca
+tech: Python, JSON, Markdown
 files: [shared/roles/**, shared/hooks/**, shared/mcp/**, shared/workflows/**, shared/skills/workbench-execution/**, shared/scripts/execution.py, shared/capabilities.json]
-needs: [shared-agents, orca-setup]
+needs: [shared-agents]
 - [x] Define shared agent roles, task coordination and handoffs {#execution-roles}
 - [x] Normalize provider lifecycle observations without logging sensitive data {#execution-hooks}
 - [x] Configure common read-only MCP context and capability registry {#execution-mcp}
-- [x] Integrate observed execution metrics into Agent Pod {#execution-pod}
 - [x] Validate adapters, privacy, and live plugin rendering {#execution-verify}
 
 ## Portable provider skills {#portable-provider-skills}

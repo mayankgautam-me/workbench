@@ -14,7 +14,7 @@ This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS s
 
 ```bash
 zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI; exit 1 to fix
-zsh bootstrap.sh <step>              # apps | home | macos | agents | claude | orca | all; each is safe to re-run
+zsh bootstrap.sh <step>              # apps | home | macos | agents | claude | all; each is safe to re-run
 zsh bootstrap.sh lock                # rewrite claude/versions.lock after a skill or plugin change
 bash macos/defaults.sh --check       # only the macOS settings
 shellcheck macos/defaults.sh .githooks/pre-commit

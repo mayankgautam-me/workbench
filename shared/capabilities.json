@@ -5,36 +5,31 @@
       "cli": "claude",
       "lifecycle": "native hooks",
       "mcp": "user stdio",
-      "roles": "shared Markdown",
-      "orchestration": "Orca when installed"
+      "roles": "shared Markdown"
     },
     "codex": {
       "cli": "codex",
       "lifecycle": "native hooks, review required",
       "mcp": "user stdio",
-      "roles": "shared Markdown",
-      "orchestration": "Orca when installed"
+      "roles": "shared Markdown"
     },
     "gemini": {
       "cli": "gemini",
       "lifecycle": "native hooks",
       "mcp": "user stdio",
-      "roles": "shared Markdown",
-      "orchestration": "Orca when installed"
+      "roles": "shared Markdown"
     },
     "opencode": {
       "cli": "opencode",
       "lifecycle": "V2 plugin / compatible V1 hooks",
       "mcp": "local stdio",
-      "roles": "shared Markdown",
-      "orchestration": "Orca when installed"
+      "roles": "shared Markdown"
     },
     "copilot": {
       "cli": "copilot",
       "lifecycle": "user-level hooks",
       "mcp": "user stdio",
-      "roles": "shared Markdown",
-      "orchestration": "Orca when installed"
+      "roles": "shared Markdown"
     }
   },
   "common": [

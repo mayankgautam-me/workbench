@@ -1,7 +1,7 @@
 # workbench
 
 The one repository that sets up my Mac: the apps, the dotfiles, the macOS settings, the
-terminal, my Claude Code setup, and my Orca plugin. On a new or freshly formatted Mac, one clone and one command
+terminal and my Claude Code setup. On a new or freshly formatted Mac, one clone and one command
 bring it back; on this Mac, `bootstrap.sh check` says what has drifted.
 
 It is one person's setup, published as it is used. Take the parts you want; the
@@ -19,14 +19,14 @@ most people will want.
 
    If macOS prompts you to install the Command Line Tools to run Git, finish
    that installation and rerun the clone.
-3. Run the guided setup **from Terminal.app**, not from inside Orca.
+3. Run the guided setup **from Terminal.app**.
    Bootstrap installs Homebrew if it is missing; it may ask for your password.
 
    ```bash
    zsh ~/.workbench/bootstrap.sh all
    ```
 
-   The wizard installs apps (including Orca and GitHub CLI), links dotfiles,
+   The wizard installs apps (including GitHub CLI), links dotfiles,
    and applies macOS preferences. It then:
    - Signs in to GitHub using the browser if needed and configures Git credentials.
    - Offers to enable Touch ID for sudo using Apple's `sudo_local` file, after
@@ -41,9 +41,7 @@ most people will want.
      or other owner-name folders. Existing matching checkouts are kept as-is. Clone errors identify the affected
      repository; incomplete clones remain flagged by the final check until repaired.
      Secrets repos and the already-cloned Workbench are excluded.
-   - Installs shared agent tooling, Claude setup, and loads Agent Pod in Orca.
-     When asked, quit Orca to apply preferences, then approve its plugin in Orca.
-     No permissions are granted automatically.
+   - Installs shared agent tooling and Claude setup.
    - Runs the complete read-only check automatically, even if earlier steps fail.
 
 4. Log out and in again for keyboard and Dark mode settings if necessary.
@@ -68,13 +66,12 @@ first, never deleted.
 | `bootstrap.sh github-clone` | Choose a root and clone missing accessible own, organization and collaborator repositories; never overwrite or pull matching checkouts. |
 | `bootstrap.sh touch-id [--check]` | Enable or verify Touch ID for sudo using Apple’s supported local PAM configuration. Requires your confirmation and password when applying. |
 | `bootstrap.sh secrets-setup` | Guided secrets enrollment, recovery-key recipient updates, doctor and optional SSH restore. |
-| `bootstrap.sh orca` | Install/open Orca, apply Workbench preferences while closed, and validate/load Agent Pod. Worker access requires explicit approval. |
 | `bootstrap.sh agents` | Link common instructions and skills for Claude, Codex, OpenCode, Gemini and Copilot CLI; no provider configuration or credentials are modified. |
 | `bootstrap.sh agents-skills` | Install missing portable third-party catalog skills into the common directory and share them. |
 | `bootstrap.sh agents-office [--check]` | Install or validate the isolated office toolchain and portable provider-neutral document skills. |
 | `bootstrap.sh execution [--check]` | Apply or inspect shared lifecycle observers and read-only MCP provider adapters. |
-| `bootstrap.sh all` | Guided end-to-end setup including GitHub, optional secrets and repository cloning, Touch ID, shared agents, Orca, and automatic final check. |
-| `bootstrap.sh check` | Checks apps, links, macOS, runtimes, GitHub authentication and configured clones, shared skills and execution/office adapters, Claude/Codex, Orca preferences and Agent Pod, Touch ID and enrolled secrets. Exits 1 when something needs attention. Optional unconfigured steps are reported as notes. |
+| `bootstrap.sh all` | Guided end-to-end setup including GitHub, optional secrets and repository cloning, Touch ID, shared agents, and automatic final check. |
+| `bootstrap.sh check` | Checks apps, links, macOS, runtimes, GitHub authentication and configured clones, shared skills and execution/office adapters, Claude/Codex, Touch ID and enrolled secrets. Exits 1 when something needs attention. Optional unconfigured steps are reported as notes. |
 | `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. |
 
 `bootstrap.sh` also turns on the repository's commit guard (`.githooks/pre-commit`), which
@@ -83,18 +80,6 @@ refuses a commit that adds your absolute home path.
 ## Shared agent setup
 
 Run `zsh ~/.workbench/bootstrap.sh agents` to link the same instructions and skills for supported coding tools. Edit [shared/AGENTS.md](shared/AGENTS.md) once, and all the links see the change. Every portable skill installed in `~/.agents/skills/` is also discovered and shared automatically when the command runs. New standard projects get a root `AGENTS.md` plus a Claude-compatible link. Claude retains its own hooks, routes, permissions and mods; Codex and other providers retain their own settings. See [shared/README.md](shared/README.md) for adapter details, verification and adding other providers.
-
-## Orca setup
-
-Included in the guided setup. To run only the Orca step, run `zsh ~/.workbench/bootstrap.sh orca`. Review any approval prompt and run the exact approval command Orca prints. The plugin is loaded directly from the tracked [Agent Pod source](orca/plugins/agent-pod/README.md); no package download or build is needed. Open **+ → Agent Pod** in Orca’s center tab bar. Its Overview, Compact and Project Map views show reported agent activity, tasks and dependencies.
-
-The minimal appearance preset is stored in [`orca/preferences.json`](orca/preferences.json). It uses a built-in dark theme, larger text, compact recent-first workspace navigation, native agent search/status groups, a narrower contextual sidebar, readable diffs, a compact status bar, and protective close/delete confirmations. See the [Orca desktop setup](orca/README.md) for the full workflow. It also preserves the intentionally disabled agents and selected default agent, chat surface, and non-secret agent preferences. To apply it, fully quit Orca first and run from Terminal:
-
-```zsh
-zsh ~/.workbench/bootstrap.sh orca-preferences
-```
-
-The guided setup calls this same script after you quit Orca; Orca has no native preferences-file import command. The script verifies the profile schema, uses Orca's own offline export/recovery command (which archives the existing database), and merges only the listed preference keys into the exported JSON. Orca imports the JSON on its next start. A second private backup is stored in `~/.workbench-backup/`; never commit exported profile data. Use `bootstrap.sh orca-preferences --check` to compare without modifying the profile.
 
 ## Restore access to encrypted secrets
 
@@ -210,7 +195,6 @@ home/              mirrors ~ ; every file is linked into place
 macos/             defaults.sh, Finder view defaults, Dock layout and the Terminal profile
 shared/            common instructions, project skills, routes, adapters and tests
 claude/            Claude-specific adapter, settings, hooks and mods; legacy skill links
-orca/plugins/      bundled Orca plugins (Agent Pod)
 .claude/CLAUDE.md  guide to this repository for Claude, loaded when working in ~/.workbench
 .githooks/         the commit guard
 PLAN.md            components and tasks, drawn by the project map

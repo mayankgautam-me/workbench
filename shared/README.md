@@ -2,7 +2,7 @@
 
 One source of truth for local providers on this Mac. The global guidance is
 [AGENTS.md](AGENTS.md); [planning rules](rules/planning.md) describe the format
-used by both Agent Pod and Claude Project Map. This is instructions and reusable
+used by Claude Project Map. This is instructions and reusable
 workflows, not a replacement for provider authorization or runtime settings.
 
 ## Install / verify
@@ -17,8 +17,8 @@ with a `SKILL.md` in `~/.agents/skills/`. The Workbench-owned skill directories
 are also discovered automatically. Identical provider-local copies and replaced
 instruction files are backed up under `~/.workbench-backup/`. Different
 provider-local skills are preserved and reported as conflicts. System skills,
-plugin caches, synced collections, hidden directories, auth, accounts, configs,
-hooks and Orca preferences are untouched. To undo an individual link, remove that symlink
+plugin caches, synced collections, hidden directories, auth, accounts, configs
+and hooks are untouched. To undo an individual link, remove that symlink
 and restore its backed-up file. Re-running is idempotent. Start a fresh agent
 session after applying the links.
 
@@ -48,7 +48,7 @@ Install portable user skills into `~/.agents/skills/<name>/SKILL.md` (with their
 supporting resources alongside). Then run `bootstrap.sh agents` again to
 create compatibility links for Claude and Gemini. Codex, OpenCode, Copilot CLI
 and Cursor discover this directory directly, so additional native links are
-not needed. Gemini also discovers Orca-managed skills directly from the common directory; its redundant Orca links are not managed because Orca removes them during its own synchronization. If a provider has its own same-named skill, the check reports a
+not needed. If a provider has its own same-named skill, the check reports a
 conflict instead of silently changing it. Tools required by a skill still need
 to be available in the active provider.
 
@@ -89,8 +89,8 @@ python3 ~/.workbench/shared/scripts/execution.py handoff --dest ./HANDOFF.md
 ```
 
 - **Roles:** developer, architect, reviewer, researcher and tester are plain Markdown under `roles/`. The portable `workbench-execution` skill and read-only MCP server can retrieve them. Roles are guidance, not automatic permission to launch a new agent.
-- **Orchestration:** `workflows/orchestration.md` defines task boundaries, worktree isolation, dependencies, approval and verification using Orca's existing orchestration when requested. `HANDOFF.template.md` keeps transferable context separate from provider history.
-- **Lifecycle:** small observe-only adapters append aggregate counts and last event timestamps to `~/.local/state/workbench/execution.json`. They do not retain raw hook payloads, prompt text, command arguments, tool outputs, paths or session IDs; they do not block or approve tool calls. Codex and Gemini SessionStart can supply read-only stack context. The private file is not tracked. Agent Pod reads only the bounded aggregate schema.
+- **Orchestration:** `workflows/orchestration.md` defines task boundaries, worktree isolation, dependencies, approval and verification. `HANDOFF.template.md` keeps transferable context separate from provider history.
+- **Lifecycle:** small observe-only adapters append aggregate counts and last event timestamps to `~/.local/state/workbench/execution.json`. They do not retain raw hook payloads, prompt text, command arguments, tool outputs, paths or session IDs; they do not block or approve tool calls. Codex and Gemini SessionStart can supply read-only stack context. The private file is not tracked.
 - **MCP:** one local stdio server named `workbench` exposes `capabilities`, `role` and `workflow`. It has no network connections, arbitrary filesystem or shell tools and no credential requirements. External servers and accounts remain provider-specific until explicitly configured.
 - **Capabilities:** `capabilities.json` distinguishes common features from provider-dependent ones. The execution check reports installed CLIs and configured adapters; it does not grant permissions or claim runtime support for a missing CLI.
 
@@ -103,8 +103,6 @@ python3 ~/.workbench/shared/scripts/execution.py handoff --dest ./HANDOFF.md
 | Copilot CLI | dedicated user-level hook file | user MCP config |
 
 Native hook and MCP settings are merged without removing existing entries; JSON configuration changes are backed up privately. Existing same-name MCP configurations are not replaced. OpenCode JSONC or incompatible V1 configurations require review rather than overwriting. New clients must be installed and restarted before runtime verification; for Codex, review the new hooks via `/hooks` or Settings → Hooks. Do not bypass the user's hook trust, sandbox or approval settings.
-
-Agent Pod's Overview shows an expandable **Execution activity** section with local host-wide observed event counts. These are not unique session counts or token/cost estimates; workspace-specific dependency and task progress remain in Project Map.
 
 Sources: [Codex hooks](https://developers.openai.com/codex/hooks), [Claude hooks](https://code.claude.com/docs/en/hooks), [Gemini hooks](https://geminicli.com/docs/hooks/reference/), [OpenCode server plugins](https://opencode.ai/docs/build/plugins/server), and [Copilot CLI user hooks](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks).
 
@@ -144,7 +142,7 @@ Spreadsheet formulas are not calculated by openpyxl, and Office layout fidelity 
 an available native renderer for visual verification. Remote/cloud sessions must install
 the same toolchain on their execution host. Google Workspace, image generation, vendor
 status lines and authenticated integrations still require their respective authorized
-tools; Orca's browser and computer use remain the common local alternative.
+tools.
 
 Test with `bats shared/tests/office.bats` (runs in temporary folders using the local
 environment).

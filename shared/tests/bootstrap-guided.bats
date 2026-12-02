@@ -15,7 +15,7 @@ SH
 @test "guided setup invokes each stage followed by full verification" {
   run /bin/zsh "$ROOT/bootstrap.sh" all
   [ "$status" -eq 0 ]
-  [ "$(cat "$STAGE_LOG")" = "$(printf '%s\n' apps home macos github touch-id secrets-setup github-clone claude agents-office execution orca check)" ]
+  [ "$(cat "$STAGE_LOG")" = "$(printf '%s\n' apps home macos github touch-id secrets-setup github-clone claude agents-office execution check)" ]
 }
 
 @test "GitHub failure skips dependent tasks but still runs final check" {
@@ -24,7 +24,7 @@ SH
   [ "$status" -eq 1 ]
   ! grep -qx secrets-setup "$STAGE_LOG"
   ! grep -qx github-clone "$STAGE_LOG"
-  grep -qx orca "$STAGE_LOG"
+  grep -qx execution "$STAGE_LOG"
   [ "$(tail -1 "$STAGE_LOG")" = check ]
 }
 

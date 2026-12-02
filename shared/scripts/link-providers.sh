@@ -88,12 +88,7 @@ for name in ${(ok)managed}; do
   dir="$common_skills/$name"
   [[ -f "$dir/SKILL.md" ]] || dir="${managed[$name]}"
   link_skill "$dir" "$claude_home/skills/$name"
-  # Orca owns these links and removes Gemini-specific copies on its own sync.
-  # Gemini discovers the original common directory, so avoid fighting that sync.
-  case "$name" in
-    orca-cli|orca-computer-use|orchestration) ;;
-    *) link_skill "$dir" "$HOME/.gemini/skills/$name" ;;
-  esac
+  link_skill "$dir" "$HOME/.gemini/skills/$name"
   # These clients already read common_skills, so avoid duplicate registrations.
   # If they have a same-named local override, flag or consolidate it as well.
   for native in "$codex_home/skills" "$opencode_home/skills" "$copilot_home/skills" "$HOME/.cursor/skills"; do

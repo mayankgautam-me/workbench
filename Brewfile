@@ -43,7 +43,6 @@ cask "kicad"
 cask "freecad"
 cask "claude-code"   # Claude Code CLI
 cask "codex"   # Codex CLI
-cask "orca"
 cask "sozercan/repo/kaset"
 cask "segger-jlink"
 cask "domzilla-caffeine"   # Caffeine by Dominic Rodemer (net.domzilla.caffeine)
