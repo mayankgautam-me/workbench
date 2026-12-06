@@ -19,6 +19,7 @@ files: [claude/CLAUDE.md, .claude/CLAUDE.md]
 - [x] Repo guide in .claude/CLAUDE.md: commands and architecture of this repo, loaded only here {#instructions-repo-guide}
 - [x] Agents first: the main session plans, delegates to agents and checks their work, instead of doing everything in one session {#instructions-agents-first}
 - [x] Branch: before the first change of a piece of work in a project, ask which branch to work on and whether to commit to main {#instructions-ask-branch}
+- [x] Remove the Herdr sub-agent section its installer wrote into claude/CLAUDE.md and shared/AGENTS.md (Herdr is uninstalled) {#instructions-drop-herdr}
 
 ## Settings and permissions {#settings}
 tech: settings.json
