@@ -80,6 +80,8 @@ needs: [bootstrap, settings]
 - [x] bootstrap.sh orca and orca-preferences, Orca in `all`, and its preset, filter and app in `check` {#orca-bootstrap}
 - [x] README and the repo guide describe the Orca step, the preset and the hooks filter {#orca-docs}
 - [x] Orca’s own skills (orca-cli, orca-computer-use) linked for Gemini by bootstrap.sh agents {#orca-skills-links}
+- [x] Minimal look in the preset: OLED theme kept and pinned, quiet chrome (no extra title-bar buttons, right sidebar closed, compact cards, three status items, reduced effects), Maple Mono NF 15 in terminal and editor {#orca-minimal-look}
+- [ ] Apply the minimal look: quit Orca, run `bootstrap.sh orca-preferences` from Terminal, check it on screen; waits on you {#orca-minimal-apply}
 
 ## Status band {#status-band}
 tech: hooks module, band above the prompt
