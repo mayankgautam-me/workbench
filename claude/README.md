@@ -162,11 +162,13 @@ zsh ~/.workbench/bootstrap.sh lock
 
 ## Layout
 
-Each of these is linked into `~/.claude` under the same name, except this README and `docs/`. `~/.claude` also holds sessions, history, caches and login data; none of that is in the repository.
+Each of these is linked into `~/.claude` under the same name, except this README, `docs/`, `settings-filter.jq` and `tests/`. `~/.claude` also holds sessions, history, caches and login data; none of that is in the repository.
 
 ```
 CLAUDE.md                 shared instruction imports, Claude-specific skill routes
 settings.json             permissions, the session-start hook, enabled plugins, marketplaces
+settings-filter.jq        git clean filter: commits settings.json without Orca's hooks or the local-mods path
+tests/                    bats tests for the filter
 skills.txt                third-party skills, as owner/repo@skill
 versions.lock             skill, marketplace and plugin versions last installed
 docs/screenshots/         the images in the READMEs, and the script that generates them

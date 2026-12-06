@@ -22,7 +22,7 @@ files: [claude/CLAUDE.md, .claude/CLAUDE.md]
 
 ## Settings and permissions {#settings}
 tech: settings.json
-files: [claude/settings.json]
+files: [claude/settings.json, claude/settings-filter.jq, claude/tests/**]
 - [x] SessionStart hook registered {#settings-hook}
 - [x] sudo denied for Claude's shell {#settings-sudo}
 - [x] Allow rules narrowed: shell rc edits and brew installs prompt {#settings-allow}
@@ -68,6 +68,18 @@ needs: [skills, settings]
 - [x] Reconcile GitHub clone results with checkout verification and report exact failures {#bootstrap-clone-verification}
 - [x] Remove all Orca setup from the repository: steps, files, hooks, docs and tests {#bootstrap-remove-orca}
 - [ ] Run it end to end on a second machine: waits on you, there is no second machine here {#bootstrap-second-machine}
+
+## Orca {#orca}
+tech: zsh, jq, Orca CLI
+files: [orca/**, .gitattributes]
+needs: [bootstrap, settings]
+- [x] Brewfile installs Orca from the stablyai/orca tap {#orca-brew}
+- [x] orca/preferences.json: the old preset's keys with this Mac's current values (48 settings, 16 UI) {#orca-preset}
+- [x] orca/apply-preferences.sh: --check reads the profile, apply goes through Orca's own offline export with Orca closed {#orca-apply}
+- [x] Git clean filter keeps Orca's Claude hooks and status line, and the local-mods marketplace with its home path, out of the committed claude/settings.json, with bats tests {#orca-hooks-filter}
+- [x] bootstrap.sh orca and orca-preferences, Orca in `all`, and its preset, filter and app in `check` {#orca-bootstrap}
+- [x] README and the repo guide describe the Orca step, the preset and the hooks filter {#orca-docs}
+- [x] Orca’s own skills (orca-cli, orca-computer-use) linked for Gemini by bootstrap.sh agents {#orca-skills-links}
 
 ## Status band {#status-band}
 tech: hooks module, band above the prompt

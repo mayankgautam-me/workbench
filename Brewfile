@@ -38,6 +38,7 @@ brew "bats-core"
 
 # Apps
 tap "sozercan/repo"  # Kaset’s official tap
+tap "stablyai/orca"   # Orca’s official tap
 cask "font-maple-mono-nf"
 cask "kicad"
 cask "freecad"
@@ -46,6 +47,7 @@ cask "codex"   # Codex CLI
 cask "sozercan/repo/kaset"
 cask "segger-jlink"
 cask "domzilla-caffeine"   # Caffeine by Dominic Rodemer (net.domzilla.caffeine)
+cask "stablyai/orca/orca"   # Orca, the agent IDE; its preset is orca/preferences.json
 
 # App Store (signed in to the App Store first)
 brew "mas"

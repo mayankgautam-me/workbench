@@ -1,0 +1,2 @@
+# claude/settings.json is committed without what apps write into it on this Mac: see claude/settings-filter.jq.
+claude/settings.json filter=claude-settings
