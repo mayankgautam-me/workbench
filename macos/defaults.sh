@@ -183,7 +183,7 @@ fi
 mkdir -p "$HOME/Pictures/Screenshots"
 
 # Opening a .terminal file imports the profile (and opens one window with it).
-if ! defaults read com.apple.Terminal "Window Settings" 2>/dev/null | grep -q "\"$profile\" ="; then
+if ! grep -q "\"$profile\" =" <<<"$(defaults read com.apple.Terminal "Window Settings" 2>/dev/null)"; then
   open "$here/$profile.terminal"
   sleep 2
 fi

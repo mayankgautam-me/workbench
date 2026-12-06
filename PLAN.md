@@ -376,6 +376,7 @@ needs: [bootstrap, instructions, settings]
 - [x] The GitLab project is deleted {#workbench-gitlab}
 - [x] Remove Paseo from the uncommitted setup: paseo/, the bootstrap step, Brewfile casks, Dock pin, README and docs {#workbench-remove-paseo}
 - [x] Keep the Codex CLI in the Brewfile on its own {#workbench-keep-codex}
+- [x] defaults.sh: Terminal profile check reads defaults without a pipe into grep -q (shellcheck SC2337) {#workbench-sc2337}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
 ## Shared agent setup {#shared-agents}
