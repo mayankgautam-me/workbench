@@ -247,7 +247,7 @@ while IFS= read -r -d '' f; do
     recipients/*.txt)
       # never `producer | grep -q` under pipefail: grep stops at the first match, the producer can die of SIGPIPE
       # and the pipeline then counts as no match. grep -c reads all its input (1.11).
-      if [ "$(git show ":$f" | grep -c -i -E 'age-secret-key-1|age-plugin-[a-z]*-1' || true)" != 0 ]; then
+      if [ "$(git show ":$f" | grep -c -i -E 'age-secret-key-(pq-)?1|age-plugin-[a-z]*-1' || true)" != 0 ]; then
         echo "secrets pre-commit: $f holds a private key; recipients/ takes public keys only" >&2
         bad=1
       fi
@@ -333,7 +333,7 @@ seed_recipients() {
   for f in "$src"/recipients/se/*.txt "$src"/recipients/dev/*.txt "$src/recipients/recovery.txt"; do
     [ -f "$f" ] || continue
     rel="${f#"$src"/}"
-    if grep -q -i -E 'age-secret-key-1|age-plugin-[a-z]*-1' "$f"; then
+    if grep -q -i -E 'age-secret-key-(pq-)?1|age-plugin-[a-z]*-1' "$f"; then
       log_warn "skipped $rel: it holds a private key; recipients take public keys only"
       continue
     fi

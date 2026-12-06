@@ -492,7 +492,7 @@ printf "%s\n" "$LEAKS" | jq -R . | jq -s "map({File: ., Secret: \"REDACTED\"})" 
   grep -qx secret "$STUB_LOG/gh.argv"
   grep -qx SOPS_AGE_KEY "$STUB_LOG/gh.argv"
   grep -qx owner/demo "$STUB_LOG/gh.argv"
-  assert_no_plain AGE-SECRET-KEY-1 "$SECRETS_DIR"
+  assert_no_plain AGE-SECRET-KEY- "$SECRETS_DIR"
   grep '^AGE-SECRET-KEY-' "$STUB_LOG/gh.stdin" >"$KEYS/ci.txt"
   # the one CI key reads every environment, production included
   run enc "$KEYS/ci.txt" demo/common.env.sops
@@ -536,7 +536,7 @@ esac'
   [ "$(cat "$SECRETS_DIR/recipients/se/mac9.txt")" = age1se1stubrecipientpublickey ]
   [[ "$(cat "$SECRETS_DIR/recipients/dev/mac9.txt")" == age1* ]]
   grep -q '^AGE-SECRET-KEY-' "$STUB_LOG/keychain"
-  assert_no_plain AGE-SECRET-KEY-1 "$SECRETS_DIR"
+  assert_no_plain AGE-SECRET-KEY- "$SECRETS_DIR"
   [[ "$output" == *"secrets-add-machine HOST=mac9"* ]]
   # pushed to the remote
   [ -n "$(git --git-dir="$SECRETS_REMOTE" log --oneline main)" ]
@@ -927,7 +927,7 @@ STUB
   rm "$SECRETS_DIR/recipients/recovery.txt"
   run tty_run "" bash "$STD_TEMPLATES/bin/secrets.sh" recovery
   [[ "$output" == *"recovery key added"* ]]
-  key="$(printf '%s\n' "$output" | tr -d '\r' | grep -o 'AGE-SECRET-KEY-1[0-9A-Z]*' | head -n 1)"
+  key="$(printf '%s\n' "$output" | tr -d '\r' | grep -o -E 'AGE-SECRET-KEY-(PQ-)?1[0-9A-Z]*' | head -n 1)"
   [ -n "$key" ]
   [ -s "$SECRETS_DIR/recipients/recovery.txt" ]
   # the private half is nowhere on disk
@@ -991,7 +991,7 @@ owner_repo() {
   run enc "$KEYS/se.txt" demo/production.env.sops
   [ "$status" -eq 0 ]
   # nothing private copied or printed, and the default repo is untouched
-  assert_no_plain AGE-SECRET-KEY-1 "$SECRETS_DIR"
+  assert_no_plain AGE-SECRET-KEY- "$SECRETS_DIR"
   [[ "$output" != *"AGE-SECRET-KEY"* ]]
   [ ! -e "$SECRETS_DEFAULT_DIR/.git" ]
   [ ! -e "$SECRETS_DEFAULT_DIR/demo" ]
@@ -1004,7 +1004,7 @@ owner_repo() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"skipped recipients/dev/leaky.txt: it holds a private key"* ]]
   [ ! -e "$SECRETS_DIR/recipients/dev/leaky.txt" ]
-  assert_no_plain AGE-SECRET-KEY-1 "$SECRETS_DIR"
+  assert_no_plain AGE-SECRET-KEY- "$SECRETS_DIR"
 }
 
 @test "new secrets repo: with no other secrets repo on this Mac to copy from it says how to enroll" {

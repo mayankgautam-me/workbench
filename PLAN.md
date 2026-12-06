@@ -209,6 +209,7 @@ needs: [instructions, detect, bootstrap]
 - [x] scaffold.sh and audit.sh {#std-scaffold-audit}
 - [x] SKILL.md and reference/standard.md {#std-skill-doc}
 - [x] bats tests for scaffold, audit, guards and secrets {#std-tests}
+- [x] secrets.sh: the private-key check also matches age 1.4's post-quantum keys (AGE-SECRET-KEY-PQ-1) in the pre-commit hook and the recipients copy {#std-secrets-pq-keys}
 - [x] Hook prints the project-standard line; CLAUDE.md route and section; README; bootstrap enrol step {#std-wiring}
 - [x] Demo project end to end in the scratchpad; help colours checked from a capture of the real output, Terminal.app would not open a window from the session {#std-verify}
 - [x] Independent security review of secrets, guards and Cloudflare destroy; all 24 findings fixed with tests {#std-security-review}
