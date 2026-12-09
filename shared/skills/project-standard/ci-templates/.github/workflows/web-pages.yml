@@ -1,6 +1,6 @@
-# project-standard ci-templates v1.15: web-pages (a static site on Cloudflare Pages; a push to main deploys staging, the part's
+# project-standard ci-templates v1.16: web-pages (a static site on Cloudflare Pages; a push to main deploys staging, the part's
 # tag deploys production, then makes its GitHub Release with the CHANGELOG notes only).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/web-pages.yml@v1.15.
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/web-pages.yml@v1.16.
 
 on:
   workflow_call:
@@ -25,6 +25,8 @@ jobs:
   check:
     if: ${{ inputs.run_check }}
     runs-on: ${{ vars.STD_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     container: node:22.22-bookworm
     env:
       PART: ${{ inputs.part }}
@@ -106,6 +108,8 @@ jobs:
     if: ${{ inputs.run_build && !failure() && !cancelled() }}
     needs: check
     runs-on: ${{ vars.STD_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     container: node:22.22-bookworm
     env:
       PART: ${{ inputs.part }}
@@ -196,6 +200,8 @@ jobs:
     if: ${{ inputs.deploy_staging && !inputs.production_only && !failure() && !cancelled() }}
     needs: [check, build]
     runs-on: ${{ vars.STD_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     container: node:22.22-bookworm
     env:
       PART: ${{ inputs.part }}
@@ -208,6 +214,34 @@ jobs:
           echo "SECRETS_DIR=$GITHUB_WORKSPACE/.ci/secrets" >> "$GITHUB_ENV"
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the Git LFS cache key before anything builds
+        id: lfs-key
+        shell: bash
+        env:
+          KEY: lfs-${{ inputs.part }}-${{ hashFiles('.gitattributes') }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+      - name: Keep the Git LFS objects of this part
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .git/lfs
+          key: ${{ steps.lfs-key.outputs.key }}
+          restore-keys: |
+            lfs-${{ inputs.part }}-
+      - name: Get the Git LFS files of this part only
+        shell: bash
+        env:
+          PART_DIR: ${{ inputs.part_dir }}
+        run: |
+          set -euo pipefail
+          if ! command -v git-lfs >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+            sudo_cmd=""
+            [ "$(id -u)" = 0 ] || sudo_cmd=sudo
+            $sudo_cmd apt-get update -qq
+            $sudo_cmd apt-get install -y -qq git-lfs
+          fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git lfs install --local
+          git lfs pull --include "$PART_DIR/**"
       - name: Check out the secrets repo (sparse, for decryption)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -294,6 +328,34 @@ jobs:
           echo "SECRETS_DIR=$GITHUB_WORKSPACE/.ci/secrets" >> "$GITHUB_ENV"
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the Git LFS cache key before anything builds
+        id: lfs-key
+        shell: bash
+        env:
+          KEY: lfs-${{ inputs.part }}-${{ hashFiles('.gitattributes') }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+      - name: Keep the Git LFS objects of this part
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .git/lfs
+          key: ${{ steps.lfs-key.outputs.key }}
+          restore-keys: |
+            lfs-${{ inputs.part }}-
+      - name: Get the Git LFS files of this part only
+        shell: bash
+        env:
+          PART_DIR: ${{ inputs.part_dir }}
+        run: |
+          set -euo pipefail
+          if ! command -v git-lfs >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+            sudo_cmd=""
+            [ "$(id -u)" = 0 ] || sudo_cmd=sudo
+            $sudo_cmd apt-get update -qq
+            $sudo_cmd apt-get install -y -qq git-lfs
+          fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git lfs install --local
+          git lfs pull --include "$PART_DIR/**"
       - name: Check out the secrets repo (sparse, for decryption)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

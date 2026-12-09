@@ -1135,7 +1135,7 @@ The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/
 `mayankgautam-me/ci-templates`), tagged `v1.12` (`v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.15`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.16`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1262,6 +1262,23 @@ Design consequences:
 - Keep artifacts short-lived: build artifacts 7 days, store bundles of the app workflows 7 days. Download them promptly.
 - Concurrency cancels superseded push runs, and a tag does not repeat the work of `checks.yml`.
 - macOS jobs are gated by `MACOS_CI`, because their minutes are the most expensive.
+
+### Caller permissions, LFS and the required check (1.16)
+
+- Every job of a kind's workflow that checks the part out and runs its make targets pulls the part's Git LFS objects
+  (`git lfs pull --include "<part dir>/**"`, cached per part), so a deploy, publish or store job never ships LFS
+  pointer files. The one job without it is the notes-only GitHub Release of the Cloudflare kinds, which reads no files.
+- The check and build jobs of a reusable workflow declare `permissions: contents: read`, so their token is read-only
+  even though the caller grants more. The caller's grant is the ceiling for every job of the file, release jobs
+  included, so it stays `actions: read` and `contents: write`: GitHub lets a called job lower its permissions, never
+  raise them. Splitting the release jobs into their own file would let checks.yml grant read only; not done.
+- checks.yml passes a secret only where a run needs it. The Cloudflare kinds get `SECRETS_DEPLOY_KEY` and
+  `SOPS_AGE_KEY` only on a push to main (the staging deploy). An app-flutter part gets none (its publish runs on a tag).
+  A secret passed as an empty string is unset.
+- checks.yml ends with `all-checks`: it needs the changes job and every part job, runs with `if: always()`, and fails
+  when one of them failed or was cancelled (skipped parts pass). Branch protection requires that one check.
+- Not in the templates yet: a GitHub Environment gate for production jobs. An `environment:` input on the reusable
+  workflows needs a verified expression for the empty case first.
 
 ### Known gaps
 
@@ -1455,6 +1472,15 @@ the project's owner's, 5.1), `STD_CONFIG` (default `~/.config/project-standard`)
 Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) and the number in a project's `make/VERSION`, its managed
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
+
+- **1.16** (2026-12-09): CI ships LFS files and runs with less. `make/VERSION`, the managed headers and the workflows'
+  `@v1.16` say 1.16; `mayankgautam-me/ci-templates` gets the tag `v1.16` and keeps `v1.15` to `v1.0`.
+  - Why: a site whose videos are in Git LFS was deployed with pointer files (only check and build pulled LFS), and every
+    check job had a write token and the secrets on every branch.
+  - Every job that checks the part out and runs make pulls its LFS files; check and build jobs ask for a read-only
+    token; the scaffold's checks.yml passes secrets only where needed and ends with an `all-checks` job (section 6).
+  - Update from 1.15: refresh the managed files, move the `uses:` lines to `@v1.16`, and add the `all-checks` job and
+    the narrower `secrets:` to checks.yml (`scaffold.sh --force` writes them only into a new file).
 
 - **1.15** (2026-12-02): app-xcode builds macOS apps and command line tools. `make/VERSION`, the managed headers and the
   workflows' `@v1.15` say 1.15; `mayankgautam-me/ci-templates` gets the tag `v1.15` (app-xcode.yml gains a step) and keeps

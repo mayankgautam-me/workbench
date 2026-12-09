@@ -262,6 +262,12 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.15 to v1.16: re-copy the managed files and set every `uses:` line to `@v1.16`. In `checks.yml` add the
+   `all-checks` job at the end (it `needs:` every job, runs `if: always()` and fails when one failed or was cancelled; a
+   project's own jobs, such as an audit job, go in its `needs:` too), and pass `SECRETS_DEPLOY_KEY` and `SOPS_AGE_KEY`
+   only where they are needed: to Cloudflare kinds only on a push to main
+   (`${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.X || '' }}`), none to app-flutter.
+   Branch protection can then require `all-checks` alone. Deploy, publish and store jobs now pull LFS files.
    From v1.14 to v1.15: re-copy the managed files and set every `uses:` line to `@v1.15`. An iOS part needs nothing else.
    New for app-xcode: `<part>-distclean`. A `<part>-distclean` of the project's own in `make/local.mk` now replaces the
    kind's recipe (make warns) and its `std_verb` line registers it twice: drop the `std_verb` line and the recipe, and

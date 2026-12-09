@@ -1,6 +1,6 @@
 # ci-templates
 
-The source of the reusable GitHub Actions workflows in `mayankgautam-me/ci-templates`, tagged `v1.15` (`v1.14`, `v1.13`, `v1.12`, `v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay,
+The source of the reusable GitHub Actions workflows in `mayankgautam-me/ci-templates`, tagged `v1.16` (`v1.15`, `v1.14`, `v1.13`, `v1.12`, `v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay,
 for the projects not updated yet). Each file here is one part kind, at `.github/workflows/<kind>.yml`, and it has
 only `on: workflow_call`. A project's `.github/workflows/checks.yml` (pushes and pull requests) and `release.yml`
 (tags) call them with `uses:`. Every script line calls `make`, so CI runs what a developer runs locally. The v8
@@ -17,7 +17,7 @@ on:
   pull_request:
 jobs:
   cloud-api:
-    uses: mayankgautam-me/ci-templates/.github/workflows/cloud-worker.yml@v1.15
+    uses: mayankgautam-me/ci-templates/.github/workflows/cloud-worker.yml@v1.16
     with:
       part: cloud-api
       part_dir: cloud/api
@@ -39,7 +39,7 @@ jobs:
   firmware:
     needs: tag
     if: needs.tag.outputs.part == 'firmware'
-    uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.15
+    uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.16
     with:
       part: firmware
       part_dir: firmware
@@ -66,7 +66,7 @@ permissions:
   contents: write
 jobs:
   firmware:
-    uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.15
+    uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.16
     with:
       part: firmware
       part_dir: firmware
@@ -111,6 +111,10 @@ Declared in each file's `secrets:` block and passed explicitly by the caller (no
 | `SOPS_AGE_KEY` | the jobs that decrypt or sign | The CI age key, for the production and staging jobs only. Dependency installs run with it unset (`env -u SOPS_AGE_KEY make ...`). |
 | `KICAD_LIBRARY_DEPLOY_KEY` | hardware | SSH private key of a read-only deploy key on the KiCad library (for the 3D models). Not read with `library: local`. |
 | `ALTIUM_LIBRARY_DEPLOY_KEY` | altium | SSH private key of a read-only deploy key on the Altium library, the project's submodule (1.4). |
+
+## Permissions and LFS
+
+Check and build jobs declare `contents: read`. Every job that checks the part out pulls its Git LFS objects (except the notes-only release of the Cloudflare kinds).
 
 ## Variables
 

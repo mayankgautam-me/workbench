@@ -32,7 +32,7 @@
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.15
+readonly STD_VERSION=1.16
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
@@ -1601,6 +1601,20 @@ ci_key() { printf '%s\n' "${1//-/_}"; }
 # ci_secrets KIND: the secrets block of a job that calls a kind's reusable workflow.
 # shellcheck disable=SC2016 # the ${{ }} expressions are for GitHub to expand
 ci_secrets() {
+  local kind=$1 mode=${2:-}
+  # checks.yml (mode ci) passes a secret only where a push needs it (1.16): app-flutter's check and build read none
+  # (its publish runs on a tag), and the Cloudflare kinds deploy staging on a push to main only.
+  if [[ $mode == ci ]]; then
+    case $kind in
+      app-flutter) return 0 ;;
+      cloud-worker | web-pages)
+        echo "    secrets:"
+        echo "      SECRETS_DEPLOY_KEY: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SECRETS_DEPLOY_KEY || '' }}"
+        echo "      SOPS_AGE_KEY: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SOPS_AGE_KEY || '' }}"
+        return 0
+        ;;
+    esac
+  fi
   echo "    secrets:"
   echo '      SECRETS_DEPLOY_KEY: ${{ secrets.SECRETS_DEPLOY_KEY }}'
   echo '      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}'
@@ -1696,7 +1710,7 @@ ci_job() {
         ;;
     esac
   fi
-  ci_secrets "$k"
+  ci_secrets "$k" "$mode"
   printf '\n'
 }
 
@@ -1815,6 +1829,40 @@ EOF
     ci_job ci "$p" "${P_KINDS[$i]}" "${P_DIRS[$i]}"
     i=$((i + 1))
   done
+  ci_all_checks
+}
+
+# ci_all_checks: the last job of checks.yml, the one required check for branch protection (1.16). It needs the changes
+# job and every part job, runs even when one failed, and fails when one failed or was cancelled. A part skipped
+# because its folder did not change passes.
+# shellcheck disable=SC2016 # the ${{ }} expressions are for GitHub, the $VARS for the shell at run time
+ci_all_checks() {
+  local i=0 needs='changes' envs run
+  envs='          RESULT_CHANGES: ${{ needs.changes.result }}'
+  run='          check changes "$RESULT_CHANGES"'
+  while ((i < n)); do
+    local p=${P_NAMES[$i]} key
+    key=$(ci_key "$p")
+    needs="$needs, $p"
+    local up
+    up=$(printf '%s' "$key" | tr '[:lower:]' '[:upper:]')
+    envs="$envs"$'\n'"          RESULT_${up}: \${{ needs.$p.result }}"
+    run="$run"$'\n'"          check $p \"\$RESULT_${up}\""
+    i=$((i + 1))
+  done
+  printf '  all-checks:\n'
+  printf '    if: always()\n'
+  printf '    needs: [%s]\n' "$needs"
+  printf "    runs-on: \${{ vars.STD_RUNNER || 'ubuntu-24.04' }}\n"
+  printf '    steps:\n'
+  printf '      - name: Fail unless every part job passed or was skipped\n'
+  printf '        env:\n%s\n' "$envs"
+  printf '        run: |\n'
+  printf '          set -euo pipefail\n'
+  printf '          bad=0\n'
+  printf '          check() { case $2 in failure | cancelled) echo "$1: $2" >&2; bad=1 ;; esac; }\n'
+  printf '%s\n' "$run"
+  printf '          exit "$bad"\n'
 }
 
 # ci_latest_job: the last job of release.yml (since v20). Once the tag's part job has passed, it copies that part's

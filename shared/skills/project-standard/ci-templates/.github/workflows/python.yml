@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.15: python (a uv-managed Python project; uv comes from mise.toml on the pinned slim image).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/python.yml@v1.15.
+# project-standard ci-templates v1.16: python (a uv-managed Python project; uv comes from mise.toml on the pinned slim image).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/python.yml@v1.16.
 
 on:
   workflow_call:
@@ -22,6 +22,8 @@ jobs:
   check:
     if: ${{ inputs.run_check }}
     runs-on: ${{ vars.STD_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     container: python:3.13-slim-bookworm
     env:
       PART: ${{ inputs.part }}
@@ -107,6 +109,8 @@ jobs:
     if: ${{ inputs.run_build && !failure() && !cancelled() }}
     needs: check
     runs-on: ${{ vars.STD_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     container: python:3.13-slim-bookworm
     env:
       PART: ${{ inputs.part }}

@@ -1,6 +1,6 @@
-# project-standard ci-templates v1.15: hardware (KiCad 10 boards through kicad-cli; the 3D models come from the KiCad library,
+# project-standard ci-templates v1.16: hardware (KiCad 10 boards through kicad-cli; the 3D models come from the KiCad library,
 # or, with library: local, from the board's own library in the project).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/hardware.yml@v1.15.
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/hardware.yml@v1.16.
 
 on:
   workflow_call:
@@ -25,6 +25,8 @@ jobs:
   check:
     if: ${{ inputs.run_check }}
     runs-on: ${{ vars.STD_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     container:
       image: kicad/kicad:10.0.8@sha256:3f4a01786dfbe803a65f345c3342b765db9add913f5e9448f8356793714ddc34
       options: --user root
@@ -123,6 +125,8 @@ jobs:
     if: ${{ inputs.run_build && !failure() && !cancelled() }}
     needs: check
     runs-on: ${{ vars.STD_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     container:
       image: kicad/kicad:10.0.8@sha256:3f4a01786dfbe803a65f345c3342b765db9add913f5e9448f8356793714ddc34
       options: --user root
