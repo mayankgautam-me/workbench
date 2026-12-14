@@ -140,7 +140,7 @@ Makefiles still handle project-specific secrets and CI keys.
 secrets repo, and a few apps. Everything a project needs beyond that comes from the project's
 own `make setup` ([project standard](shared/skills/project-standard/SKILL.md)). Nothing is
 uninstalled; `check` lists what is installed but not in the Brewfile. Kaset comes from its
-developer's `sozercan/repo` tap. Delta (`zed-delta`) and Zed come from Homebrew's own casks.
+developer's `sozercan/repo` tap. The Claude app (`claude`), Delta (`zed-delta`) and Zed come from Homebrew's own casks.
 
 **Dotfiles** (`home/`): zsh (`.zshrc`, `.zprofile`), tmux, starship, Neovim, Zed (Tokyo Night in Maple Mono NF), mise's global
 runtimes, the ssh config (never keys), and git: one config with a commit email per folder,

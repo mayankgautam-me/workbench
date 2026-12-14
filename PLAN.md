@@ -385,6 +385,8 @@ needs: [bootstrap, instructions, settings]
 - [x] Zed settings in home/.config/zed/settings.json: Tokyo Night, Maple Mono NF, quiet chrome {#workbench-zed-settings}
 - [x] On this Mac: uninstall Orca and its tap, move ~/.orca, its app data and its skills to ~/.workbench-backup, strip its hooks from the live settings.json {#workbench-orca-uninstall}
 - [x] Fix the remaining check findings: versions.lock, Window tiling margins, the missing fabloq-platform clone, settings.json.bak (the MCP "needs review" was the clone-path bug) {#workbench-check-clean}
+- [x] Uninstall Orca again (reinstalled from Safari on 2026-12-14): app, its terminal job, data to ~/.workbench-backup, its hooks in settings.json, its skills {#workbench-orca-again}
+- [x] Claude app: `cask "claude"` in the Brewfile, installed, README {#workbench-claude-app}
 - [x] Tap to click off in defaults.sh and the README, as set in System Settings {#workbench-tap-off}
 - [x] Keep the trackpad and Finder as set in System Settings: three-finger drag off, three-finger swipes on, Finder lists show Date Added and sort by it {#workbench-trackpad-finder}
 - [x] Link Zed settings: brought this work into ~/.workbench, then `bootstrap.sh home` {#workbench-zed-link}
