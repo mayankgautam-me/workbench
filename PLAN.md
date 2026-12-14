@@ -23,7 +23,7 @@ files: [claude/CLAUDE.md, .claude/CLAUDE.md]
 
 ## Settings and permissions {#settings}
 tech: settings.json
-files: [claude/settings.json, claude/settings-filter.jq, claude/tests/**]
+files: [claude/settings.json, claude/settings-filter.jq, claude/tests/**, .gitattributes]
 - [x] SessionStart hook registered {#settings-hook}
 - [x] sudo denied for Claude's shell {#settings-sudo}
 - [x] Allow rules narrowed: shell rc edits and brew installs prompt {#settings-allow}
@@ -68,21 +68,9 @@ needs: [skills, settings]
 - [x] Detect existing secrets enrollment and recipient coverage before prompting, and skip fully enrolled owners {#bootstrap-secrets-preflight}
 - [x] Reconcile GitHub clone results with checkout verification and report exact failures {#bootstrap-clone-verification}
 - [x] Remove all Orca setup from the repository: steps, files, hooks, docs and tests {#bootstrap-remove-orca}
+- [x] Remove Orca completely: Brewfile tap and cask, orca/, bootstrap steps and checks, settings filter and its tests, docs, the Orca card in this plan {#bootstrap-orca-gone}
+- [x] `check` run from a clone or worktree (a Delta worktree) compares links with ~/.workbench, not the clone, and the guard and filter checks read that clone's own git config {#bootstrap-check-clone}
 - [ ] Run it end to end on a second machine: waits on you, there is no second machine here {#bootstrap-second-machine}
-
-## Orca {#orca}
-tech: zsh, jq, Orca CLI
-files: [orca/**, .gitattributes]
-needs: [bootstrap, settings]
-- [x] Brewfile installs Orca from the stablyai/orca tap {#orca-brew}
-- [x] orca/preferences.json: the old preset's keys with this Mac's current values (48 settings, 16 UI) {#orca-preset}
-- [x] orca/apply-preferences.sh: --check reads the profile, apply goes through Orca's own offline export with Orca closed {#orca-apply}
-- [x] Git clean filter keeps Orca's Claude hooks and status line, and the local-mods marketplace with its home path, out of the committed claude/settings.json, with bats tests {#orca-hooks-filter}
-- [x] bootstrap.sh orca and orca-preferences, Orca in `all`, and its preset, filter and app in `check` {#orca-bootstrap}
-- [x] README and the repo guide describe the Orca step, the preset and the hooks filter {#orca-docs}
-- [x] Orca’s own skills (orca-cli, orca-computer-use) linked for Gemini by bootstrap.sh agents {#orca-skills-links}
-- [x] Minimal look in the preset: OLED theme kept and pinned, quiet chrome (no extra title-bar buttons, right sidebar closed, compact cards, three status items, reduced effects), Maple Mono NF 15 in terminal and editor {#orca-minimal-look}
-- [ ] Apply the minimal look: quit Orca, run `bootstrap.sh orca-preferences` from Terminal, check it on screen; waits on you {#orca-minimal-apply}
 
 ## Status band {#status-band}
 tech: hooks module, band above the prompt
@@ -393,6 +381,14 @@ needs: [bootstrap, instructions, settings]
 - [x] Remove Paseo from the uncommitted setup: paseo/, the bootstrap step, Brewfile casks, Dock pin, README and docs {#workbench-remove-paseo}
 - [x] Keep the Codex CLI in the Brewfile on its own {#workbench-keep-codex}
 - [x] defaults.sh: Terminal profile check reads defaults without a pipe into grep -q (shellcheck SC2337) {#workbench-sc2337}
+- [x] Brewfile: Delta (`zed-delta`, adopts the copy in /Applications) and Zed (`zed`) {#workbench-delta-zed}
+- [x] Zed settings in home/.config/zed/settings.json: Tokyo Night, Maple Mono NF, quiet chrome {#workbench-zed-settings}
+- [x] On this Mac: uninstall Orca and its tap, move ~/.orca, its app data and its skills to ~/.workbench-backup, strip its hooks from the live settings.json {#workbench-orca-uninstall}
+- [x] Fix the remaining check findings: versions.lock, Window tiling margins, the missing fabloq-platform clone, settings.json.bak (the MCP "needs review" was the clone-path bug) {#workbench-check-clean}
+- [x] Tap to click off in defaults.sh and the README, as set in System Settings {#workbench-tap-off}
+- [x] Keep the trackpad and Finder as set in System Settings: three-finger drag off, three-finger swipes on, Finder lists show Date Added and sort by it {#workbench-trackpad-finder}
+- [x] Link Zed settings: brought this work into ~/.workbench, then `bootstrap.sh home` {#workbench-zed-link}
+- [ ] Screenshots really go to the clipboard: set com.apple.screencapture `target` (the key screencaptureui reads), not only `target-screenshot`; set and applied, waits on you to confirm Cmd+Shift+4 then Cmd+V pastes {#workbench-screenshot-clipboard}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
 ## Shared agent setup {#shared-agents}
@@ -448,3 +444,4 @@ needs: [shared-agents, shared-execution]
 - 2026-11-14: the setup became workbench (github.com/mayankgautam-me/workbench, at ~/.workbench), the whole Mac and not only ~/.claude, from one fresh commit; the earlier history stays on GitLab until that project is deleted
 - 2026-11-14: ~/.claude's files are symlinks into claude/, settings.json included; an app that replaces the link is caught by `check` and folded back by `bootstrap.sh claude`
 - 2026-11-14: the Brewfile is the bare minimum; a project's tools come from its own `make setup`
+- 2026-12-14: Orca removed for good; Delta and Zed replace it

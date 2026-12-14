@@ -24,7 +24,7 @@
 				<key>identifier</key>
 				<string>dateModified</string>
 				<key>visible</key>
-				<true/>
+				<false/>
 				<key>width</key>
 				<integer>170</integer>
 			</dict>
@@ -124,7 +124,7 @@
 				<key>identifier</key>
 				<string>dateAdded</string>
 				<key>visible</key>
-				<false/>
+				<true/>
 				<key>width</key>
 				<integer>181</integer>
 			</dict>
@@ -134,7 +134,7 @@
 		<key>showIconPreview</key>
 		<true/>
 		<key>sortColumn</key>
-		<string>name</string>
+		<string>dateAdded</string>
 		<key>textSize</key>
 		<integer>13</integer>
 		<key>useRelativeDates</key>

@@ -86,7 +86,7 @@ settings=(
   "NSGlobalDomain|NSAutomaticQuoteSubstitutionEnabled|bool|false"
   "NSGlobalDomain|NSAutomaticDashSubstitutionEnabled|bool|false"
   # Trackpad, spring-loaded folders and gestures (both built-in and Bluetooth).
-  "NSGlobalDomain|com.apple.mouse.tapBehavior|int|1"
+  "NSGlobalDomain|com.apple.mouse.tapBehavior|int|0"
   "NSGlobalDomain|com.apple.springing.enabled|bool|true"
   "NSGlobalDomain|com.apple.springing.delay|float|0.5"
   # System responsiveness and dialogs.
@@ -102,6 +102,7 @@ settings=(
   "com.apple.screencapture|disable-shadow|bool|true"
   "com.apple.screencapture|show-thumbnail|bool|false"
   "com.apple.screencapture|name|string|Screenshot"
+  "com.apple.screencapture|target|string|clipboard"   # the key screencaptureui reads; target-screenshot alone is ignored
   "com.apple.screencapture|target-screenshot|string|clipboard"
   "com.apple.screencapture|target-screenrecording|string|file"
   "com.apple.screencapture|location|string|$HOME/Pictures/Screenshots"
@@ -115,10 +116,10 @@ settings=(
 )
 for trackpad in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluetoothMultitouch.trackpad; do
   settings+=(
-    "$trackpad|Clicking|bool|true"
-    "$trackpad|TrackpadThreeFingerDrag|bool|true"
-    "$trackpad|TrackpadThreeFingerVertSwipeGesture|int|0"
-    "$trackpad|TrackpadThreeFingerHorizSwipeGesture|int|0"
+    "$trackpad|Clicking|bool|false"   # tap to click off
+    "$trackpad|TrackpadThreeFingerDrag|bool|false"
+    "$trackpad|TrackpadThreeFingerVertSwipeGesture|int|2"
+    "$trackpad|TrackpadThreeFingerHorizSwipeGesture|int|2"
     "$trackpad|TrackpadFourFingerVertSwipeGesture|int|2"
     "$trackpad|TrackpadFourFingerHorizSwipeGesture|int|2"
   )

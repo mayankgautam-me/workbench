@@ -1,7 +1,7 @@
 # workbench
 
 The one repository that sets up my Mac: the apps, the dotfiles, the macOS settings, the
-terminal, my Claude Code setup and Orca's preferences. On a new or freshly formatted Mac, one clone and one command
+terminal, my editor and my Claude Code setup. On a new or freshly formatted Mac, one clone and one command
 bring it back; on this Mac, `bootstrap.sh check` says what has drifted.
 
 It is one person's setup, published as it is used. Take the parts you want; the
@@ -70,10 +70,8 @@ first, never deleted.
 | `bootstrap.sh agents-skills` | Install missing portable third-party catalog skills into the common directory and share them. |
 | `bootstrap.sh agents-office [--check]` | Install or validate the isolated office toolchain and portable provider-neutral document skills. |
 | `bootstrap.sh execution [--check]` | Apply or inspect shared lifecycle observers and read-only MCP provider adapters. |
-| `bootstrap.sh orca` | Installs Orca if needed and applies [orca/preferences.json](orca/preferences.json) with Orca closed. Run it from Terminal, not from an agent inside Orca. |
-| `bootstrap.sh orca-preferences [--check]` | Applies only the Orca preset (Orca must be closed), or with `--check` only compares it with Orca's profile. |
-| `bootstrap.sh all` | Guided end-to-end setup including GitHub, optional secrets and repository cloning, Touch ID, shared agents, Orca, and automatic final check. |
-| `bootstrap.sh check` | Checks apps, links, macOS, runtimes, GitHub authentication and configured clones, shared skills and execution/office adapters, Claude/Codex, Orca's preset, Touch ID and enrolled secrets. Exits 1 when something needs attention. Optional unconfigured steps are reported as notes. |
+| `bootstrap.sh all` | Guided end-to-end setup including GitHub, optional secrets and repository cloning, Touch ID, shared agents, and automatic final check. |
+| `bootstrap.sh check` | Checks apps, links, macOS, runtimes, GitHub authentication and configured clones, shared skills and execution/office adapters, Claude/Codex, Touch ID and enrolled secrets. Exits 1 when something needs attention. Optional unconfigured steps are reported as notes. Links and agent adapters are always checked against `~/.workbench` (or `$WORKBENCH_LIVE`), so `check` run from another clone, such as an agent's worktree, still reports this Mac. |
 | `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. |
 
 `bootstrap.sh` also turns on the repository's commit guard (`.githooks/pre-commit`), which
@@ -142,9 +140,9 @@ Makefiles still handle project-specific secrets and CI keys.
 secrets repo, and a few apps. Everything a project needs beyond that comes from the project's
 own `make setup` ([project standard](shared/skills/project-standard/SKILL.md)). Nothing is
 uninstalled; `check` lists what is installed but not in the Brewfile. Kaset comes from its
-developer's `sozercan/repo` tap, Orca from `stablyai/orca`.
+developer's `sozercan/repo` tap. Delta (`zed-delta`) and Zed come from Homebrew's own casks.
 
-**Dotfiles** (`home/`): zsh (`.zshrc`, `.zprofile`), tmux, starship, Neovim, mise's global
+**Dotfiles** (`home/`): zsh (`.zshrc`, `.zprofile`), tmux, starship, Neovim, Zed (Tokyo Night in Maple Mono NF), mise's global
 runtimes, the ssh config (never keys), and git: one config with a commit email per folder,
 through `includeIf` for `~/Projects/Fabrolabs/` and `~/Projects/I2Sage/`.
 
@@ -158,12 +156,12 @@ through `includeIf` for `~/Projects/Fabrolabs/` and `~/Projects/I2Sage/`.
   but never uninstalls apps or deletes files).
 - **Windows:** separate display Spaces, native edge/top/Option-drag tiling, margins, fixed Spaces
   ordering, grouped Mission Control windows and all four Hot Corners. Single-app mode stays off.
-- **Finder:** List view with Name, Date Modified, Size and Kind columns; name sorting, folders first,
+- **Finder:** List view with Name, Size, Kind and Date Added columns; sorted by Date Added, folders first,
   no grouping, extensions visible, hidden files hidden, path/status/tab bars, full folder paths,
   tabs preferred, 225 pt sidebar, current-folder search, and faster SMB browsing. Existing
   folder-specific view overrides may still take precedence; the bootstrap does not delete `.DS_Store`.
-- **Keyboard/trackpad:** fast key repeat, full keyboard navigation, tap to click, three-finger drag,
-  four-finger Spaces/Mission Control gestures and spring-loaded folders. No autocorrect or smart
+- **Keyboard/trackpad:** fast key repeat, full keyboard navigation, tap to click off (press to click), three-finger drag off
+  with three-finger swipes between pages and full-screen apps, four-finger Spaces/Mission Control gestures and spring-loaded folders. No autocorrect or smart
   quotes/dashes. Reduced animation delays and expanded save/print dialogs.
 - **Screenshots:** PNG, clipboard destination, no shadows or floating thumbnails; file saves and
   recordings use `~/Pictures/Screenshots`. Press Control with the screenshot shortcut to explicitly
@@ -180,17 +178,6 @@ for display Spaces, keyboard/trackpad and SMB changes.
 third-party skill catalog. **Claude Code** (`claude/`): specialised instructions, settings, hooks and four mods.
 See [claude/README.md](claude/README.md).
 
-**Orca** (`orca/`): `preferences.json` holds Orca's look, layout and behaviour: theme and fonts,
-sidebars, workspace and agent lists, the status bar, diffs, native chat permissions and which
-agents are turned off. It never holds accounts, projects, sessions or plugins. Orca has no import
-command, so `apply-preferences.sh` waits for Orca to be closed, exports the profile with Orca's own
-`orca profile state rollback --latest-json` (which archives the database), merges only these keys,
-selects the edited copy with `--current-json`, and keeps a private copy in `~/.workbench-backup/`.
-Orca imports it on its next start. To capture a change made in Orca's settings, update the value in
-`preferences.json`; `bootstrap.sh check` reports any key that differs. Orca's own skills
-(`orca-cli`, `orca-computer-use`) are installed by Orca into `~/.agents/skills` and linked for the
-other agents by `bootstrap.sh agents`.
-
 ## How the links work
 
 `~/.zshrc` and the other dotfiles, and `~/.claude/CLAUDE.md`, `settings.json`, `mods`, `hooks`
@@ -199,11 +186,10 @@ to the repository. When an app rewrites `~/.claude/settings.json` it may replace
 plain file; `check` reports that, and `bootstrap.sh claude` copies that file's content into
 `claude/settings.json` and links it again, so the change shows up in `git diff` to keep or drop.
 
-Some of what apps write there belongs to one Mac and is never committed: Orca's hooks and status
-line (it adds them again on each Mac) and the `local-mods` marketplace with its home path
-(`bootstrap.sh claude` registers it). A git clean filter, [claude/settings-filter.jq](claude/settings-filter.jq),
-named in `.gitattributes` and turned on by `bootstrap.sh`, drops them when git reads the file, so
-they never show in `git diff` or reach a commit. `bats claude/tests` tests it.
+One part of what apps write there belongs to one Mac and is never committed: the `local-mods`
+marketplace with its home path (`bootstrap.sh claude` registers it). A git clean filter,
+[claude/settings-filter.jq](claude/settings-filter.jq), named in `.gitattributes` and turned on by
+`bootstrap.sh`, drops it when git reads the file, so it never shows in `git diff` or reaches a commit. `bats claude/tests` tests it.
 
 ## Layout
 
@@ -214,7 +200,6 @@ home/              mirrors ~ ; every file is linked into place
 macos/             defaults.sh, Finder view defaults, Dock layout and the Terminal profile
 shared/            common instructions, project skills, routes, adapters and tests
 claude/            Claude-specific adapter, settings and its clean filter, hooks and mods; legacy skill links
-orca/              Orca's preferences preset and the script that applies it
 .gitattributes     names the clean filter for claude/settings.json
 .claude/CLAUDE.md  guide to this repository for Claude, loaded when working in ~/.workbench
 .githooks/         the commit guard

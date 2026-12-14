@@ -5,7 +5,6 @@ setup() {
   repo="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   filter="$repo/claude/settings-filter.jq"
   d="$BATS_TEST_TMPDIR"
-  orca_cmd='if [ -n "${ORCA_PANE_KEY-}" ]; then /bin/sh "${HOME-}/.orca/agent-hooks/claude-hook.sh"; fi'
   own_cmd='bash ~/.claude/hooks/detect-project.sh'
   cat >"$d/clean.json" <<JSON
 {
@@ -32,12 +31,9 @@ setup() {
   }
 }
 JSON
-  # The same file after Orca and the plugin CLI wrote into it.
-  jq --arg c "$orca_cmd" --arg home "$HOME" '
-    .hooks.SessionStart += [{hooks: [{type: "command", command: $c, timeout: 10}]}]
-    | .hooks.PreToolUse = [{matcher: "*", hooks: [{type: "command", command: $c, timeout: 10}]}]
-    | .statusLine = {type: "command", command: ("/bin/sh \"${HOME-}/.orca/agent-hooks/claude-statusline.sh\"")}
-    | .extraKnownMarketplaces["local-mods"] = {source: {source: "directory", path: ($home + "/.claude/mods")}}
+  # The same file after the plugin CLI wrote into it.
+  jq --arg home "$HOME" '
+    .extraKnownMarketplaces["local-mods"] = {source: {source: "directory", path: ($home + "/.claude/mods")}}
   ' "$d/clean.json" >"$d/written.json"
 }
 
@@ -53,24 +49,18 @@ JSON
   [ "$output" = "$(cat "$d/head.json")" ]
 }
 
-@test "Orca's hooks, its status line and the local-mods marketplace are removed, the rest kept" {
+@test "the local-mods marketplace is removed, the rest kept" {
   run jq -f "$filter" "$d/written.json"
   [ "$status" -eq 0 ]
   [ "$output" = "$(cat "$d/clean.json")" ]
-  [[ "$output" != *".orca/agent-hooks"* ]]
   [[ "$output" != *"$HOME"* ]]
 }
 
-@test "an event left with no hooks is dropped; one with its own hooks keeps them" {
-  out="$(jq -f "$filter" "$d/written.json")"
-  [ "$(jq '.hooks | has("PreToolUse")' <<<"$out")" = false ]
-  [ "$(jq -r '.hooks.SessionStart[0].hooks[0].command' <<<"$out")" = "$own_cmd" ]
-}
-
-@test "a status line that is not Orca's is kept" {
-  jq '.statusLine = {type: "command", command: "~/.claude/statusline.sh"}' "$d/clean.json" >"$d/own-status.json"
+@test "hooks and a status line pass through" {
+  jq '.statusLine = {type: "command", command: "~/.claude/statusline.sh"}' "$d/written.json" >"$d/own-status.json"
   out="$(jq -f "$filter" "$d/own-status.json")"
   [ "$(jq -r '.statusLine.command' <<<"$out")" = "~/.claude/statusline.sh" ]
+  [ "$(jq -r '.hooks.SessionStart[0].hooks[0].command' <<<"$out")" = "$own_cmd" ]
 }
 
 @test "through git: the filter keeps the written parts out of the commit and git sees no change" {

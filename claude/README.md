@@ -167,7 +167,7 @@ Each of these is linked into `~/.claude` under the same name, except this README
 ```
 CLAUDE.md                 shared instruction imports, Claude-specific skill routes
 settings.json             permissions, the session-start hook, enabled plugins, marketplaces
-settings-filter.jq        git clean filter: commits settings.json without Orca's hooks or the local-mods path
+settings-filter.jq        git clean filter: commits settings.json without the local-mods path
 tests/                    bats tests for the filter
 skills.txt                third-party skills, as owner/repo@skill
 versions.lock             skill, marketplace and plugin versions last installed

@@ -10,15 +10,14 @@ This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS s
 
 `.githooks/pre-commit` refuses staged lines containing this Mac's `$HOME` path; `bootstrap.sh` sets `core.hooksPath`. Write `~` or `$HOME`.
 
-`claude/settings.json` goes through a git clean filter (`.gitattributes`, `claude/settings-filter.jq`; `bootstrap.sh` sets `filter.claude-settings.clean`): Orca's hooks and status line and the `local-mods` marketplace are dropped when git reads the file, so `git diff` never shows them and they are never committed. The linked file on disk still has them; that is expected. A new app-written part that belongs to one Mac goes into the filter, with a test in `claude/tests/`.
+`claude/settings.json` goes through a git clean filter (`.gitattributes`, `claude/settings-filter.jq`; `bootstrap.sh` sets `filter.claude-settings.clean`): the `local-mods` marketplace (with this Mac's home path) is dropped when git reads the file, so `git diff` never shows them and they are never committed. The linked file on disk still has them; that is expected. A new app-written part that belongs to one Mac goes into the filter, with a test in `claude/tests/`.
 
 ## Commands
 
 ```bash
-zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI; exit 1 to fix
-zsh bootstrap.sh <step>              # apps | home | macos | agents | claude | orca | all; each is safe to re-run
+zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI; exit 1 to fix; links are checked against ~/.workbench even from a clone
+zsh bootstrap.sh <step>              # apps | home | macos | agents | claude | all; each is safe to re-run
 zsh bootstrap.sh lock                # rewrite claude/versions.lock after a skill or plugin change
-zsh bootstrap.sh orca-preferences --check   # Orca's profile against orca/preferences.json; apply only with Orca closed, from Terminal
 bats claude/tests                    # the settings.json clean filter
 bash macos/defaults.sh --check       # only the macOS settings
 shellcheck macos/defaults.sh .githooks/pre-commit
@@ -53,7 +52,6 @@ zsh docs/screenshots/make/make.sh    # regenerate the README images after a visu
 
 Colours are Tokyo Night hex constants (`const C = { ... }`) in each mod; they are not configurable. Use the `plugin-authoring` skill for mod work: its types file is the API reference.
 
-**Orca** (`orca/`): `preferences.json` is the preset (keys of Orca's `settings` and `ui` profile documents), `apply-preferences.sh` checks it against `profiles/local-default/profile-state.db` read-only, or applies it with Orca closed through `orca profile state rollback --latest-json` then `--current-json`; never edit Orca's SQLite database directly. This session may itself run inside Orca, so never apply from here: give the user the Terminal command. Orca is installed from the `stablyai/orca` tap in the Brewfile.
 
 **Project detection** (`claude/hooks/detect-project.sh`): the SessionStart hook wired in `settings.json`. It recognises the project type from files up to three levels deep and prints a "Project profile". It has no route text of its own: it greps `../CLAUDE.md` for lines ending in `<!--route:NAME-->` (override the file with `CLAUDE_ROUTES`). The shell wrapper invokes the detector in `shared/scripts/detect-project.sh`. The bats tests check that its routes and markers in `CLAUDE.md` match both ways, so changing either means running `bats hooks/tests`.
 

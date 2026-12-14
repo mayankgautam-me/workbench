@@ -17,8 +17,6 @@
 #   github-clone  choose a folder and clone missing repositories by owner
 #   touch-id [--check]  enable/check Touch ID for sudo
 #   secrets-setup  guided enrollment, offline recovery and SSH restoration
-#   orca     install Orca, then apply orca/preferences.json with Orca closed (run it from Terminal)
-#   orca-preferences [--check]  apply the Orca preset with Orca closed, or only compare
 #   check    report what differs from the repo; exits 1 if anything does
 #   lock     rewrite claude/versions.lock from what is installed
 #
@@ -39,6 +37,10 @@
 set -euo pipefail
 
 repo="${0:A:h}"
+# The checkout the links point at. check compares links and adapters with it, so check run from
+# another clone of this repo (an agent's worktree) reports this Mac, not that clone.
+live="${WORKBENCH_LIVE:-$HOME/.workbench}"
+[[ -f $live/bootstrap.sh ]] || live=$repo
 claude_home="$HOME/.claude"
 lock="$repo/claude/versions.lock"
 backup="$HOME/.workbench-backup/$(date +%Y%m%d-%H%M%S)"
@@ -91,7 +93,7 @@ link() {
 home_files() { (cd "$repo/home" && find . -type f ! -name .DS_Store | sed 's|^\./||' | sort); }
 
 # The home-path commit guard, and the clean filter that commits claude/settings.json without
-# what apps write into it on this Mac (Orca's hooks, the local-mods path): claude/settings-filter.jq.
+# the local-mods path that `claude plugin marketplace add` writes into it: claude/settings-filter.jq.
 hooks_path() {
   git -C "$repo" config core.hooksPath .githooks
   git -C "$repo" config filter.claude-settings.clean 'jq -f claude/settings-filter.jq'
@@ -252,7 +254,7 @@ step_claude() {
 step_all() {
   local stage
   local -a failed=()
-  for stage in apps home macos github touch-id secrets-setup github-clone claude agents-office execution orca; do
+  for stage in apps home macos github touch-id secrets-setup github-clone claude agents-office execution; do
     say ""
     say "=== $stage ==="
     if [[ $stage == secrets-setup || $stage == github-clone ]] && (( ${failed[(Ie)github]} )); then
@@ -272,44 +274,6 @@ step_all() {
   fi
   say "Setup complete. Log out and in for keyboard settings; start new agent sessions."
 }
-orca_cli() {
-  if command -v orca >/dev/null; then command -v orca
-  elif [[ -x /Applications/Orca.app/Contents/Resources/bin/orca ]]; then
-    say /Applications/Orca.app/Contents/Resources/bin/orca
-  else return 1
-  fi
-}
-
-# Orca: the app from the Brewfile, then the preset. Orca must be closed to apply it, so this
-# runs from Terminal, not from an agent inside Orca. Accounts, projects and plugins are not touched.
-step_orca() {
-  say "orca"
-  local cli out
-  cli=$(orca_cli) || {
-    ensure_homebrew
-    brew install --cask stablyai/orca/orca
-    cli=$(orca_cli) || { say "Orca CLI not found after install."; return 1; }
-  }
-  if out=$(ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh" --check 2>&1); then
-    say "  $out"
-    return 0
-  fi
-  say "  $out"
-  if [[ $out == *"No initialized Orca profile"* ]]; then
-    open -a Orca
-    say "  Orca opened for its first run: sign in, then quit it (Cmd+Q) and rerun bootstrap.sh orca."
-    return 1
-  fi
-  [[ $out == *"differ from the Workbench preset"* ]] || return 1
-  confirm "Quit Orca with Cmd+Q, then apply orca/preferences.json?" || return 1
-  if pgrep -x Orca >/dev/null; then
-    say "  Orca is still running; quit it and rerun bootstrap.sh orca."
-    return 1
-  fi
-  ORCA_CLI_COMMAND=$cli zsh "$repo/orca/apply-preferences.sh" || return 1
-  open -a Orca
-}
-
 step_check() {
   local issues=() out f l
   # Apps
@@ -324,12 +288,13 @@ step_check() {
     issues+=("Homebrew is not installed")
   fi
   # Links
+  [[ ${repo:A} == ${live:A} ]] || say "note: run from $(rel "$repo"); links and adapters are checked against $(rel "$live")"
   for f in ${(f)"$(home_files)"}; do
-    [[ -L $HOME/$f && $(readlink "$HOME/$f") == "$repo/home/$f" ]] || issues+=("not linked: ~/$f")
+    [[ -L $HOME/$f && $(readlink "$HOME/$f") == "$live/home/$f" ]] || issues+=("not linked: ~/$f")
   done
   [[ -e $HOME/.gitconfig ]] && issues+=("~/.gitconfig exists and overrides ~/.config/git/config")
   for l in $claude_links; do
-    [[ -L $claude_home/$l && "${${:-$claude_home/$l}:A}" == "${${:-$repo/claude/$l}:A}" ]] && continue
+    [[ -L $claude_home/$l && "${${:-$claude_home/$l}:A}" == "${${:-$live/claude/$l}:A}" ]] && continue
     if [[ $l == settings.json && -f $claude_home/$l ]]; then
       issues+=("~/.claude/settings.json was replaced by a plain file (an app wrote it); bootstrap.sh claude keeps its changes and relinks it")
     else
@@ -337,7 +302,7 @@ step_check() {
     fi
   done
   # Shared agent links
-  out=$(step_agents --check 2>&1) || issues+=("$out")
+  out=$(zsh "$live/shared/scripts/link-providers.sh" --check 2>&1) || issues+=("$out")
   # macOS
   out=$(bash "$repo/macos/defaults.sh" --check 2>&1) || issues+=("$out")
   # Claude
@@ -366,7 +331,7 @@ step_check() {
   out=$(python3 "$repo/shared/scripts/github-setup.py" clone-check 2>&1) || issues+=("$out")
   [[ -z $out ]] || say "$out"
   out=$(zsh "$repo/shared/office/install.sh" --check 2>&1) || issues+=("$out")
-  out=$(python3 "$repo/shared/scripts/execution.py" check 2>&1) || issues+=("$out")
+  out=$(python3 "$live/shared/scripts/execution.py" check 2>&1) || issues+=("$out")
   while IFS= read -r label; do
     [[ -z $label || $label == \#* ]] && continue
     [[ -f "$HOME/.agents/skills/${label##*@}/SKILL.md" ]] || issues+=("missing catalog skill: ${label##*@}")
@@ -387,12 +352,6 @@ step_check() {
   [[ -n $out ]] && say "note: uncommitted changes in $(rel "$repo"):"$'\n'"$out"
   [[ $(git -C "$repo" config core.hooksPath) == .githooks ]] || issues+=("the home-path commit guard is off: run bootstrap.sh")
   [[ -n $(git -C "$repo" config filter.claude-settings.clean) ]] || issues+=("the claude/settings.json clean filter is off: run bootstrap.sh claude")
-  # Orca (the app itself is in the Brewfile check)
-  if l=$(orca_cli); then
-    out=$(ORCA_CLI_COMMAND=$l zsh "$repo/orca/apply-preferences.sh" --check 2>&1) || issues+=("Orca: $out (bootstrap.sh orca)")
-  else
-    issues+=("Orca CLI missing: run bootstrap.sh orca")
-  fi
 
   if (( ${#issues} )); then
     say "check: ${#issues} to fix"
@@ -867,8 +826,6 @@ case $cmd in
   agents-office) if [[ ${2:-} == --check ]]; then zsh "$repo/shared/office/install.sh" --check; else zsh "$repo/shared/office/install.sh" "${2:-apply}"; step_agents; fi ;;
   execution) if [[ ${2:-} == --check ]]; then python3 "$repo/shared/scripts/execution.py" check; elif [[ -z ${2:-} ]]; then step_agents; python3 "$repo/shared/scripts/execution.py" apply; else print -u2 "usage: bootstrap.sh execution [--check]"; exit 2; fi ;;
   claude) hooks_path; step_claude ;;
-  orca)   step_orca ;;
-  orca-preferences) shift; zsh "$repo/orca/apply-preferences.sh" "$@" ;;
   check)  step_check ;;
   lock)   versions > "$lock"; say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)" ;;
   secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor|secrets-list|secrets-restore-ssh)

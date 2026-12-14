@@ -1,0 +1,12 @@
+// Zed settings, linked from ~/.config/zed/settings.json (bootstrap.sh home).
+// Tokyo Night in Maple Mono NF, like the Terminal profile; quiet chrome.
+{
+  "auto_install_extensions": { "tokyo-night": true },
+  "theme": { "mode": "dark", "light": "Tokyo Night Light", "dark": "Tokyo Night" },
+  "buffer_font_family": "Maple Mono NF",
+  "buffer_font_size": 15,
+  "ui_font_size": 15,
+  "terminal": { "font_family": "Maple Mono NF", "font_size": 15 },
+  "toolbar": { "quick_actions": false },
+  "minimap": { "show": "never" }
+}
