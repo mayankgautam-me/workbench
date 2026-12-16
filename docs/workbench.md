@@ -46,7 +46,7 @@ this repo (`claude-code-setup`), whose Claude files become one part of it. Agree
 - Taps: sozercan/repo, for Kaset. inequitas/tap dropped (performance-monitor not kept);
   agentasticai/tap removed.
 - Casks: font-maple-mono-nf kicad freecad claude claude-code codex kaset segger-jlink
-  domzilla-caffeine zed-delta zed. (Caffeine is Dominic Rodemer's app, the `domzilla-caffeine` cask; the `caffeine` cask is a different, older app.)
+  domzilla-caffeine. (Caffeine is Dominic Rodemer's app, the `domzilla-caffeine` cask; the `caffeine` cask is a different, older app.)
 - App Store (mas): Xcode, Telegram, WhatsApp, CleanMyMac, Grammarly for Safari.
 - Claude Code CLI: Homebrew cask `claude-code`, installed by `bootstrap.sh apps` or `bootstrap.sh claude`.
 - Left out: glab, gitlab-ci-local, rust (rustup is not kept either), Sourcetree, VS Code,

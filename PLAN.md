@@ -397,6 +397,8 @@ needs: [bootstrap, instructions, settings]
 - [x] Keep the trackpad and Finder as set in System Settings: three-finger drag off, three-finger swipes on, Finder lists show Date Added and sort by it {#workbench-trackpad-finder}
 - [x] Link Zed settings: brought this work into ~/.workbench, then `bootstrap.sh home` {#workbench-zed-link}
 - [ ] Screenshots really go to the clipboard: set com.apple.screencapture `target` (the key screencaptureui reads), not only `target-screenshot`; set and applied, waits on you to confirm Cmd+Shift+4 then Cmd+V pastes {#workbench-screenshot-clipboard}
+- [x] Remove Delta and Zed from the repo: Brewfile casks, home/.config/zed, README, shared/AGENTS.md {#workbench-remove-delta-zed}
+- [x] On this Mac: uninstall Delta and Zed, move their data, Orca's leftover caches and preferences, and the projects' .delta folders to ~/.workbench-backup {#workbench-uninstall-delta-zed-orca}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
 ## Shared execution {#shared-execution}
@@ -453,3 +455,4 @@ needs: [bootstrap, instructions, settings]
 - 2026-11-14: ~/.claude's files are symlinks into claude/, settings.json included; an app that replaces the link is caught by `check` and folded back by `bootstrap.sh claude`
 - 2026-11-14: the Brewfile is the bare minimum; a project's tools come from its own `make setup`
 - 2026-12-14: Orca removed for good; Delta and Zed replace it
+- 2026-12-17: Delta and Zed removed as well; no agent app or editor besides the Claude app and Neovim is set up here

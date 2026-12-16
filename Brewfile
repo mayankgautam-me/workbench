@@ -47,8 +47,6 @@ cask "codex"   # Codex CLI
 cask "sozercan/repo/kaset"
 cask "segger-jlink"
 cask "domzilla-caffeine"   # Caffeine by Dominic Rodemer (net.domzilla.caffeine)
-cask "zed-delta"   # Delta, Zed Industries' app for coding with agents (Delta.app)
-cask "zed"   # Zed, the editor; its settings are home/.config/zed/settings.json
 
 # App Store (signed in to the App Store first)
 brew "mas"
