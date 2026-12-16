@@ -6,12 +6,13 @@ this repo (`claude-code-setup`), whose Claude files become one part of it. Agree
 ## Where and what
 
 - Repo: `github.com/mayankgautam-me/workbench`, public, GPL-3.0. Checked out at `~/.workbench`.
-- Fresh start: one initial commit of the new layout. The old history stays only on GitLab
-  (`mayankgautam_me/claude-code-setup`) until you delete that project after checking GitHub.
+- Fresh start: one initial commit of the new layout. The old GitLab project
+  (`mayankgautam_me/claude-code-setup`) and its history have been deleted.
 
 ```
 ~/.workbench/
-  bootstrap.sh      all | apps | home | macos | claude | check
+  bootstrap.sh      all | apps | home | macos | agents | agents-skills | agents-office | execution
+                    | claude | github | github-clone | touch-id | secrets-setup | secrets-* | check | lock
   Brewfile
   home/             mirrors ~ ; each file is symlinked into place
     .zshrc  .zprofile  .tmux.conf
@@ -30,7 +31,7 @@ this repo (`claude-code-setup`), whose Claude files become one part of it. Agree
 ## Linking
 
 - Our own script, no stow or chezmoi: `bootstrap.sh home` and `claude` symlink every file,
-  copying whatever it replaces to `~/.workbench-backup/<date>/` first.
+  moving whatever it replaces to `~/.workbench-backup/<YYYYmmdd-HHMMSS>/` first.
 - Everything is linked, `settings.json` included. When Claude Code or an app swaps a link
   for a plain file, `check` reports it and `bootstrap.sh claude` folds the file's changes
   back into the repo copy and relinks it.
@@ -42,8 +43,10 @@ this repo (`claude-code-setup`), whose Claude files become one part of it. Agree
 - Formulas: zsh-autosuggestions zsh-syntax-highlighting fzf fzf-tab starship eza bat vivid
   zoxide ripgrep fd jq neovim tmux pam-reattach git gh git-lfs mise sops age age-plugin-se
   shellcheck bats-core mas. Everything else comes from each project's `make setup`.
-- Taps: inequitas/tap dropped (performance-monitor not kept); agentasticai/tap removed.
-- Casks: claude orbstack font-maple-mono-nf kicad domzilla-caffeine github. (Caffeine is Dominic Rodemer's app, the `domzilla-caffeine` cask; the `caffeine` cask is a different, older app.)
+- Taps: sozercan/repo, for Kaset. inequitas/tap dropped (performance-monitor not kept);
+  agentasticai/tap removed.
+- Casks: font-maple-mono-nf kicad freecad claude claude-code codex kaset segger-jlink
+  domzilla-caffeine zed-delta zed. (Caffeine is Dominic Rodemer's app, the `domzilla-caffeine` cask; the `caffeine` cask is a different, older app.)
 - App Store (mas): Xcode, Telegram, WhatsApp, CleanMyMac, Grammarly for Safari.
 - Claude Code CLI: Homebrew cask `claude-code`, installed by `bootstrap.sh apps` or `bootstrap.sh claude`.
 - Left out: glab, gitlab-ci-local, rust (rustup is not kept either), Sourcetree, VS Code,
@@ -71,7 +74,8 @@ credentials, and other machine-specific preferences are not imported.
   `includeIf "gitdir:~/Projects/Fabrolabs/"` and `"gitdir:~/Projects/I2Sage/"` to the tracked
   per-org files with the work emails (Fabrolabs: `mayank.gautam@fabrolabs.com`,
   I2Sage: `mayank.gautam@i2sage.in`). Sourcetree entries, the commit template and absolute
-  paths are dropped; `~/.gitconfig` is removed so git reads the XDG file.
+  paths are dropped; `bootstrap.sh home` moves `~/.gitconfig` to the backup folder so git
+  reads the XDG file.
 - `~/.ssh/config` tracked as it is today, hosts included. No keys.
 
 ## Claude settings
@@ -83,11 +87,11 @@ credentials, and other machine-specific preferences are not imported.
 ## Also agreed
 
 - `~/.gitignore_global` becomes `home/.config/git/ignore`.
-- Files bootstrap replaces are copied to `~/.workbench-backup/<date>/` first.
+- Files bootstrap replaces are moved to `~/.workbench-backup/<YYYYmmdd-HHMMSS>/` first.
 - The repo guide moves to `~/.workbench/.claude/CLAUDE.md`.
-- Work goes straight to `main`.
+- Work happens on the repo's current branch; commit and push only when asked.
 
 ## Done when
 
 The repo is on GitHub, `~/.claude`'s files work from it, `bootstrap.sh check` reports a clean
-Mac, the README and `CLAUDE.md` match, and the GitLab project is left for you to delete.
+Mac, the README and `CLAUDE.md` match, and the old GitLab project is deleted (done).

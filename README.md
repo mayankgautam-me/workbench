@@ -61,10 +61,10 @@ first, never deleted.
 | `bootstrap.sh apps` | Installs Homebrew if needed, then installs the [Brewfile](Brewfile): formulas, casks and App Store apps. A cask whose app is already in `/Applications` is adopted, not reinstalled. |
 | `bootstrap.sh home` | Links every file in `home/` to the same place under `~`, moves a `~/.gitconfig` aside (git reads `~/.config/git/config`), and installs the mise runtimes. |
 | `bootstrap.sh macos` | Applies [macos/defaults.sh](macos/defaults.sh) and imports the Tokyo Night Terminal profile. |
-| `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Homebrew, then the missing skills and plugins. After verifying the Homebrew CLI, it backs up a legacy native-installer symlink if present; Claude settings and data are preserved. |
+| `bootstrap.sh claude` | Links `claude/` into `~/.claude`, installs the Claude Code CLI with Homebrew, then the missing skills and plugins. After verifying the Homebrew CLI, it backs up a legacy native-installer symlink if present; Claude settings and data are preserved. If a shared link or a catalog skill fails, it still links `~/.claude` and installs the plugins, then exits 1 at the end. |
 | `bootstrap.sh github` | Authenticate GitHub and configure the Git credential helper. |
 | `bootstrap.sh github-clone` | Choose a root and clone missing accessible own, organization and collaborator repositories; never overwrite or pull matching checkouts. |
-| `bootstrap.sh touch-id [--check]` | Enable or verify Touch ID for sudo using Apple’s supported local PAM configuration. Requires your confirmation and password when applying. |
+| `bootstrap.sh touch-id [--check]` | Enable or verify Touch ID for sudo using Apple’s supported local PAM configuration, with `pam_reattach` before it so Touch ID also works inside tmux. Requires your confirmation and password when applying. |
 | `bootstrap.sh secrets-setup` | Guided secrets enrollment, recovery-key recipient updates, doctor and optional SSH restore. |
 | `bootstrap.sh agents` | Link common instructions and skills for Claude, Codex, OpenCode, Gemini and Copilot CLI; no provider configuration or credentials are modified. |
 | `bootstrap.sh agents-skills` | Install missing portable third-party catalog skills into the common directory and share them. |
@@ -72,10 +72,10 @@ first, never deleted.
 | `bootstrap.sh execution [--check]` | Apply or inspect shared lifecycle observers and read-only MCP provider adapters. |
 | `bootstrap.sh all` | Guided end-to-end setup including GitHub, optional secrets and repository cloning, Touch ID, shared agents, and automatic final check. |
 | `bootstrap.sh check` | Checks apps, links, macOS, runtimes, GitHub authentication and configured clones, shared skills and execution/office adapters, Claude/Codex, Touch ID and enrolled secrets. Exits 1 when something needs attention. Optional unconfigured steps are reported as notes. Links and agent adapters are always checked against `~/.workbench` (or `$WORKBENCH_LIVE`), so `check` run from another clone, such as an agent's worktree, still reports this Mac. |
-| `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. |
+| `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. It refuses to write an empty lock file. |
 
-`bootstrap.sh` also turns on the repository's commit guard (`.githooks/pre-commit`), which
-refuses a commit that adds your absolute home path.
+`bootstrap.sh home` and `bootstrap.sh claude` (and so `all`) also turn on the repository's
+commit guard (`.githooks/pre-commit`), which refuses a commit that adds your absolute home path.
 
 ## Shared agent setup
 

@@ -206,7 +206,10 @@ ensure_claude_cli() {
 step_claude() {
   say "claude"
   ensure_claude_cli
-  step_agents
+  # A conflict in the shared links or one failed catalog skill must not stop the rest of this
+  # step: ~/.claude is still linked and plugins installed, and the step fails at the end.
+  local -a problems=()
+  step_agents || problems+=("shared links (bootstrap.sh agents --check)")
   mkdir -p "$claude_home"
 
   # Retire the old ~/.claude repo once: its files now live here.
@@ -231,7 +234,7 @@ step_claude() {
   print -r -- "$repo" > "$marker"
 
   # Install portable third-party skills once for every provider.
-  zsh "$repo/shared/scripts/install-catalog.sh"
+  zsh "$repo/shared/scripts/install-catalog.sh" || problems+=("third-party skill catalog (bootstrap.sh agents-skills)")
 
   # Marketplaces, then every enabled plugin that is not installed. The mods' marketplace is the
   # ~/.claude/mods link, so its path is the same on every Mac and is not kept in settings.json.
@@ -249,6 +252,23 @@ step_claude() {
   done
 
   say "  To set up access to a secrets repo, run: zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER"
+  if (( ${#problems} )); then
+    say "  claude: done, but these failed (see above): ${(j:; :)problems}"
+    return 1
+  fi
+}
+
+# Rewrite versions.lock, but never with nothing: jq missing or nothing installed yet (a fresh
+# Mac) would otherwise empty the file.
+step_lock() {
+  local out
+  out=$(versions) || true  # a missing source makes the pipeline fail; what was found still counts
+  if [[ -z $out ]]; then
+    print -u2 -r -- "lock: found no skills, marketplace or plugins (is jq installed, has 'bootstrap.sh claude' run?); $(rel "$lock") left as it is"
+    return 1
+  fi
+  print -r -- "$out" > "$lock"
+  say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)"
 }
 
 step_all() {
@@ -827,7 +847,7 @@ case $cmd in
   execution) if [[ ${2:-} == --check ]]; then python3 "$repo/shared/scripts/execution.py" check; elif [[ -z ${2:-} ]]; then step_agents; python3 "$repo/shared/scripts/execution.py" apply; else print -u2 "usage: bootstrap.sh execution [--check]"; exit 2; fi ;;
   claude) hooks_path; step_claude ;;
   check)  step_check ;;
-  lock)   versions > "$lock"; say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)" ;;
+  lock)   step_lock ;;
   secrets-enroll|secrets-add-machine|secrets-remove-machine|secrets-recovery|secrets-sync|secrets-doctor|secrets-list|secrets-restore-ssh)
           shift; run_secrets "${cmd#secrets-}" "$@" ;;
   help|-h|--help) usage ;;

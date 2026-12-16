@@ -15,9 +15,10 @@ This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS s
 ## Commands
 
 ```bash
-zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI; exit 1 to fix; links are checked against ~/.workbench even from a clone
-zsh bootstrap.sh <step>              # apps | home | macos | agents | claude | all; each is safe to re-run
-zsh bootstrap.sh lock                # rewrite claude/versions.lock after a skill or plugin change
+zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI and plugins, GitHub auth and clones, office toolchain, execution adapters, catalog skills, Touch ID, secrets; exit 1 to fix; links are checked against ~/.workbench even from a clone
+zsh bootstrap.sh <step>              # all | apps | home | macos | agents | agents-skills | agents-office | execution | claude | github | github-clone | touch-id | secrets-setup; each is safe to re-run
+zsh bootstrap.sh secrets-<cmd>       # enroll | add-machine | remove-machine | recovery | sync | doctor | list | restore-ssh; OWNER=<owner> for one repo
+zsh bootstrap.sh lock                # rewrite claude/versions.lock after a skill or plugin change; refuses to write an empty file
 bats claude/tests                    # the settings.json clean filter
 bash macos/defaults.sh --check       # only the macOS settings
 shellcheck macos/defaults.sh .githooks/pre-commit
@@ -39,7 +40,7 @@ zsh docs/screenshots/make/make.sh    # regenerate the README images after a visu
 
 ## Architecture
 
-**bootstrap.sh** (zsh): `apps` installs the `Brewfile` (adopting casks whose app is already in `/Applications`), `home` links dotfiles and runs `mise install`, `macos` runs `macos/defaults.sh`, `claude` links `claude/` into `~/.claude`, installs the Claude CLI with Homebrew and the missing skills and plugins. A file a link replaces is moved to `~/.workbench-backup/<time>/`. When `~/.claude/.workbench-linked` exists and `settings.json` is a plain file, an app replaced the link: `claude` copies it into `claude/settings.json` and relinks.
+**bootstrap.sh** (zsh): `apps` installs the `Brewfile` (adopting casks whose app is already in `/Applications`), `home` links dotfiles and runs `mise install`, `macos` runs `macos/defaults.sh`, `claude` links `claude/` into `~/.claude`, installs the Claude CLI with Homebrew and the missing skills and plugins; a failed shared link or catalog skill does not stop it, it exits 1 at the end. A file a link replaces is moved to `~/.workbench-backup/<time>/`. When `~/.claude/.workbench-linked` exists and `settings.json` is a plain file, an app replaced the link: `claude` copies it into `claude/settings.json` and relinks.
 
 **macos/defaults.sh** (bash): one table of `domain|key|type|value`; `--check` compares, no argument applies and restarts Dock and Finder. A sandboxed app's domain (TextEdit) cannot be written from Claude's shell; it is reported for the user to run from Terminal.
 
@@ -55,7 +56,7 @@ Colours are Tokyo Night hex constants (`const C = { ... }`) in each mod; they ar
 
 **Project detection** (`claude/hooks/detect-project.sh`): the SessionStart hook wired in `settings.json`. It recognises the project type from files up to three levels deep and prints a "Project profile". It has no route text of its own: it greps `../CLAUDE.md` for lines ending in `<!--route:NAME-->` (override the file with `CLAUDE_ROUTES`). The shell wrapper invokes the detector in `shared/scripts/detect-project.sh`. The bats tests check that its routes and markers in `CLAUDE.md` match both ways, so changing either means running `bats hooks/tests`.
 
-**Skills**: `claude/skills/project-profile/` re-runs detection; `claude/skills/project-standard/` is the make-based project layout, with its own bats tests. Third-party skills are not tracked: `claude/skills.txt` lists them as `owner/repo@skill`, and `bootstrap.sh claude` installs the missing ones with `npx skills add`.
+**Skills**: `claude/skills/project-profile/` re-runs detection; `claude/skills/project-standard/` is the make-based project layout, with its own bats tests. Third-party skills are not tracked: `shared/skills.txt` (linked as `claude/skills.txt`) lists them as `owner/repo@skill` or a pinned `https://github.com/<owner>/<repo>/tree/<ref>/<path>@skill`, and `shared/scripts/install-catalog.sh` (run by `bootstrap.sh claude` and `agents-skills`) installs the missing ones with `npx skills add`.
 
 **Screenshots** (`claude/docs/screenshots/make/`): `make.sh` copies each `<mod>.demo.test.tsx` into the mod as a temporary test, collects the `DEMO <name> <json>` trees it prints, renders them to HTML with `build.mts` and to PNG with `html2png.swift` (WebKit). It needs macOS, `swiftc` and Node 22+.
 

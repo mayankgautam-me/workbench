@@ -25,7 +25,7 @@ The canonical global instructions now live in [shared/AGENTS.md](../shared/AGENT
 | Project detection | A session-start hook that looks at the project's files and prints which agents and skills fit it. | [hooks/detect-project.sh](hooks/detect-project.sh) |
 | Open tasks | A Stop and SubagentStop hook: lists background commands and agents still running. The session sees them when it stops; an agent that started background work of its own cannot finish until that work is done or stopped. | [hooks/open-tasks.sh](hooks/open-tasks.sh) |
 | Global instructions | `CLAUDE.md`: imports shared preferences and planning rules, adds Claude-specific skill routes. | [CLAUDE.md](CLAUDE.md) |
-| Bootstrap | Links these files into `~/.claude` and reinstalls skills and plugins (`bootstrap.sh claude`). | [bootstrap.sh](../bootstrap.sh) |
+| Bootstrap | Links these files into `~/.claude` and reinstalls skills and plugins (`bootstrap.sh claude`). A failed shared link or catalog skill does not stop it; it exits 1 at the end. | [bootstrap.sh](../bootstrap.sh) |
 
 ## Requirements
 
@@ -141,8 +141,8 @@ The workbench's own [PLAN.md](../PLAN.md) is a full example.
 The `project-standard` skill gives every project the same layout and the same `make` commands for each stage of work: toolchains and setup, the local runtime, testing, Cloudflare auth, resources and Access, secrets, deployment and deployment testing, GitHub Actions CI, firmware (Zephyr, ESP-IDF, PlatformIO, arm-gcc, CircuitPython, Silicon Labs Simplicity SDK), boards (KiCad, Altium), FreeCAD models, apps and releases. The tools underneath stay what they are; only the commands in front of them are the same everywhere.
 
 - `new` scaffolds a project from the parts you pick, `adopt` moves an existing project over (only when asked), `update` refreshes a project's managed files, and `audit` reports how a project differs.
-- Secrets live in one private, SOPS + age encrypted repository for all projects (`~/.secrets`), unlocked on each Mac by a key in the Secure Enclave (Touch ID). Make commands decrypt them into the environment of the one command that needs them, and CI reads the same files with a per-project key.
-- The CI jobs are reusable GitHub Actions workflows kept in `skills/project-standard/ci-templates/`, published as the public `mayankgautam-me/ci-templates` (one tag per version, `v1.12` now) that each project's workflows call.
+- Secrets live in private, SOPS + age encrypted repositories, one per GitHub owner (`<owner>/secrets`, checked out at `~/.secrets-<owner>`), unlocked on each Mac by a key in the Secure Enclave (Touch ID). Make commands decrypt them into the environment of the one command that needs them, and CI reads the same files with a per-project key.
+- The CI jobs are reusable GitHub Actions workflows kept in `skills/project-standard/ci-templates/`, published as the public `mayankgautam-me/ci-templates` (one tag per version, `v1.16` now) that each project's workflows call.
 - KiCad boards share a KiCad library repository and Altium boards a shared Altium library, a git submodule of each project that `make <part>-setup` adds; `make ci-setup` gives CI a read-only deploy key for each.
 - The session-start hook says whether the folder is on the standard.
 
@@ -160,6 +160,8 @@ Neither the skills installer nor the plugin installer can pin a commit. `version
 zsh ~/.workbench/bootstrap.sh lock
 ```
 
+`lock` refuses to write an empty lock file.
+
 ## Layout
 
 Each of these is linked into `~/.claude` under the same name, except this README, `docs/`, `settings-filter.jq` and `tests/`. `~/.claude` also holds sessions, history, caches and login data; none of that is in the repository.
@@ -169,7 +171,7 @@ CLAUDE.md                 shared instruction imports, Claude-specific skill rout
 settings.json             permissions, the session-start hook, enabled plugins, marketplaces
 settings-filter.jq        git clean filter: commits settings.json without the local-mods path
 tests/                    bats tests for the filter
-skills.txt                third-party skills, as owner/repo@skill
+skills.txt                third-party skills, as owner/repo@skill or a pinned GitHub tree URL@skill
 versions.lock             skill, marketplace and plugin versions last installed
 docs/screenshots/         the images in the READMEs, and the script that generates them
 hooks/detect-project.sh   project detection
@@ -186,6 +188,7 @@ Every mod has the same shape:
 mods/<mod>/.claude-plugin/plugin.json   name, version, description
 mods/<mod>/hooks/core.ts                pure logic, no access to the app
 mods/<mod>/hooks/register.tsx           the hooks: what is drawn, what reacts to what
+mods/agent-map/hooks/draw.ts            agent-map only: the drawing, split out of register.tsx
 mods/<mod>/types/index.d.ts             the values the mod keeps in session state
 mods/<mod>/tests/                       tests run by `claude plugin test`
 ```

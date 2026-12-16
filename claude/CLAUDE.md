@@ -6,15 +6,15 @@
 
 ## This setup is a git repo
 
-- `~/.workbench` is the git repo that sets up this Mac and a new one, and it is public: github.com/mayankgautam-me/workbench. `bootstrap.sh` there has the steps (`all | apps | home | macos | agents | claude | check | lock`); `zsh ~/.workbench/bootstrap.sh check` lists what has drifted. Its own guide for Claude is `~/.workbench/.claude/CLAUDE.md`.
+- `~/.workbench` is the git repo that sets up this Mac and a new one, and it is public: github.com/mayankgautam-me/workbench. `bootstrap.sh` there has the steps (`all`, `apps`, `home`, `macos`, `agents`, `claude`, `github`, `touch-id`, `secrets-*`, `check`, `lock` and more; its header comment lists them all); `zsh ~/.workbench/bootstrap.sh check` lists what has drifted. Its own guide for Claude is `~/.workbench/.claude/CLAUDE.md`.
 - It holds the `Brewfile` (the bare minimum: a project's tools come from its own `make setup`), `home/` (dotfiles, each linked to the same path under `~`), `macos/` (`defaults.sh` and the Terminal profile) and `claude/`, linked into `~/.claude`: this adapter, `settings.json`, `mods/`, `hooks/`, `skills.txt`, `versions.lock`, with common instructions and skills from `shared/`. Editing any of those files through `~` or `~/.claude` edits the repo.
 - A new app goes into the `Brewfile`, a new dotfile into `home/` (then `bootstrap.sh home` links it), a new macOS setting into `macos/defaults.sh`'s table.
 - The images in `claude/docs/screenshots` are generated from the mods' own output with demo content. After changing how a mod looks, run `zsh ~/.workbench/claude/docs/screenshots/make/make.sh` and commit the new images.
 - Everything committed here is published. Never commit a secret, a token, an absolute path under my home folder, or the address of a private remote; use `~` or `$HOME`. The repo's pre-commit hook refuses home paths.
 - After changing what a mod does, a command, or how something is installed, update the README that describes it in the same commit (`README.md`, or `claude/README.md` for the Claude part).
 - Work on the current Workbench branch. Commit and push only when requested. Stage files by name: other sessions may be editing the same checkout.
-- After installing or removing a skill in `~/.claude/skills`, update `shared/skills.txt` (`owner/repo@skill`, one per line) in the same commit.
-- After installing, removing or updating a skill or a `claude-code-workflows` plugin, run `zsh ~/.workbench/bootstrap.sh lock` and commit `claude/versions.lock` in the same commit. It records the versions in use so another machine can tell when upstream has moved.
+- After installing or removing a skill in `~/.claude/skills`, update `shared/skills.txt` (`owner/repo@skill` or a pinned GitHub tree URL `@skill`, one per line; `shared/scripts/install-catalog.sh` installs them) in the same commit.
+- After installing, removing or updating a skill or a `claude-code-workflows` plugin, run `zsh ~/.workbench/bootstrap.sh lock` (it refuses to write an empty file) and commit `claude/versions.lock` in the same commit. It records the versions in use so another machine can tell when upstream has moved.
 - After changing a mod in `~/.workbench/claude/mods`, bump its version in `plugin.json` and run `claude plugin update <mod>@local-mods`. Without that the app keeps loading the older installed copy, and `/reload-plugins` alone does not pick the change up.
 - An app that rewrites `~/.claude/settings.json` can replace the link with a plain file; `bootstrap.sh claude` copies its content into the repo and relinks it. Review that diff before committing.
 

@@ -1,14 +1,27 @@
 #!/bin/bash
 # Run from a real terminal; never modify Apple's sudo PAM stack.
 set -euo pipefail
-file=/etc/pam.d/sudo_local
-template=/etc/pam.d/sudo_local.template
+file="${PAM_SUDO_LOCAL:-/etc/pam.d/sudo_local}"
+template="${PAM_SUDO_LOCAL_TEMPLATE:-/etc/pam.d/sudo_local.template}"
 active='^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_tid\.so([[:space:]]|$)'
-if ! grep -Eq '^[[:space:]]*auth[[:space:]]+include[[:space:]]+sudo_local([[:space:]]|$)' /etc/pam.d/sudo; then
+# pam_reattach (Brewfile) lets Touch ID reach sudo inside tmux; it must come before pam_tid.
+reattach_so="${PAM_REATTACH:-/opt/homebrew/lib/pam/pam_reattach.so}"
+reattach_line="auth       optional       $reattach_so ignore_ssh"
+reattach_re='^[[:space:]]*auth[[:space:]]+optional[[:space:]]+[^[:space:]]*pam_reattach\.so([[:space:]]|$)'
+want_reattach=0
+[[ -f "$reattach_so" ]] && want_reattach=1
+sudo_stack="${PAM_SUDO:-/etc/pam.d/sudo}"
+if ! grep -Eq '^[[:space:]]*auth[[:space:]]+include[[:space:]]+sudo_local([[:space:]]|$)' "$sudo_stack"; then
   echo "Touch ID: this macOS sudo stack does not support sudo_local." >&2
   exit 1
 fi
-if [[ -f "$file" ]] && grep -Eq "$active" "$file"; then
+configured() {
+  grep -Eq "$active" "$1" || return 1
+  (( want_reattach == 0 )) && return 0
+  # The reattach line must exist and come before the pam_tid line.
+  awk -v r="$reattach_re" -v t="$active" '$0 ~ r && !seen { ok=1 } $0 ~ t { seen=1 } END { exit !ok }' "$1"
+}
+if [[ -f "$file" ]] && configured "$file"; then
   echo "Touch ID for sudo: configured"
   exit 0
 fi
@@ -28,6 +41,12 @@ if ! grep -Eq "$active" "$tmp"; then
   echo "No supported Touch ID entry found; inspect sudo_local manually." >&2
   exit 1
 fi
+if (( want_reattach )); then
+  # Put one reattach line right before the first pam_tid line, dropping any earlier one.
+  awk -v r="$reattach_re" -v t="$active" -v line="$reattach_line" \
+    '$0 ~ r { next } $0 ~ t && !done { print line; done=1 } { print }' "$tmp" > "$tmp.new"
+  mv "$tmp.new" "$tmp"
+fi
 echo "Enable Touch ID for sudo while preserving password authentication?"
 echo "Command: sudo /usr/bin/install -o root -g wheel -m 0444 $tmp $file"
 read -r -p "Proceed? [y/N] " answer
@@ -44,5 +63,5 @@ else
   echo "Undo: sudo rm /etc/pam.d/sudo_local"
 fi
 sudo /usr/bin/install -o root -g wheel -m 0444 "$tmp" "$file"
-grep -Eq "$active" "$file"
+configured "$file"
 echo "Touch ID for sudo: configured (register a fingerprint in System Settings)."

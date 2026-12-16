@@ -111,3 +111,14 @@ SH
   ' _ "$BATS_TEST_TMPDIR/functions.zsh"
   [ "$status" -eq 0 ]
 }
+
+@test "lock refuses to empty versions.lock when nothing is installed" {
+  # A copy of bootstrap.sh, so a regression can only touch a scratch lock file.
+  mkdir -p "$BATS_TEST_TMPDIR/repo/claude"
+  cp "$ROOT/bootstrap.sh" "$BATS_TEST_TMPDIR/repo/"
+  printf 'skill keep me\n' > "$BATS_TEST_TMPDIR/repo/claude/versions.lock"
+  run /bin/zsh "$BATS_TEST_TMPDIR/repo/bootstrap.sh" lock
+  [ "$status" -eq 1 ]
+  [[ $output == *"left as it is"* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/repo/claude/versions.lock")" = "skill keep me" ]
+}

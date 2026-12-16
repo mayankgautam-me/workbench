@@ -71,6 +71,12 @@ needs: [skills, settings]
 - [x] Remove Orca completely: Brewfile tap and cask, orca/, bootstrap steps and checks, settings filter and its tests, docs, the Orca card in this plan {#bootstrap-orca-gone}
 - [x] `check` run from a clone or worktree (a Delta worktree) compares links with ~/.workbench, not the clone, and the guard and filter checks read that clone's own git config {#bootstrap-check-clone}
 - [ ] Run it end to end on a second machine: waits on you, there is no second machine here {#bootstrap-second-machine}
+- [x] Touch ID in tmux: touch-id.sh adds the pam_reattach line before pam_tid, and check wants it {#bootstrap-touch-id-reattach}
+- [x] `bootstrap.sh claude` keeps going when shared links or a catalog skill fail, links ~/.claude and installs plugins, then exits 1 {#bootstrap-claude-continue}
+- [x] `bootstrap.sh lock` never writes an empty versions.lock {#bootstrap-lock-guard}
+- [x] PLAN.md: the Shared agent setup card no longer takes the files of Shared execution and Portable provider skills {#bootstrap-plan-globs}
+- [x] home/.ssh/config: drop the OrbStack include (OrbStack is uninstalled) {#bootstrap-ssh-orbstack}
+- [x] Docs match the code: bootstrap steps, check, casks, backups, branch rule, secrets per owner, CI v1.16, commit guard {#bootstrap-docs-current}
 
 ## Status band {#status-band}
 tech: hooks module, band above the prompt
@@ -393,20 +399,6 @@ needs: [bootstrap, instructions, settings]
 - [ ] Screenshots really go to the clipboard: set com.apple.screencapture `target` (the key screencaptureui reads), not only `target-screenshot`; set and applied, waits on you to confirm Cmd+Shift+4 then Cmd+V pastes {#workbench-screenshot-clipboard}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
-## Shared agent setup {#shared-agents}
-tech: Markdown, Agent Skills, zsh, Bash
-files: [shared/**, AGENTS.md]
-needs: [bootstrap, instructions, settings]
-- [x] Extract provider-neutral instructions and planning conventions {#shared-instructions}
-- [x] Share project skills and detection with provider adapters {#shared-skills}
-- [x] Add safe bootstrap and drift checks for compatible providers {#shared-bootstrap}
-- [x] Verify local links, legacy compatibility and project scaffolding {#shared-validation}
-- [x] Discover and synchronise all common installed skills across compatible providers {#shared-all-skills}
-- [x] Verify dynamic discovery, collision handling and live links {#shared-all-skills-tests}
-- [x] Retire unused Paseo skills from the common and provider skill directories {#shared-retire-paseo}
-- [x] Restore portable third-party catalog skills into the common directory (20 installed; upstream full penetration-testing workflow excluded) {#shared-third-party}
-- [x] Verify catalog installs, provider links and reproducible bootstrap {#shared-third-party-check}
-
 ## Shared execution {#shared-execution}
 tech: Python, JSON, Markdown
 files: [shared/roles/**, shared/hooks/**, shared/mcp/**, shared/workflows/**, shared/skills/workbench-execution/**, shared/scripts/execution.py, shared/capabilities.json]
@@ -424,6 +416,20 @@ needs: [shared-agents, shared-execution]
 - [x] Add shared code review, skill development, documentation and capability-aware tool routing {#portable-workflows}
 - [x] Install isolated common office toolchain and expose via bootstrap {#portable-office-toolchain}
 - [x] Verify artifact round trips, provider links and capability reporting {#portable-verify}
+
+## Shared agent setup {#shared-agents}
+tech: Markdown, Agent Skills, zsh, Bash
+files: [shared/**, AGENTS.md]
+needs: [bootstrap, instructions, settings]
+- [x] Extract provider-neutral instructions and planning conventions {#shared-instructions}
+- [x] Share project skills and detection with provider adapters {#shared-skills}
+- [x] Add safe bootstrap and drift checks for compatible providers {#shared-bootstrap}
+- [x] Verify local links, legacy compatibility and project scaffolding {#shared-validation}
+- [x] Discover and synchronise all common installed skills across compatible providers {#shared-all-skills}
+- [x] Verify dynamic discovery, collision handling and live links {#shared-all-skills-tests}
+- [x] Retire unused Paseo skills from the common and provider skill directories {#shared-retire-paseo}
+- [x] Restore portable third-party catalog skills into the common directory (20 installed; upstream full penetration-testing workflow excluded) {#shared-third-party}
+- [x] Verify catalog installs, provider links and reproducible bootstrap {#shared-third-party-check}
 
 ## decisions
 - 2026-11-07: every firmware build is signed with the real key, so the image tested is the image shipped; it costs a Touch ID per build
