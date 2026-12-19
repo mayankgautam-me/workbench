@@ -50,7 +50,7 @@ test('the panel draws the repository as a graph, and an action runs only after a
   })
 
   expect(JSON.stringify(await $.command.run({ command: 'graph' } as never))).toContain('Git graph shown.')
-  for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
+  for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'git-graph', surface, component: 'Pane', requestId: 'git-graph', props: PANE_PROPS })
     const drawn = JSON.stringify(await ui.drawn())
     for (const piece of ['Uncommitted changes (2)', 'Add the graph', 'Fix the parser', 'First commit', 'main', 'dev', 'origin/main', '◇ v1', 'aaaaaaa', 'stash@{0}: WIP on dev: try a cache', 'All branches', 'BRANCHES', 'SHOW', 'REMOTE', 'COLUMNS', 'FIND', '● ', 'remotes', 'Fetch', 'Normal'])
@@ -60,8 +60,6 @@ test('the panel draws the repository as a graph, and an action runs only after a
     for (const heading of ['DESCRIPTION', 'AUTHOR', 'COMMIT']) expect(drawn).toContain(heading)
     if (surface === 'desktop') expect(drawn).toContain('<svg xmlns')
     else expect(drawn).not.toContain('<svg xmlns')
-    // An editor's panel gets its lanes as boxes.
-    if (surface === 'vscode') expect(drawn).toContain('lane-0')
     await ui.unmount()
   }
 
@@ -196,4 +194,25 @@ test('the panel draws the repository as a graph, and an action runs only after a
   isRepo = false
   await $.prompt.submit({ text: 'hello' } as never).catch(() => undefined)
   expect(JSON.stringify(await $.command.run({ command: 'graph' } as never))).toContain('not in a git repository')
+})
+
+test('in an editor the mod keeps out: no toggle, no panel, and /graph says why', async ($, on) => {
+  on('ui.render', async () => ({ type: 'Text', props: {}, children: [''] }) as never)
+  on('session.root', async () => ({ value: '/p' }) as never)
+  on('session.surfaces', async () => ({ value: ['vscode'] }) as never)
+  let ran = 0
+  on('process.run', async () => {
+    ran += 1
+    return { value: { exitCode: 0, stdout: '/p\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } as never
+  })
+  let panels = 0
+  on('ui.open', async () => {
+    panels += 1
+    return { value: { isPlaced: true } } as never
+  })
+  expect(JSON.stringify(await $.command.run({ command: 'graph' } as never))).toContain('off in an editor')
+  expect([ran, panels]).toEqual([0, 0])
+  const ui = await $.ui.mount({ plugin: 'git-graph', surface: 'vscode', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 80 } as never })
+  expect(JSON.stringify(await ui.drawn())).not.toContain('"label":"graph"')
+  await ui.unmount()
 })

@@ -72,7 +72,7 @@ test('chooses the live session that started last, the folder\'s own before one i
 })
 
 test('acts on a request once, while fresh, and only for this window', () => {
-  const r = { view: 'graph' as const, root: '/p', at: NOW }
+  const r = { view: 'map' as const, root: '/p', at: NOW }
   expect(isOpenWanted(r, ['/p'], NOW + 500, 0)).toBe(true)
   expect(isOpenWanted(r, ['/p'], NOW + 500, NOW)).toBe(false)
   expect(isOpenWanted(r, ['/p'], NOW + 10_000, 0)).toBe(false)

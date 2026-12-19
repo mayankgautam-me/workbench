@@ -1,4 +1,4 @@
-// What both tabs share: the window's folders, a page's HTML, and running something once for a
+// What the host's parts share: the window's folders, a page's HTML, and running something once for a
 // burst of changes.
 
 import { randomBytes } from 'node:crypto'
@@ -30,7 +30,7 @@ export const pageOptions = (context: vscode.ExtensionContext) => ({
 })
 
 /** A page of one script and one stylesheet, both from the extension; nothing else may load or run. */
-export const setPage = (context: vscode.ExtensionContext, panel: vscode.WebviewPanel, name: 'graph' | 'map') => {
+export const setPage = (context: vscode.ExtensionContext, panel: vscode.WebviewPanel, name: 'map') => {
   const nonce = randomBytes(18).toString('base64url')
   const at = (file: string) => panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'dist', file)).toString()
   panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'media', `${name}.svg`)

@@ -95,10 +95,9 @@ This reads a repository the way the panel does, in six states (clean, uncommitte
 - Fetch, Pull and Push run without a terminal: a remote that asks for a password or passphrase will fail. Use an SSH agent or a credential helper.
 - 150 commits are read at a time, and the next 150 are read from git as the list is scrolled near its end. The panel draws only the rows in view: the app draws nothing of a panel over 100,000 characters and says "nothing to show yet" instead. In a panel shorter than 16 rows, which pages instead, a page is shorter where many branch lines run side by side.
 - Tabs, carriage returns and escape sequences in commit messages, file names and what git says are not drawn: the app refuses a panel that holds one.
-- In an editor's Claude panel the lines are straight, and the panel scrolls as a whole, toolbar included, 30 commits at a time. A row names the branches and tags that fit and counts the rest (`+5`); the opened commit lists them all.
 - In a terminal the graph is drawn with characters instead of lines.
 - The app hands a panel its wheel only while its window can move that way, and not at its edges, so the drawing is two rows taller than the panel and, after each tick, the window is put back on the row between them, with room to move up and down. The panel is drawn shifted by however far the app moves its window over those rows, so it stays in place. Each tick still draws the panel twice, once where the app moved the window and once put back, which can show as a slight flicker; a window that drifted with the wheel jerked more, and one that never moved got no wheel at all.
 
-## In RSCode
+## In an editor
 
-With the [rscode-panels](../../rscode-panels/README.md) extension installed, `/graph` opens the graph as an editor tab; the extension reads the repository itself, with this mod's own code.
+In an editor's Claude panel, RSCode's included, the mod is off: no button, no panel, and `/graph` says so. The editor's own git graph does that job, here the [Git Graph](https://open-vsx.org/extension/mhutchie/git-graph) extension.

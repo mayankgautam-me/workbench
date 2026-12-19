@@ -7,10 +7,10 @@ import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import type { Detail, Pending, Repo, Target, Toast, View, Worktree } from '../types'
 import {
-  EXTRA_QUERIES, LOG_FORMAT, REF_FORMAT, UNCOMMITTED, actionsFor, explain, isRefusal, parseExtras, cellSvg, cellText, cellWidth, commandLine, laneCells, namesThatFit, fmtAgo, isRefName, laneColor, lanesOf, layout,
+  EXTRA_QUERIES, LOG_FORMAT, REF_FORMAT, UNCOMMITTED, actionsFor, explain, isRefusal, parseExtras, cellSvg, cellText, cellWidth, commandLine, fmtAgo, isRefName, laneColor, lanesOf, layout,
   fitColumns, matches, nextColumns, pageEnd, pageStart, parseLog, parseNumstat, parseRefs, parseStashes, parseStatus, parseWorktrees, plain, STASH_FORMAT, targetName, touchesGit, withStashes, ROWS_BUDGET_MIN, TREE_BUDGET, rowsOf, scrollList, sizeOf,
 } from './core'
-import type { Action, LaneCell, Row } from './core'
+import type { Action, Row } from './core'
 
 const PANE = 'git-graph'
 const TITLE = 'Git graph'
@@ -39,14 +39,7 @@ const READ_AHEAD = 60
 // far down as the window stands and stays in place. Of the three ways tried, this was the
 // smoothest: a window that drifts with the wheel jerked more, and one that never moves got no
 // wheel at all.
-// An editor's panel scrolls by itself and tells the mod nothing of it, so the list is not pinned there.
 const PINNED_LIST = true
-// A commit's row in an editor, in lines of text: the graph's lines fill it, so rows join up.
-const EDITOR_ROW = 1.6
-// The graph reaches this much past its row, so no hairline shows where two rows meet.
-const EDITOR_LAP = 0.1
-// Commits to a page in an editor: the graph is only as wide as the lanes of the page drawn.
-const EDITOR_PAGE = 30
 const SCROLL_SLACK = 2
 const SCROLL_PARK = 1
 // Tokyo Night, as the other mods use it.
@@ -83,11 +76,17 @@ const bandCarriesGraph = atom({ plugin: 'status-band', key: 'carriesGraph' } as 
 const git = ($: EngineInterface, cwd: string, args: readonly string[], timeoutMs = 15000) =>
   $.process.run(['git', '-c', 'core.editor=true', ...args], { cwd, timeoutMs })
 
-// Reads the repository for the view as it stands. Where the session is not in one, there is no
-// panel and no toggle; where it is, the panel starts hidden.
+// An editor has git graphs of its own (RSCode here: the Git Graph extension), so the mod keeps out of one.
+const isInEditor = async ($: EngineInterface) => {
+  const surfaces: readonly string[] = await $.session.surfaces().catch(() => [])
+  return surfaces.includes('vscode')
+}
+
+// Reads the repository for the view as it stands. Where the session is not in one, or is drawn by
+// an editor, there is no panel and no toggle; where it is, the panel starts hidden.
 const load = async ($: EngineInterface) => {
   const dir = await $.session.root().catch(() => '')
-  const top = dir ? await git($, dir, ['rev-parse', '--show-toplevel']).catch(() => null) : null
+  const top = dir && !(await isInEditor($)) ? await git($, dir, ['rev-parse', '--show-toplevel']).catch(() => null) : null
   if (!top || top.exitCode !== 0) {
     await update($, repo, () => null)
     if (((await read($, isOpen)) ?? null) !== null) {
@@ -179,24 +178,13 @@ const hide = async ($: EngineInterface) => {
   await setOpen($, false)
   await $.ui.close({ id: PANE }).catch(() => undefined)
 }
-const toggle = async ($: EngineInterface) => ((await read($, isOpen)) === true ? hide($) : show($))
-
-// RSCode's own panels (claude/rscode-panels): the folder the mods share figures through, where
-// the session is drawn by an editor and that extension has said it is there; null otherwise.
-const editorDir = async ($: EngineInterface): Promise<string | null> => {
-  const surfaces: readonly string[] = await $.session.surfaces().catch(() => [])
-  if (!surfaces.includes('vscode')) return null
-  const home = await $.env.get('HOME').catch(() => undefined)
-  if (!home) return null
-  const dir = `${home}/.cache/workbench/rscode`
-  // Written again every half minute: an old one is of an extension that is off or uninstalled.
-  const said = /"at":(\d+)/.exec(String(await $.fs.read(`${dir}/companion.json`).catch(() => '')))
-  return said && (await $.clock.now()) - Number(said[1]) < 90_000 ? dir : null
+const toggle = async ($: EngineInterface) => {
+  // A session an editor has joined since the repository was read: load takes the toggle away.
+  if (await isInEditor($)) return load($)
+  return (await read($, isOpen)) === true ? hide($) : show($)
 }
-// The extension opens the tab: a request it reads, for this project's window.
-const askEditor = async ($: EngineInterface, dir: string) =>
-  $.fs.write(`${dir}/open.json`, JSON.stringify({ v: 1, view: 'graph', root: await $.session.root(), at: await $.clock.now() }))
 
+const IN_EDITOR = "The git graph mod is off in an editor: use the editor's own, such as the Git Graph extension."
 const NO_REPO = 'This session is not in a git repository, so there is no graph to show.'
 
 // A press of the toggle another mod draws: show or hide the panel, where there is a repository.
@@ -298,13 +286,9 @@ export const register: Register = on => {
   on('command.run', { command: 'graph' }, async ($, e) => {
     // Read first: the session may have moved into a repository, or out of one.
     await load($).catch(() => undefined)
+    if (await isInEditor($)) return { text: IN_EDITOR }
     if (((await read($, isOpen)) ?? null) === null) return { text: NO_REPO }
     if (String(e.args ?? '').trim() === 'refresh') return { text: 'Git graph read again.' }
-    const dir = await editorDir($)
-    if (dir) {
-      await askEditor($, dir)
-      return { text: 'Git graph opened in an editor tab.' }
-    }
     await toggle($)
     return { text: (await read($, isOpen)) === true ? 'Git graph shown.' : 'Git graph hidden. /graph shows it again.' }
   })
@@ -385,11 +369,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    // An editor's Claude panel may show a picture as its text alone (RSCode does), so the lanes
-    // are drawn there with thin boxes, and rows are told not to wrap, which they do by default.
-    const isEditor = e.surface === 'vscode'
-    const oneLine = isEditor ? 'nowrap' : undefined
-    const Svg = e.surface === 'terminal' || isEditor ? undefined : $.ui.resolve(e).Svg
+    const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
     const Input = e.surface === 'mobile' ? undefined : $.ui.resolve(e).Input
     const Select = e.surface === 'mobile' ? undefined : $.ui.resolve(e).Select
     const r = await read($, repo)
@@ -505,8 +485,7 @@ export const register: Register = on => {
       : r.commits
     const finding = v.find.trim() !== ''
     const rows: Row[] = layout(list).filter(row => !finding || row.commit.hash === UNCOMMITTED || matches(row.commit, v.find))
-    const pageFrom = (v.from ?? 0) < rows.length ? Math.max(0, v.from ?? 0) : Math.max(0, rows.length - EDITOR_PAGE)
-    const lanes = Math.min(16, lanesOf(e.surface === 'vscode' ? rows.slice(pageFrom, pageFrom + EDITOR_PAGE) : rows))
+    const lanes = Math.min(16, lanesOf(rows))
 
     const detail = (row: Row) => {
       const c = row.commit
@@ -610,7 +589,7 @@ export const register: Register = on => {
     const body = e.props.bodyColumns ?? 100
     const cols = fitColumns(v.columns, body, graphCells)
     const headings = (
-      <Box key="headings" width="100%" flexShrink={0} flexWrap={oneLine}>
+      <Box key="headings" width="100%" flexShrink={0}>
         <Box width={graphCells} flexShrink={0}><Text color={C.label}>{' '}</Text></Box>
         <Box flexGrow={1} flexShrink={1} minWidth={0} paddingLeft={GX}><Text color={C.label}>DESCRIPTION</Text></Box>
         {cols.author > 0 ? <Box width={cols.author} flexShrink={0} paddingLeft={GX}><Text color={C.label}>AUTHOR</Text></Box> : null}
@@ -618,55 +597,25 @@ export const register: Register = on => {
         {cols.commit > 0 ? <Box width={cols.commit} flexShrink={0} paddingLeft={GX}><Text color={C.label}>COMMIT</Text></Box> : null}
       </Box>
     )
-    // A lane's piece of one row: a line through it, or the commit's dot with what joins it.
-    const laneBox = (lane: LaneCell, i: number) => {
-      const LINE_W = 0.25, TALL = EDITOR_ROW + EDITOR_LAP, DOT = 0.5
-      // Behind a filled dot the lines run in under its edge; a ring would show them inside it.
-      const MID = lane.dot && !lane.dot.isHollow ? 0.3 : DOT
-      const END = (TALL - MID) / 2
-      const upright = (color: string | null, height: number) => <Box width={LINE_W} height={height} backgroundColor={color ?? undefined} />
-      if (!lane.dot && !lane.left && !lane.right) {
-        return <Box key={`lane-${i}`} width={2} height={TALL} flexShrink={0} justifyContent="center">{lane.up ? upright(lane.up, TALL) : null}</Box>
-      }
-      const across = (color: string | null) => <Box flexGrow={1} flexShrink={1} minWidth={0} height={0.1} backgroundColor={color ?? undefined} />
-      return (
-        <Box key={`lane-${i}`} flexDirection="column" width={2} height={TALL} flexShrink={0} alignItems="center">
-          {upright(lane.up, END)}
-          <Box width="100%" height={MID} flexWrap="nowrap" alignItems="center">
-            {across(lane.left)}
-            {lane.dot
-              ? <Box width={1.1} height={DOT} flexShrink={0} borderStyle="round" borderColor={lane.dot.color} backgroundColor={lane.dot.isHollow ? undefined : lane.dot.color} />
-              : <Box flexDirection="column" width={LINE_W} height={MID} flexShrink={0}>{upright(lane.up ?? (lane.down ? null : lane.left ?? lane.right), MID / 2)}{upright(lane.down, MID / 2)}</Box>}
-            {across(lane.right)}
-          </Box>
-          {upright(lane.down, END)}
-        </Box>
-      )
-    }
     const commitRow = (row: Row) => {
       const c = row.commit
       const isSel = sel === c.hash
       const isHead = c.hash === r.head
-      const named = shownRefs.filter(x => x.hash === c.hash)
-      // In an editor a row cannot run off the edge without the whole panel scrolling sideways.
-      const here = isEditor ? named.slice(0, namesThatFit(named.map(x => x.name), (body - graphCells) * 0.45)) : named
+      const here = shownRefs.filter(x => x.hash === c.hash)
       const cell = Svg ? (
         <Svg source={cellSvg(row, lanes, { isHead, isSelected: isSel })} alt={c.hash === UNCOMMITTED ? 'working tree' : `commit ${c.hash.slice(0, 7)}`} width={cellWidth(lanes)} height={24} />
-      ) : isEditor ? (
-        <Box flexWrap="nowrap">{laneCells(row, lanes, { isHead }).map(laneBox)}</Box>
       ) : (
         <Text color={laneColor(row.color)}>{cellText(row, lanes)}</Text>
       )
       return (
         <Box key={`row:${c.hash}`} flexDirection="column" width="100%">
-          <Box width="100%" alignItems="center" flexWrap={oneLine} height={isEditor ? EDITOR_ROW : undefined}>
+          <Box width="100%" alignItems="center">
             <Box width={graphCells} flexShrink={0}>{finding ? <Text color={laneColor(row.color)}>● </Text> : cell}</Box>
             {here.map(x => (
               <Box key={`ref:${x.kind}:${x.name}`} flexShrink={0} paddingLeft={GX}>
                 <Text color={refColor(x.kind, x.name)} bold={x.kind === 'head' && x.name === r.branch}>{x.kind === 'tag' ? `◇ ${x.name}` : x.name}</Text>
               </Box>
             ))}
-            {named.length > here.length ? <Box key="refs-more" flexShrink={0} paddingLeft={GX}><Text color={C.label}>{`+${named.length - here.length}`}</Text></Box> : null}
             {shownTrees.filter(w => w.head === c.hash).map(w => (
               <Box key={`wt:${w.path}`} flexShrink={0} paddingLeft={GX}>
                 <Text color={C.purple}>{treeLabel(w)}</Text>
@@ -677,7 +626,7 @@ export const register: Register = on => {
                 <Text color={C.green} bold>HEAD</Text>
               </Box>
             ) : null}
-            <Box flexGrow={1} flexShrink={1} minWidth={0} paddingLeft={GX} flexWrap={oneLine} overflow={isEditor ? 'hidden' : undefined}>
+            <Box flexGrow={1} flexShrink={1} minWidth={0} paddingLeft={GX}>
               <Button
                 key={`sel:${c.hash}`}
                 plain
@@ -720,7 +669,7 @@ export const register: Register = on => {
     // window starts at, and asks again whenever it is scrolled. Where it says neither, the
     // toast ends the panel instead.
     const shows = { offset: e.props.scroll?.offset ?? 0, bodyRows: e.props.scroll?.bodyRows ?? 0 }
-    const isToastPinned = !isEditor && shows.bodyRows > PIN_ROWS
+    const isToastPinned = shows.bodyRows > PIN_ROWS
     const toastBox = note && look ? (
       <Box key="toast" borderStyle="round" borderColor={look.color} backgroundColor={C.card} paddingX={GX} paddingY={e.surface === 'terminal' ? 0 : GY} flexShrink={1} minWidth={0} alignItems="flex-start">
         <Box flexShrink={0} paddingRight={GX}><Text color={look.color} bold>{look.mark}</Text></Box>
@@ -795,13 +744,13 @@ export const register: Register = on => {
     const selAt = rows.findIndex(row => row.commit.hash === sel)
     const selRows = selAt >= 0 ? Math.max(1, rowsOf(rowAt(selAt), body)) : 1
     const heightOf = (i: number) => (i === selAt ? selRows : 1)
-    const isPinned = PINNED_LIST && !isEditor && shows.bodyRows >= PIN_MIN
+    const isPinned = PINNED_LIST && shows.bodyRows >= PIN_MIN
     // The last rows do not scroll up out of sight: half a window of them stays.
     const last = Math.max(0, rows.length - Math.max(1, Math.floor(shows.bodyRows / 2)))
     // Past the end, as after a find that matches fewer: as far down as the list goes.
     const from = isPinned ? Math.min(Math.max(0, v.from ?? 0), last) : (v.from ?? 0) < rows.length ? Math.max(0, v.from ?? 0) : pageStart(budget, rows.length, cost)
     const into = Math.max(0, Math.min(v.into ?? 0, heightOf(from) - 1))
-    let end = pageEnd(budget, from, isEditor ? Math.min(rows.length, from + EDITOR_PAGE) : rows.length, cost)
+    let end = pageEnd(budget, from, rows.length, cost)
     if (isPinned && shows.bodyRows > 0) {
       let lines = -into
       let i = from
@@ -819,7 +768,7 @@ export const register: Register = on => {
       await $.ui.scroll({ in: PANE, to: edge }).catch(() => undefined)
     }
     const older = () => moveTo(end < rows.length ? { from: end } : { limit: v.limit + PAGE, from: end }, 'start')
-    const newer = () => moveTo({ from: Math.max(pageStart(budget, from, cost), isEditor ? from - EDITOR_PAGE : 0) }, 'end')
+    const newer = () => moveTo({ from: pageStart(budget, from, cost) }, 'end')
     const isPaged = from > 0 || end < rows.length
     const paging = isPinned || !(end < rows.length || r.hasMore || isPaged) ? null : (
       <Box key="paging" width="100%" alignItems="center" columnGap={GX}>
@@ -835,7 +784,6 @@ export const register: Register = on => {
     const shift = Math.max(0, Math.min(SCROLL_SLACK, shows.offset))
     const panel = (
       <Box flexDirection="column" width="100%" rowGap={GY} position="relative" height={isPinned ? shows.bodyRows : undefined} marginTop={isPinned && shift > 0 ? shift : undefined} flexShrink={isPinned ? 0 : undefined} minHeight={!isPinned && isToastPinned ? shows.bodyRows : undefined} overflow={isPinned ? 'hidden' : undefined}>
-        {isEditor && toastBox ? <Box key="toast-top" width="100%" justifyContent="center">{toastBox}</Box> : null}
         {fixed('top', toolbar)}
         {fixed('confirm', ask({ kind: 'repo' }))}
         {fixed('operation-bar', operation)}
@@ -855,7 +803,7 @@ export const register: Register = on => {
           </Box>
         ) : null}
         {paging}
-        {toastBox && !isEditor ? (isToastPinned ? (
+        {toastBox ? (isToastPinned ? (
           <Box key="toast-pin" position="absolute" top={Math.max(0, (isPinned ? 0 : shows.offset) + shows.bodyRows - PIN_ROWS)} left={0} width="100%" height={PIN_ROWS} flexDirection="column" justifyContent="flex-end" alignItems="center" paddingBottom={GY}>
             {toastBox}
           </Box>

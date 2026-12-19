@@ -1,11 +1,10 @@
-/* Both tabs. Backgrounds, words and fonts are the editor's own; the accents are the mods'
+/* The map's tab. Backgrounds, words and fonts are the editor's own; the accents are the mods'
    Tokyo Night, set where they are used. Lines are hairlines, buttons are words. */
 
 :root {
   --ink: var(--vscode-foreground, var(--vscode-editor-foreground));
   --dim: var(--vscode-descriptionForeground, #737aa2);
   --line: var(--vscode-panel-border, var(--vscode-editorGroup-border, #3b4261));
-  --mono: var(--vscode-editor-font-family, Menlo, monospace);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -17,12 +16,11 @@ body {
 }
 #app { display: flex; flex-direction: column; height: 100%; position: relative; }
 
-button, select, input { font: inherit; color: inherit; margin: 0; }
+button { font: inherit; color: inherit; margin: 0; }
 button { background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; border-radius: 2px; }
 button:disabled { opacity: 0.45; cursor: default; }
 :focus-visible { outline: 1px solid var(--vscode-focusBorder, #7aa2f7); outline-offset: 2px; }
 .dim { color: var(--dim); }
-.mono, code { font-family: var(--mono); font-size: 0.94em; }
 
 /* The bar at the top: one row where it fits, wrapped where it does not. */
 .toolbar {
@@ -33,77 +31,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .toggle.off { color: var(--dim); }
 .toggle:hover, .act:hover:not(:disabled) { color: var(--vscode-textLink-activeForeground, #7aa2f7); }
 .act { color: var(--vscode-textLink-foreground, #7aa2f7); white-space: nowrap; }
-.act.danger, .act.danger:hover:not(:disabled) { color: #f7768e; }
-.act.danger:hover:not(:disabled), .act.picked { text-decoration: underline; text-underline-offset: 3px; }
-.act.strong { font-weight: 600; }
 .act.end { margin-left: auto; }
-.actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; }
-select {
-  appearance: none; -webkit-appearance: none; border: 0; border-radius: 2px; padding: 2px 14px 2px 0; max-width: 220px;
-  text-overflow: ellipsis; cursor: pointer; background: linear-gradient(45deg, transparent 50%, var(--dim) 50%) right 5px center / 4px 4px no-repeat, linear-gradient(-45deg, transparent 50%, var(--dim) 50%) right 1px center / 4px 4px no-repeat;
-}
-option { color: var(--vscode-dropdown-foreground, inherit); background: var(--vscode-dropdown-background, #1a1b26); }
-input { background: none; border: 0; border-bottom: 1px solid var(--line); padding: 2px 0; min-width: 0; }
-input:focus { outline: none; border-bottom-color: var(--vscode-focusBorder, #7aa2f7); }
-input::placeholder { color: var(--vscode-input-placeholderForeground, var(--dim)); opacity: 0.8; }
-.find { flex: 1 1 150px; max-width: 340px; }
 
-.asking:empty { display: none; }
-.asking { flex: none; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-.ask { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 3px 0; }
-.question { overflow-wrap: anywhere; min-width: 0; }
-.name { width: 240px; font-family: var(--mono); }
-.buttons { display: flex; flex-wrap: wrap; gap: 2px 16px; min-width: 0; }
-
-/* The commits. */
 .list { flex: 1; min-height: 0; overflow: hidden auto; outline: none; position: relative; }
-.graph .list { padding: 6px 0 40px; }
-.rows { position: relative; }
-.row { display: flex; align-items: center; height: 24px; line-height: 24px; padding: 0 16px 0 10px; cursor: pointer; white-space: nowrap; }
-.row:hover { background: var(--vscode-list-hoverBackground, transparent); }
-.row.cursor { background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground, transparent)); }
-.list:focus .row.cursor { box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #7aa2f7); }
-/* A row's lines reach a pixel into its neighbours: cut off at the edge, WebKit shows a seam. */
-.cell { flex: none; width: var(--graph); height: 24px; margin-right: 8px; clip-path: inset(-1px 0); }
-.cell svg { display: block; overflow: visible; }
-.spot { padding-left: 4px; font-size: 9px; }
-.ref { flex: none; max-width: 36%; overflow: hidden; text-overflow: ellipsis; margin-right: 12px; }
-.ref.on { font-weight: 600; }
-.ref.more { color: var(--dim); }
-.subject { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.quiet { color: var(--dim); }
-.author, .age, .hash { flex: none; padding-left: 16px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
-.age { text-align: right; }
-.hash { font-family: var(--mono); font-size: 0.92em; text-align: right; }
-
-/* An open commit: the graph's lines run on beside it. */
-.card { position: relative; padding: 8px 16px 16px calc(var(--graph) + 18px); display: flex; flex-direction: column; gap: 10px; }
-.rail { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: 10px; }
-.title { font-weight: 600; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.title + .facts { margin-top: -8px; }
-.facts { color: var(--dim); display: flex; flex-wrap: wrap; gap: 0 14px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.facts > * { min-width: 0; }
-.message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; max-width: 90ch; }
-.files { display: flex; flex-direction: column; align-items: flex-start; }
-.file { display: flex; max-width: 100%; padding: 1px 0; font-family: var(--mono); font-size: 0.94em; }
-.file .n { flex: none; width: 46px; }
-.file .path { color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; }
-.file:hover .path { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.group { display: flex; align-items: baseline; gap: 14px; }
-.group + .group { margin-top: -6px; }
-.label { flex: none; width: 148px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.label.named { font-weight: 600; }
-.wrap { min-width: 0; overflow-wrap: anywhere; }
 .foot { padding: 10px 16px; color: var(--dim); }
 .foot:empty { display: none; }
-
-/* What an action did: one line over the bottom edge. */
-.toast { display: none; }
-.toast.shown {
-  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: baseline; gap: 12px; padding: 8px 16px;
-  background: var(--vscode-editor-background); border-top: 1px solid var(--line);
-}
-.said { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 14px; overflow-wrap: anywhere; }
 
 /* The map. */
 .map .list { padding: 8px 16px 24px; }
@@ -116,10 +48,5 @@ input::placeholder { color: var(--vscode-input-placeholderForeground, var(--dim)
 .map .foot { padding: 10px 0; }
 
 @media (max-width: 620px) {
-  .toolbar, .asking { padding-left: 12px; padding-right: 12px; gap: 4px 14px; }
-  .actions { margin-left: 0; }
-
-  .group { flex-direction: column; gap: 0; }
-  .group + .group { margin-top: -2px; }
-  .label { width: auto; max-width: 100%; }
+  .toolbar { padding-left: 12px; padding-right: 12px; gap: 4px 14px; }
 }

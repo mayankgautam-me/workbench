@@ -217,6 +217,7 @@ needs: [agent-map, git-graph, status-band]
 - [x] In RSCode the mods leave the Claude panel to the chat and share the session's figures and agents with the extension through files in ~/.cache/workbench/rscode {#panels-bridge}
 - [x] bootstrap.sh builds and installs the extension, and check says when it is missing or old {#panels-bootstrap}
 - [x] Looked at in RSCode's window: both tabs, the status bar, a live session {#panels-seen}
+- [x] No git graph of our own in RSCode, where the Git Graph extension (mhutchie.git-graph) does that job: tab, button, key and the mod's panel there removed {#panels-no-graph}
 
 ## Project standard {#project-standard}
 tech: skill, make fragments for GNU make 3.81+, bash, sops + age (Secure Enclave), GitHub reusable workflows (ci-templates)

@@ -17,7 +17,7 @@ export const OPEN_MS = 10_000
 export type Tint = { name: string; hex: string }
 export type Band = { kind: 'band'; sessionId: string; root: string; at: number; tint: Tint | null; usage: Usage; last: Turn | null; agents: Agent[]; tasks: Task[] }
 export type MapData = { kind: 'map'; sessionId: string; root: string; at: number; stats: Record<string, AreaStat>; agents: MapAgent[]; tasks: MapTask[] }
-export type OpenRequest = { view: 'graph' | 'map'; root: string; at: number }
+export type OpenRequest = { view: 'map'; root: string; at: number }
 
 // ── Reading what another process wrote ───────────────────────────────────────────────────────
 // Every field is checked and anything unexpected dropped: the files are data, not trusted input.
@@ -87,7 +87,7 @@ export const parseMap = (text: string): MapData | null => {
 }
 export const parseOpen = (text: string): OpenRequest | null => {
   const o = head(text)
-  return o && (o.view === 'graph' || o.view === 'map') && str(o.root, 4096) ? { view: o.view, root: str(o.root, 4096), at: num(o.at) } : null
+  return o && o.view === 'map' && str(o.root, 4096) ? { view: 'map', root: str(o.root, 4096), at: num(o.at) } : null
 }
 
 // ── Choosing ─────────────────────────────────────────────────────────────────────────────────

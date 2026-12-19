@@ -1,8 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { PAGE } from '../src/core/git-view.ts'
-import { parseGraphMessage, parseMapMessage } from '../src/core/messages.ts'
-import type { FromGraph } from '../src/core/messages.ts'
+import { parseMapMessage } from '../src/core/messages.ts'
 import { drawMap } from '../src/core/mods.ts'
 import { buildMap, headingLine } from '../src/core/plan.ts'
 import { parseBand } from '../src/core/sessions.ts'
@@ -38,16 +36,10 @@ test('without a live session only the limits stay', () => {
   expect(statusItems(null, null, NOW)).toEqual([])
 })
 
-test('what the pages may say', () => {
-  const ask = { id: 'tag', target: { kind: 'commit', hash: 'abcdef1' }, input: 'v1', at: 'abcdef1', shown: 'git tag v1 abcdef1' }
-  // Typed as the page types it, so the two sides cannot drift apart.
-  const run: FromGraph = { type: 'run', ask: { ...ask, target: { kind: 'commit', hash: 'abcdef1' } } }
-  expect(parseGraphMessage(run)).toEqual(run)
-  const asks = [{ ...ask, target: { kind: 'commit', hash: '--all' } }, { ...ask, target: { kind: 'shell' } }, { ...ask, input: 4 }, { ...ask, at: 'HEAD' }, { ...ask, id: undefined }]
-  for (const bad of [null, 'run', [], { type: 'exec' }, { type: 'run', ...ask }, ...asks.map(a => ({ type: 'run', ask: a })), { type: 'detail', hash: 'HEAD' }, { type: 'file', hash: 'abcdef1', index: -1 }, { type: 'file', hash: 'abcdef1', index: '0' }]) expect(parseGraphMessage(bad)).toBeNull()
-  expect(parseGraphMessage({ type: 'view', view: { branch: 7, limit: 1e9, showTags: false } })).toEqual({ type: 'view', view: { branch: '', showRemotes: true, showTags: false, showWorktrees: true, limit: 20000 } })
-  expect(parseGraphMessage({ type: 'ready' })).toMatchObject({ root: '', view: { limit: PAGE } })
-  expect(parseMapMessage({ type: 'openPlan', id: 4 })).toBeNull()
+test('what the page may say', () => {
+  for (const bad of [null, 'ready', [], { type: 'exec' }, { type: 'openPlan', id: 4 }, { type: 'openPlan', id: 'x'.repeat(201) }]) expect(parseMapMessage(bad)).toBeNull()
+  expect(parseMapMessage({ type: 'openPlan', id: 'web' })).toEqual({ type: 'openPlan', id: 'web' })
+  expect(parseMapMessage({ type: 'ready', root: 7 })).toEqual({ type: 'ready', root: '' })
 })
 
 const PLAN = '# p\n\n## Web app {#web}\ntech: svelte <x>\nfiles: [web/**]\n- [x] Done\n- [ ] Next\n\n## API {#api}\nfiles: [api/**]\nneeds: [web]\n- [~] Now\n'

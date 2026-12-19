@@ -1,4 +1,4 @@
-// What both pages share: the way to the host, and making elements without HTML from data.
+// The way to the host, and making elements without HTML from data.
 
 type Api = { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void }
 declare const acquireVsCodeApi: () => Api
