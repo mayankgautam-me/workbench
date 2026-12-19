@@ -63,3 +63,7 @@ claude plugin install status-band@local-mods
 
 - The plan limits are shown as the app reports them. Until the first reply of a session there is no context reading.
 - The session cost is the app's own figure; on a subscription plan it is an equivalent, not a charge.
+
+## In RSCode
+
+With the [rscode-panels](../../rscode-panels/README.md) extension installed, the band is not drawn in an editor's Claude panel: the session's figures, agents and tasks are written to `~/.cache/workbench/rscode/<session>.band.json`, and the extension shows them in the status bar. With the extension off or uninstalled, the band is drawn again within two minutes.

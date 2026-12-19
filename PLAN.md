@@ -209,6 +209,15 @@ links: [status-band, session-tint]
 - [x] In an editor (RSCode): lanes drawn with boxes or fixed-width text, since a picture is not drawn there {#graph-editor}
 - [x] In an editor: many tags on a commit fit the row, lines join without gaps, the graph column is as wide as the lanes drawn {#graph-editor-fit}
 
+## RSCode panels {#rscode-panels}
+tech: VS Code extension, bundled with bun
+files: [claude/rscode-panels/**]
+needs: [agent-map, git-graph, status-band]
+- [x] The git graph and the project map as editor tabs, usage in the status bar, in a local extension that reuses the mods' own code {#panels-extension}
+- [x] In RSCode the mods leave the Claude panel to the chat and share the session's figures and agents with the extension through files in ~/.cache/workbench/rscode {#panels-bridge}
+- [x] bootstrap.sh builds and installs the extension, and check says when it is missing or old {#panels-bootstrap}
+- [x] Looked at in RSCode's window: both tabs, the status bar, a live session {#panels-seen}
+
 ## Project standard {#project-standard}
 tech: skill, make fragments for GNU make 3.81+, bash, sops + age (Secure Enclave), GitHub reusable workflows (ci-templates)
 files: [claude/skills/project-standard, shared/skills/project-standard/**]

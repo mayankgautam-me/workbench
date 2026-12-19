@@ -126,3 +126,7 @@ Then, in a project:
 - In an editor's Claude panel the cards are boxes in dependency order, with `needs …` in words instead of arrows.
 - In a terminal there is no drawing; the panel lists the components and tasks as text.
 - At most 250 tasks are read from one file.
+
+## In RSCode
+
+With the [rscode-panels](../../rscode-panels/README.md) extension installed, `/map` opens the map as an editor tab, drawn as on the desktop. What the session does is shared with it through `~/.cache/workbench/rscode/<session>.map.json`.

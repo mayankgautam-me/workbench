@@ -94,6 +94,8 @@ export type MapDrawing = {
   alt: string
   width: number
   height: number
+  /** Where each card lies, in the drawing's own units (its viewBox), for a surface that can be pressed. */
+  cards: { path: string; x: number; y: number; w: number; h: number }[]
 }
 
 type Point = [number, number]
@@ -806,5 +808,6 @@ export const drawMap = (input: {
   const doing = working.map(a => `${nameOf(a)}: ${a.doing ?? 'thinking'}${a.area ? ` in ${titleOf(a.area)}` : ''}`)
   const alt =
     `Project map: ${plural(areas.length, 'area')}, ${touched} touched this session` + (doing.length > 0 ? `; ${doing.join('; ')}` : '')
-  return { source, alt, width: shown, height: shownH }
+  const cards = [...pos].map(([path, b]) => ({ path, x: b.x, y: b.y, w: b.w, h: b.h }))
+  return { source, alt, width: shown, height: shownH, cards }
 }

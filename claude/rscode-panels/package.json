@@ -1,0 +1,31 @@
+{
+  "name": "claude-panels",
+  "displayName": "Claude Panels",
+  "description": "The Claude Code mods' git graph, project map and usage figures as RSCode editor tabs and status bar items.",
+  "version": "0.1.0",
+  "publisher": "workbench",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.94.0" },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "extensionKind": ["workspace"],
+  "activationEvents": ["onStartupFinished", "onWebviewPanel:workbenchPanels.graph", "onWebviewPanel:workbenchPanels.map"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The git graph runs git in the workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      { "command": "workbenchPanels.openGraph", "title": "Open Git Graph", "category": "Claude" },
+      { "command": "workbenchPanels.openMap", "title": "Open Project Map", "category": "Claude" }
+    ],
+    "keybindings": [
+      { "command": "workbenchPanels.openGraph", "key": "ctrl+k g", "mac": "cmd+k g" },
+      { "command": "workbenchPanels.openMap", "key": "ctrl+k shift+m", "mac": "cmd+k shift+m" }
+    ]
+  }
+}

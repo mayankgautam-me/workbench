@@ -16,7 +16,7 @@ This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS s
 
 ```bash
 zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI and plugins, GitHub auth and clones, office toolchain, execution adapters, catalog skills, Touch ID, secrets; exit 1 to fix; links are checked against ~/.workbench even from a clone
-zsh bootstrap.sh <step>              # all | apps | home | macos | agents | agents-skills | agents-office | execution | claude | github | github-clone | touch-id | secrets-setup; each is safe to re-run
+zsh bootstrap.sh <step>              # all | apps | home | macos | agents | agents-skills | agents-office | execution | rscode | claude | github | github-clone | touch-id | secrets-setup; each is safe to re-run
 zsh bootstrap.sh secrets-<cmd>       # enroll | add-machine | remove-machine | recovery | sync | doctor | list | restore-ssh; OWNER=<owner> for one repo
 zsh bootstrap.sh lock                # rewrite claude/versions.lock after a skill or plugin change; refuses to write an empty file
 bats claude/tests                    # the settings.json clean filter

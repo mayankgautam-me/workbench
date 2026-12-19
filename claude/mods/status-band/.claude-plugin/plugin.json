@@ -1,6 +1,6 @@
 {
   "name": "status-band",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "description": "Band above the message box: context, plan limits and session cost, live; agents and background tasks; folds to one row",
   "types": "./types/index.d.ts",
   "author": {

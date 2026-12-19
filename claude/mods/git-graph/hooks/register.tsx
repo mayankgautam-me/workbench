@@ -181,6 +181,22 @@ const hide = async ($: EngineInterface) => {
 }
 const toggle = async ($: EngineInterface) => ((await read($, isOpen)) === true ? hide($) : show($))
 
+// RSCode's own panels (claude/rscode-panels): the folder the mods share figures through, where
+// the session is drawn by an editor and that extension has said it is there; null otherwise.
+const editorDir = async ($: EngineInterface): Promise<string | null> => {
+  const surfaces: readonly string[] = await $.session.surfaces().catch(() => [])
+  if (!surfaces.includes('vscode')) return null
+  const home = await $.env.get('HOME').catch(() => undefined)
+  if (!home) return null
+  const dir = `${home}/.cache/workbench/rscode`
+  // Written again every half minute: an old one is of an extension that is off or uninstalled.
+  const said = /"at":(\d+)/.exec(String(await $.fs.read(`${dir}/companion.json`).catch(() => '')))
+  return said && (await $.clock.now()) - Number(said[1]) < 90_000 ? dir : null
+}
+// The extension opens the tab: a request it reads, for this project's window.
+const askEditor = async ($: EngineInterface, dir: string) =>
+  $.fs.write(`${dir}/open.json`, JSON.stringify({ v: 1, view: 'graph', root: await $.session.root(), at: await $.clock.now() }))
+
 const NO_REPO = 'This session is not in a git repository, so there is no graph to show.'
 
 // A press of the toggle another mod draws: show or hide the panel, where there is a repository.
@@ -284,6 +300,11 @@ export const register: Register = on => {
     await load($).catch(() => undefined)
     if (((await read($, isOpen)) ?? null) === null) return { text: NO_REPO }
     if (String(e.args ?? '').trim() === 'refresh') return { text: 'Git graph read again.' }
+    const dir = await editorDir($)
+    if (dir) {
+      await askEditor($, dir)
+      return { text: 'Git graph opened in an editor tab.' }
+    }
     await toggle($)
     return { text: (await read($, isOpen)) === true ? 'Git graph shown.' : 'Git graph hidden. /graph shows it again.' }
   })

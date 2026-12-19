@@ -39,3 +39,7 @@ claude plugin install session-tint@local-mods
 ## Limits
 
 - The palette is fixed and made for a dark theme.
+
+## In RSCode
+
+With the [rscode-panels](../../rscode-panels/README.md) extension installed, the rule above the message box is not drawn in an editor's Claude panel; a dot in the status bar carries the session's colour.

@@ -32,7 +32,7 @@ export type Task = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'status-band': { usage: Usage; last: Turn | null; agents: Agent[]; tasks: Task[]; isHidden: boolean; isCompact: boolean; carriesMap: boolean; mapPress: number; carriesGraph: boolean; graphPress: number }
+    'status-band': { usage: Usage; last: Turn | null; agents: Agent[]; tasks: Task[]; isHidden: boolean; isCompact: boolean; isShared: boolean; carriesMap: boolean; mapPress: number; carriesGraph: boolean; graphPress: number }
     /** Read only: the session-tint mod's colour for this session, when that mod is installed. */
     'session-tint': { tint: { name: string; hex: string } | null; carriesMap: boolean; carriesGraph: boolean }
     /** Read only: whether the agent-map mod's panel is shown, when that mod is installed. */

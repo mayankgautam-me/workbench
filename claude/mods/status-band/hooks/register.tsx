@@ -31,6 +31,9 @@ const last = atom({ plugin: 'status-band', key: 'last' } as const, null)
 const agents = atom({ plugin: 'status-band', key: 'agents' } as const, [])
 const tasks = atom({ plugin: 'status-band', key: 'tasks' } as const, [])
 const isHidden = atom({ plugin: 'status-band', key: 'isHidden' } as const, false)
+// True in an editor whose status bar shows these figures (claude/rscode-panels): the band and
+// the session's rule then leave Claude's panel to the chat.
+const isShared = atom({ plugin: 'status-band', key: 'isShared' } as const, false)
 const isCompact = atom({ plugin: 'status-band', key: 'isCompact' } as const, false)
 // The session-tint mod's colour for this session; never set where that mod is not installed.
 const sessionTint = atom({ plugin: 'session-tint', key: 'tint' } as const, null)
@@ -180,6 +183,40 @@ const markEnded = async ($: EngineInterface, ended: { id: string; isFailed: bool
   )
 }
 
+// RSCode's own panels (claude/rscode-panels): the folder the mods share figures through, where
+// the session is drawn by an editor and that extension has said it is there; null otherwise.
+const editorDir = async ($: EngineInterface): Promise<string | null> => {
+  const surfaces: readonly string[] = await $.session.surfaces().catch(() => [])
+  if (!surfaces.includes('vscode')) return null
+  const home = await $.env.get('HOME').catch(() => undefined)
+  if (!home) return null
+  const dir = `${home}/.cache/workbench/rscode`
+  // Written again every half minute: an old one is of an extension that is off or uninstalled.
+  const said = /"at":(\d+)/.exec(String(await $.fs.read(`${dir}/companion.json`).catch(() => '')))
+  return said && (await $.clock.now()) - Number(said[1]) < 90_000 ? dir : null
+}
+
+// The session's figures for the extension's status bar: written when they change, and now and
+// then besides, so a session that has ended can be told by its age. The band itself then draws
+// nothing in an editor.
+const SHARE_AGE_MS = 15_000
+let shared = { text: '', at: 0 }
+const share = async ($: EngineInterface) => {
+  const dir = await editorDir($)
+  if (((await read($, isShared)) ?? false) !== (dir !== null)) await update($, isShared, () => dir !== null)
+  if (!dir) return
+  const sessionId = await $.session.id()
+  const body = {
+    v: 1, sessionId, root: await $.session.root(), tint: (await read($, sessionTint).catch(() => null)) ?? null,
+    usage: (await read($, usage)) ?? EMPTY, last: (await read($, last)) ?? null, agents: await getAgents($), tasks: (await read($, tasks)) ?? [],
+  }
+  const text = JSON.stringify(body)
+  const at = await $.clock.now()
+  if (text === shared.text && at - shared.at < SHARE_AGE_MS) return
+  shared = { text, at }
+  await $.fs.write(`${dir}/${sessionId}.band.json`, JSON.stringify({ ...body, at }))
+}
+
 const TICK_MS = 1000
 const LINGER_MS = 20_000
 const AGENT_POLL_TICKS = 3
@@ -218,7 +255,7 @@ export const register: Register = on => {
       ticker?.cancel()
       ticker = $.clock.every(TICK_MS, () => {
         ticks += 1
-        if (ticks % USAGE_POLL_TICKS === 0) void pollUsage($).catch(() => undefined)
+        if (ticks % USAGE_POLL_TICKS === 0) void pollUsage($).catch(() => undefined).then(() => share($)).catch(() => undefined)
         if (!isBusy) return
         if (ticks % AGENT_POLL_TICKS === 0) void syncAgents($).catch(() => undefined)
         $.ui.invalidate('ui.render')
@@ -343,6 +380,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || (await read($, isHidden))) return next(e)
+    if (e.surface === 'vscode' && (await read($, isShared)) === true) return next(e)
 
     const u = (await read($, usage)) ?? EMPTY
     const turn = await read($, last)

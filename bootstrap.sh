@@ -12,6 +12,7 @@
 #   agents-skills      install the portable third-party skill catalog and share it
 #   agents-office [--check]  install/check portable document toolchain
 #   execution [--check]  configure shared lifecycle/MCP adapters or report capabilities
+#   rscode   build claude/rscode-panels and install it in RSCode (apps does it too)
 #   claude   link claude/ into ~/.claude, install the Claude Code CLI, skills and plugins
 #   github   authenticate GitHub and configure Git
 #   github-clone  choose a folder and clone missing repositories by owner
@@ -55,6 +56,11 @@ old_repo_files=(.git .gitignore README.md LICENSE PLAN.md bootstrap.sh docs .cla
 
 # RSCode extensions, from Open VSX: installed by apps, looked at by check.
 rscode_extensions=(anthropic.claude-code enkia.tokyo-night)
+
+# This repo's own extension for it, built here: the mods' graph, map and figures as RSCode panels.
+panels_id=workbench.claude-panels
+# Which sources the installed copy was built from, so check can tell when it is behind them.
+panels_stamp="$HOME/.cache/workbench/rscode-panels.sha"
 
 say() { print -r -- "$*"; }
 confirm() {
@@ -168,9 +174,23 @@ step_apps() {
     for c in $rscode_extensions; do
       grep -qixF "$c" <<<"$installed" || rscode --install-extension "$c" || say "  failed: RSCode extension $c"
     done
+    step_rscode || say "  failed: RSCode extension $panels_id"
   fi
   brew bundle install --no-upgrade --file "$repo/Brewfile" \
     || { say "  some entries failed; App Store apps need you signed in to the App Store"; return 1; }
+}
+
+panels_hash() {
+  (cd "$repo/claude" && find rscode-panels mods/*/hooks mods/*/types -type f ! -path '*/dist/*' ! -name .DS_Store | LC_ALL=C sort \
+    | tr '\n' '\0' | xargs -0 shasum | shasum | cut -d' ' -f1)
+}
+step_rscode() {
+  command -v rscode >/dev/null || { say "RSCode is not installed (bootstrap.sh apps)"; return 1; }
+  bash "$repo/claude/rscode-panels/build.sh"
+  rscode --install-extension "$repo/claude/rscode-panels/dist/workbench-panels.vsix" --force
+  mkdir -p "${panels_stamp:h}"
+  panels_hash > "$panels_stamp"
+  say "  In an open RSCode window, run 'Developer: Reload Window' to load it"
 }
 
 step_home() {
@@ -322,6 +342,11 @@ step_check() {
     for f in $rscode_extensions; do
       grep -qixF "$f" <<<"$out" || issues+=("RSCode extension missing: $f (bootstrap.sh apps)")
     done
+    if ! grep -qixF "$panels_id" <<<"$out"; then
+      issues+=("RSCode extension missing: $panels_id (bootstrap.sh rscode)")
+    elif [[ ! -f $panels_stamp || $(<"$panels_stamp") != $(panels_hash) ]]; then
+      issues+=("RSCode extension behind its sources: $panels_id (bootstrap.sh rscode)")
+    fi
   fi
   # Links
   [[ ${repo:A} == ${live:A} ]] || say "note: run from $(rel "$repo"); links and adapters are checked against $(rel "$live")"
@@ -855,6 +880,7 @@ case $cmd in
   touch-id) shift; bash "$repo/macos/touch-id.sh" "$@" ;;
   secrets-setup) step_secrets_setup ;;
   apps)   step_apps ;;
+  rscode) step_rscode ;;
   home)   hooks_path; step_home ;;
   macos)  step_macos ;;
   agents) step_agents "${2:-apply}" ;;

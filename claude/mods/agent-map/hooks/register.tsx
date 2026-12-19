@@ -231,6 +231,39 @@ const hide = async ($: EngineInterface) => {
 }
 const toggle = async ($: EngineInterface) => ((await read($, isOpen)) === true ? hide($) : show($))
 
+// RSCode's own panels (claude/rscode-panels): the folder the mods share figures through, where
+// the session is drawn by an editor and that extension has said it is there; null otherwise.
+const editorDir = async ($: EngineInterface): Promise<string | null> => {
+  const surfaces: readonly string[] = await $.session.surfaces().catch(() => [])
+  if (!surfaces.includes('vscode')) return null
+  const home = await $.env.get('HOME').catch(() => undefined)
+  if (!home) return null
+  const dir = `${home}/.cache/workbench/rscode`
+  // Written again every half minute: an old one is of an extension that is off or uninstalled.
+  const said = /"at":(\d+)/.exec(String(await $.fs.read(`${dir}/companion.json`).catch(() => '')))
+  return said && (await $.clock.now()) - Number(said[1]) < 90_000 ? dir : null
+}
+// The extension opens the tab: a request it reads, for this project's window.
+const askEditor = async ($: EngineInterface, dir: string) =>
+  $.fs.write(`${dir}/open.json`, JSON.stringify({ v: 1, view: 'map', root: await $.session.root(), at: await $.clock.now() }))
+
+// What the map shows of the session, for the extension's own drawing of it: written when it
+// changes, and now and then besides, so a session that has ended can be told by its age.
+const SHARE_MS = 2000
+const SHARE_AGE_MS = 15_000
+let shared = { text: '', at: 0 }
+const share = async ($: EngineInterface) => {
+  const dir = await editorDir($)
+  if (!dir) return
+  const sessionId = await $.session.id()
+  const body = { v: 1, sessionId, root: await $.session.root(), stats: (await read($, stats)) ?? {}, agents: withMain(await read($, agents)), tasks: (await read($, tasks)) ?? [] }
+  const text = JSON.stringify(body)
+  const at = await $.clock.now()
+  if (text === shared.text && at - shared.at < SHARE_AGE_MS) return
+  shared = { text, at }
+  await $.fs.write(`${dir}/${sessionId}.map.json`, JSON.stringify({ ...body, at }))
+}
+
 // A press of the toggle another mod draws: show or hide the panel, where there is a map.
 const onMapPress = async <E, R>($: EngineInterface, e: E, next: (e: E) => Promise<R>) => {
   const set = await next(e)
@@ -260,6 +293,7 @@ const PLAN_REMINDER =
 
 export const register: Register = on => {
   let ticker: Timer | null = null
+  let sharer: Timer | null = null
   // The reminder is given once a turn at most.
   let isReminded = false
 
@@ -276,6 +310,8 @@ export const register: Register = on => {
     // It also settles whether there is a map here at all; the panel itself stays hidden.
     void loadMap($).catch(() => undefined)
     try {
+      sharer?.cancel()
+      sharer = $.clock.every(SHARE_MS, () => void share($).catch(() => undefined))
       ticker?.cancel()
       let beat = 0
       ticker = $.clock.every(TICK_MS, () => {
@@ -338,6 +374,11 @@ export const register: Register = on => {
     // The plan may have been written since the project was last read.
     if (((await read($, isOpen)) ?? null) === null) await loadMap($).catch(() => undefined)
     if (((await read($, isOpen)) ?? null) === null) return { text: NO_PLAN }
+    const dir = await editorDir($)
+    if (dir) {
+      await askEditor($, dir)
+      return { text: 'Project map opened in an editor tab.' }
+    }
     await toggle($)
     return { text: (await read($, isOpen)) === true ? 'Project map shown.' : 'Project map hidden. /map shows it again.' }
   })

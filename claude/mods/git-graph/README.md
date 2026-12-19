@@ -98,3 +98,7 @@ This reads a repository the way the panel does, in six states (clean, uncommitte
 - In an editor's Claude panel the lines are straight, and the panel scrolls as a whole, toolbar included, 30 commits at a time. A row names the branches and tags that fit and counts the rest (`+5`); the opened commit lists them all.
 - In a terminal the graph is drawn with characters instead of lines.
 - The app hands a panel its wheel only while its window can move that way, and not at its edges, so the drawing is two rows taller than the panel and, after each tick, the window is put back on the row between them, with room to move up and down. The panel is drawn shifted by however far the app moves its window over those rows, so it stays in place. Each tick still draws the panel twice, once where the app moved the window and once put back, which can show as a slight flicker; a window that drifted with the wheel jerked more, and one that never moved got no wheel at all.
+
+## In RSCode
+
+With the [rscode-panels](../../rscode-panels/README.md) extension installed, `/graph` opens the graph as an editor tab; the extension reads the repository itself, with this mod's own code.

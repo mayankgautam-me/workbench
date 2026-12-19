@@ -175,3 +175,26 @@ test('/map refresh reads the plan again and says what it found, without showing 
   expect(JSON.stringify(await ui.drawn())).toContain('API')
   await ui.unmount()
 })
+
+test('in an editor with its own panels, /map asks for the tab instead of opening the panel', async ($, on) => {
+  on('ui.render', async () => ({ type: 'Text', props: {}, children: [''] }) as never)
+  on('session.root', async () => ({ value: '/p' }) as never)
+  on('session.surfaces', async () => ({ value: ['vscode'] }) as never)
+  on('env.get', async () => ({ value: '/h' }) as never)
+  mock.clock(on, { now: 5_000 })
+  let panels = 0
+  on('ui.open', async () => {
+    panels += 1
+    return { value: { isPlaced: true } } as never
+  })
+  on('fs.read', async (_$, e) => ({ value: String((e as { path?: string }).path).endsWith('companion.json') ? '{"v":1,"at":4000}' : PLAN }) as never)
+  const written: { path: string; text: string }[] = []
+  on('fs.write', async (_$, e) => {
+    written.push(e as unknown as { path: string; text: string })
+    return { value: undefined } as never
+  })
+  expect(JSON.stringify(await $.command.run({ command: 'map' } as never))).toContain('opened in an editor tab')
+  expect(panels).toBe(0)
+  expect(written[0]!.path).toBe('/h/.cache/workbench/rscode/open.json')
+  expect(JSON.parse(written[0]!.text)).toEqual({ v: 1, view: 'map', root: '/p', at: 5_000 })
+})

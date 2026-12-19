@@ -12,6 +12,8 @@ const OWN_KINDS = new Set(['composer', 'sdk', 'bridge'])
 
 // Whether the status-band mod is folded to one row; never set where that mod is not installed.
 const bandIsCompact = atom({ plugin: 'status-band', key: 'isCompact' } as const, false)
+// True in an editor whose status bar shows the session's colour: no rule in Claude's panel then.
+const bandIsShared = atom({ plugin: 'status-band', key: 'isShared' } as const, false)
 const tint = atom({ plugin: 'session-tint', key: 'tint' } as const, null)
 // Whether the agent-map mod's panel is shown; never set where that mod is not installed.
 const mapIsOpen = atom({ plugin: 'agent-map', key: 'isOpen' } as const, null)
@@ -87,6 +89,7 @@ export const register: Register = on => {
     if (!t || e.props.hasSurvey) return beneath
     // A folded status band shows the colour itself, as a bar at its left edge: no rule above it.
     if ((await read($, bandIsCompact).catch(() => false)) === true) return beneath
+    if (e.surface === 'vscode' && (await read($, bandIsShared).catch(() => false)) === true) return beneath
     // The engine's own answer draws nothing here and cannot sit inside a tree, so it is left out.
     const below = beneath.type === 'engine' ? null : beneath
     const { Box, Button, Text } = $.ui.resolve(e)
