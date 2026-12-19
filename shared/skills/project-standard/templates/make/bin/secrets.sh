@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # secrets.sh: the secrets engine. One private git repo per GitHub owner (SECRETS_DIR, cloned from SECRETS_REMOTE;
 # make/common.mk picks the project's) holds the secrets of that owner's projects, encrypted with sops + age. Values reach processes through the environment only; nothing is ever
@@ -239,7 +239,7 @@ sync_secrets() {
 repo_hook_body() {
   cat <<'HOOK'
 #!/usr/bin/env bash
-# project-standard v1.16 secrets-repo pre-commit hook: refuses anything that is not SOPS-encrypted
+# project-standard v1.17 secrets-repo pre-commit hook: refuses anything that is not SOPS-encrypted
 set -euo pipefail
 bad=0
 while IFS= read -r -d '' f; do
@@ -593,7 +593,7 @@ is_blocked_var() {
     PATH | HOME | SHELL | IFS | USER | PWD | TMPDIR | BASH_ENV | ENV | PS4 | SHELLOPTS | BASHOPTS | PROMPT_COMMAND) return 0 ;;
     LD_* | DYLD_* | GIT_* | SSH_* | SOPS_* | STD_* | PYTHON* | NODE_OPTIONS | NODE_PATH | NODE_EXTRA_CA_CERTS) return 0 ;;
     npm_config_* | NPM_CONFIG_* | PERL5OPT | PERL5LIB | RUBYOPT | RUBYLIB | GOFLAGS | CURL_CA_BUNDLE | SSL_CERT_FILE | SSL_CERT_DIR) return 0 ;;
-    MAKEFLAGS | MAKELEVEL | MAKEOVERRIDES | MFLAGS | CONFIRM | CF_SH_INNER | CF_API_BASE | CLOUDFLARE_API_BASE* | CLOUDFLARE_INCLUDE_PROCESS_ENV) return 0 ;;
+    MAKEFLAGS | MAKELEVEL | MAKEOVERRIDES | MFLAGS | CONFIRM | CF_SH_INNER | LC_SH_INNER | CLOUD_BASE_URL | CF_API_BASE | CLOUDFLARE_API_BASE* | CLOUDFLARE_INCLUDE_PROCESS_ENV) return 0 ;;
     PROJECT | PORT_BASE | SECRETS_DIR | SECRETS_DEFAULT_DIR | SECRETS_REMOTE | SECRETS_SCHEMA | CI | GITHUB_ACTIONS | GITHUB_REF_NAME | GITHUB_REF_TYPE) return 0 ;;
   esac
   return 1
@@ -691,8 +691,26 @@ cmd_exec() {
     done
     export_dotenv "$text" "$allowed"
   fi
-  unset text out SOPS_AGE_KEY SOPS_AGE_KEY_FILE _DEV_KEY CI_KEY
+  unset text out SOPS_AGE_KEY SOPS_AGE_KEY_FILE _DEV_KEY
+  # exec ... -- secrets.sh with-file NAME -- cmd: the second secrets.sh decrypts too, so it alone still gets the CI key
+  # (1.17; before, such a build could not decrypt its key file in CI). It removes the key again for the command it runs.
+  if [ -n "$CI_KEY" ] && nested_with_file; then export SOPS_AGE_KEY="$CI_KEY"; fi
+  unset CI_KEY
   exec "${REST[@]}"
+}
+
+# nested_with_file   the command after -- is this same script's with-file: first, or after `bash` or `env NAME=value ...`.
+nested_with_file() {
+  local i=0 a
+  while [ "$i" -lt "${#REST[@]}" ]; do
+    a="${REST[$i]}"
+    case "$a" in
+      bash | env | [A-Za-z_]*=*) i=$((i + 1)) ;;
+      */secrets.sh) [ "${a##*/}" = secrets.sh ] && [ "$a" -ef "$0" ] && [ "${REST[$((i + 1))]:-}" = with-file ]; return ;;
+      *) return 1 ;;
+    esac
+  done
+  return 1
 }
 
 cmd_with_file() {

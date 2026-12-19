@@ -298,8 +298,8 @@ checked or backed up.
 
 The framework comes from the part's files: `astro.config.mjs`/`.js`/`.ts`/`.cjs` is Astro, `next.config.*` Next,
 `vite.config.*` Vite, anything else static. The output folder (`<part>_OUT`) defaults to `<dir>/dist` for Astro and
-Vite, `<dir>/out` for Next, `<dir>` for a static site. Package binaries run through `pnpm exec` with a
-`pnpm-lock.yaml`, else `npx --no-install`.
+Vite, `<dir>/out` for Next, `<dir>` for a static site. Package binaries run through the package
+manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the project root's lockfile).
 
 | Target | What it does |
 |---|---|
@@ -315,6 +315,24 @@ Vite, `<dir>/out` for Next, `<dir>` for a static site. Package binaries run thro
 | status / versions / logs | The Pages project / recent deployments / Pages Functions logs |
 | version | From `VERSION` (bump creates it). The tag deploys production in CI, then makes the GitHub Release with the CHANGELOG notes only (no files) |
 | clean / distclean | Build output / plus packages |
+
+### laravel-go: a Laravel Go application on Laravel Cloud (1.17)
+
+| Target | What it does |
+|---|---|
+| setup / doctor | `go mod download` / Go, the `go.laravel.com` module, Docker, the test database setting, the `cloud` CLI and the token row |
+| services *extra* | Starts `<part>_SERVICES` (default `postgres`) of the compose file and waits until they are healthy. The compose project is `<part>_COMPOSE_PROJECT` (default `<project>-<part>`); a project that ran the file under another name sets that name to keep its volumes |
+| dev / stop | services, then `<part>_DEV_CMD` (default `go run .`) with the local secrets and `PORT` / stops the app and the services, data kept |
+| migrate *extra* / reset | `migrate --force` on the local database / removes the compose volumes, starts again and migrates (`CONFIRM=local`) |
+| check / test / format | gofmt, `go vet`, `go test -race` / the tests (`TEST=pattern`) / gofmt. `DATABASE_URL` is the test database or nothing, never the shell's or a secret |
+| build | The binary into `bin/`, with Laravel Cloud's flags |
+| deploy | check, then the pushed HEAD to the environment of `ENV`, waits for it, then smoke. Refuses first without `<part>_URL_<env>`. In CI: staging on a push to main, production on the part's tag |
+| promote | deploy to production, only when staging runs HEAD (`CONFIRM=production`) |
+| versions / status / logs | Deployments / the environment and its commit (local: the services) / its logs (local: the services') |
+| rollback | Says how: Laravel Cloud has no rollback in its CLI or API |
+| secrets *extra* / backup *extra* | Sets the `lc` variables of `ENV` / a database snapshot kept on Laravel Cloud |
+| smoke / test-remote | `<part>_HEALTH` (default `/up`), then Go tests in `<dir>/tests/smoke` / `<dir>/tests/remote`, which get `BASE_URL` |
+| version / clean | From `VERSION` / removes `bin/` |
 
 ## Apps
 
@@ -342,6 +360,16 @@ Vite, `<dir>/out` for Next, `<dir>` for a static site. Package binaries run thro
 | build | `TARGET=host\|ios\|android\|linux` (Linux in Docker, with pnpm when the part has `pnpm-lock.yaml`), `BUNDLE=apk\|aab` for Android |
 | release | iOS to TestFlight, Android to the R2 OTA channel or Play (`CONFIRM=production`, checked before the build) |
 | logs / version / clean / distclean | Device log; version from `tauri.conf.json`; build output |
+
+### app-electron: Electron (1.17)
+
+| Target | What it does |
+|---|---|
+| setup / doctor | The packages / node, the package manager, the packages, and whether the Electron binary was downloaded (Bun: `electron` in `trustedDependencies`) |
+| dev / build / run *extra* | The `dev` script / the `build` script, unsigned / any other one, `SCRIPT=<name>` |
+| check / test / format | `<part>_CHECK`, else the scripts `check`, or `lint` and `typecheck`; then `test` / `test` with `TEST=pattern` / `format` or `fmt` |
+| release-assets | `PLATFORM=`: runs `<part>_DIST` (default the first of `dist`, `make`, `package`), then collects the installers it wrote from `<part>_OUT`. Signed and notarised when the secrets hold the keys, else unsigned with a line that says so. The packager gets no GitHub token, so it never publishes by itself, and its output goes to another folder than `release/<version>/`, where make keeps the release files |
+| version / clean / distclean | From `package.json` / the output folders / plus the part's `node_modules` |
 
 ### app-xcode: Swift / SwiftUI
 
@@ -406,6 +434,16 @@ Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
 | build / release | Binary into `bin/` / binaries for `PLATFORMS` (linux and darwin, amd64 and arm64) with checksums into `dist/` |
 | version / clean | From `VERSION` / remove binaries |
 
+### js: a package or front end run by its own scripts (1.17)
+
+| Target | What it does |
+|---|---|
+| setup / doctor | The packages, from the part's lockfile or the workspace's / node, the package manager, the packages |
+| dev / stop | The `dev` script with `PORT` (and `<part>_DEV_ARGS`); the local secrets only with `<part>_DEV_SECRETS := 1` / stops what listens on that port |
+| check / test / test-e2e / format | `<part>_CHECK`, else the scripts `check`, or `lint` and `typecheck`; then `test`. With none of them it fails / `test` with `TEST=pattern` / `test:e2e` / `format` or `fmt` |
+| build / run *extra* | The `build` script / any other one, `SCRIPT=<name>` |
+| version / clean / distclean | From `VERSION` / `<part>_OUT` (default `dist`) / plus the part's `node_modules` |
+
 ### python
 
 | Target | What it does |
@@ -429,6 +467,7 @@ Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
 | version / bump `PART= LEVEL=` / github-release `PART=` | Versions of every part / release one part: version, CHANGELOG, commit, tag / its GitHub Release (the tag run does it) |
 | cf-login, cf-logout, cf-whoami, cf-token-check | The project's one Cloudflare token (stored for staging and production); cf-login opens the pre-filled token form |
 | cf-provision, cf-status, cf-migrate, cf-seed, cf-secrets, cf-backup, cf-wipe, cf-destroy | Cloudflare resources, per environment (cf-provision and cf-status also the project's OTA bucket) |
+| lc-login, lc-logout, lc-whoami, lc-status, lc-secrets, lc-backup | Laravel Cloud, with a laravel-go part: its one API token, and per environment the status, the variables and a database snapshot (1.17) |
 | secrets-init, -set, -import, -edit, -list, -check, -keygen, -rotate, -ci, -enroll, -recovery, -add-machine, -remove-machine, -sync, -doctor | The project's encrypted secrets repo: one per GitHub owner, the owner of the project's `origin` (`~/.secrets-<owner>`); secrets-init clones it, or starts it from an empty remote with the Macs' and the recovery recipients |
 | ci-lint, ci-status, ci-logs, ci-run | `actionlint`; `gh run list` and `gh run view` on the current branch; `gh workflow run checks.yml` |
 | ci-local `JOB=` | One job of `checks.yml` in Docker with `act`; no `JOB` lists them. Partial: the reusable workflows come from the public `CI_TEMPLATES_REPO` with no token (`GITHUB_TOKEN` only for a private one); some steps may not run here |

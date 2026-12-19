@@ -30,6 +30,9 @@ std_kind = $(word 2,$(subst :, ,$(1)))
 std_dir  = $(or $(word 3,$(subst :, ,$(1))),$(word 1,$(subst :, ,$(1))))
 $(foreach p,$(PARTS),$(eval $(call kind_$(call std_kind,$(p)),$(call std_name,$(p)),$(call std_dir,$(p)))))
 MK
+  # the real package manager block (npm, pnpm, Bun), ahead of the kinds that use it (1.17)
+  { awk '/^# --- JavaScript packages/ { on = 1 } /^# --- end of JavaScript packages/ { on = 0 } on' "$BATS_TEST_DIRNAME/../templates/make/common.mk"; cat "$1"; } > "$1.new"
+  mv "$1.new" "$1"
 }
 
 write_stub_tools() {

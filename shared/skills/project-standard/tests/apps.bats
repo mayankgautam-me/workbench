@@ -32,6 +32,9 @@ MK
   # (with their continuation lines: std_android_sdk spans several)
   { awk '/^(STD_BIN|STD_LIB|STD_ANDROID_HOME|std_refuse|std_confirm|std_production_guard|std_remote_guard|std_android_sdk) [:?]?=/ { on = 1 } on { print; if ($0 !~ /\\$/) on = 0 }' "$BATS_TEST_DIRNAME/../templates/make/common.mk"; cat "$1"; } > "$1.new"
   mv "$1.new" "$1"
+  # the real package manager block (npm, pnpm, Bun), ahead of the kinds that use it (1.17)
+  { awk '/^# --- JavaScript packages/ { on = 1 } /^# --- end of JavaScript packages/ { on = 0 } on' "$BATS_TEST_DIRNAME/../templates/make/common.mk"; cat "$1"; } > "$1.new"
+  mv "$1.new" "$1"
 }
 
 # Records argv and, for the tools that matter, the state the recipe depends on.

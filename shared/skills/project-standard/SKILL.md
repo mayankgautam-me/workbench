@@ -1,6 +1,6 @@
 ---
 name: project-standard
-description: One set of `make` commands per stage of work (setup, dev, test, Cloudflare, secrets, deploy, CI, firmware, hardware, mechanical, apps, release), the same in every project. Use when starting a new project or asked to "set up a project", to "make this project standard", to adopt, update or audit an existing project against the standard, when asked which make command does something, and for secrets, Cloudflare tokens and resources, CI, firmware flashing, KiCad, Altium or FreeCAD workflow questions in a project whose make/common.mk says "project-standard".
+description: One set of `make` commands per stage of work (setup, dev, test, Cloudflare, Laravel Cloud, secrets, deploy, CI, firmware, hardware, mechanical, apps, release), the same in every project. Use when starting a new project or asked to "set up a project", to "make this project standard", to adopt, update or audit an existing project against the standard, when asked which make command does something, and for secrets, Cloudflare tokens and resources, Laravel Cloud deploys, CI, firmware flashing, KiCad, Altium or FreeCAD workflow questions in a project whose make/common.mk says "project-standard".
 ---
 
 # Project standard
@@ -26,8 +26,9 @@ offer adopt; never change it silently.
      every owner (`reference/standard.md` 5.1);
    - the parts, each as a name and a kind. Offer the kinds grouped:
      firmware `zephyr`, `espidf`, `pio`, `arm-gcc`, `circuitpython`, `silabs`; hardware `hardware` (KiCad),
-     `altium`; mechanical `mechanical` (FreeCAD); cloud `cloud-worker`, `web-pages`; apps `app-flutter`, `app-tauri`,
-     `app-xcode`, `app-android`; services `docker`, `go`, `python`. Each part's folder is its kind's folder
+     `altium`; mechanical `mechanical` (FreeCAD); cloud `cloud-worker`, `web-pages`, `laravel-go` (Laravel Cloud); apps `app-flutter`,
+     `app-tauri`, `app-electron`, `app-xcode`, `app-android`; services `docker`, `go`, `python`; a JavaScript package or front end
+     that another part serves `js`. Each part's folder is its kind's folder
      (`firmware/`, `hardware/`, `mechanical/`, `cloud/`, `web/`, `app/`), or, when the project has several parts of that kind,
      `<kind folder>/<part>/` for each, several firmware parts named for their chips (`firmware/nrf9151/`, `firmware/stm32f042/`): `reference/standard.md` section 1. For firmware ask the board (and the MCU family when it
      is not obvious from the board; a SiWx917 is `silabs` on the Simplicity SDK, or `zephyr` with `<part>_ZEPHYR` on
@@ -39,6 +40,9 @@ offer adopt; never change it silently.
      For every `web-pages` part ask its custom domain (production; staging is `<label>-staging.<zone>`): the site is a
      static-assets Worker on that domain, its only address (no `*.workers.dev`, no preview URLs). Use Cloudflare Pages
      only when the user asks for it (`--pages <part>`); never offer Pages as the default.
+     For a `laravel-go` part ask the same staging question, and its URLs (`<part>_URL_<env>`). The user creates the
+     application on Laravel Cloud once (root directory, deploy command, push-to-deploy off, token): `reference/standard.md`
+     4.5, Laravel Cloud, and the part's README.
      Ask whether a cloud part sits behind Cloudflare Access (who may sign in: email domains, addresses); if so, set its
      `<part>_ACCESS_*` and `CF_TOKEN_PERMS := access`, and after the first deploy run `make <part>-access ENV=<env>`.
      When firmware talks to a cloud part, its per-environment values (server URL, ...) go in
@@ -50,8 +54,8 @@ offer adopt; never change it silently.
    Add `--domain <part>=<host>` for each web-pages part (without it the route is a `CHANGE-ME` placeholder the audit
    reports), `--pages <part>` only for a site the user asked to put on Pages, `--port-base N` only if the user wants
    fixed ports, and `--production-only <part>` (repeatable) for a
-   cloud-worker or web-pages part that has no staging: its CI gets no deploy-staging job (a push to main deploys
-   nothing for it), and a new Worker's `wrangler.jsonc` has no `env.staging`. Every cloud-worker and web-pages part
+   cloud-worker, web-pages or laravel-go part that has no staging: its CI gets no deploy-staging job (a push to main deploys
+   nothing for it), and a new Worker's `wrangler.jsonc` has no `env.staging`. Every cloud-worker, web-pages and laravel-go part
    deploys production on its tag `<part>-v<version>` (`make <part>-bump`, then `make release-push`, which asks
    first), then gets a GitHub Release with the CHANGELOG notes only; a hotfix by hand is `release.yml` from the
    Actions tab with the part and confirm `production`, or `make <part>-deploy ENV=production CONFIRM=production`.
@@ -98,7 +102,7 @@ offer adopt; never change it silently.
    tasks; mark the scaffold task done and keep it current as work goes.
 9. The scaffold wrote the documents, each with its headings and a one-line hint per section (`reference/standard.md`,
    "Documents"): `docs/README.md` (the index), `docs/architecture.md` (a Mermaid node per part: draw the links
-   with the user), `docs/operations.md` with a cloud-worker, web-pages or docker part, `docs/references.md` (links
+   with the user), `docs/operations.md` with a cloud-worker, web-pages, laravel-go or docker part, `docs/references.md` (links
    to the datasheets and manuals, one line each, `- [Title (MPN) — Vendor](URL)`, under `##` headings), and per part
    `<dir>/README.md`, `<dir>/CHANGELOG.md` and the kind's docs in `docs/<part>/`. List them in the report; fill in
    what the user already said (purpose, protocol, board).
@@ -153,7 +157,14 @@ Read-only until the user says yes.
      value: not in chat, not in a command line, not in a log.
    - **CI swap**: the jobs of the old `.gitlab-ci.yml` and the workflow jobs that replace them (what the scaffold
      generates: `checks.yml` and `release.yml`); a job with no template becomes a job of its own in `checks.yml`.
-   - **Staging**: for every `cloud-worker` and `web-pages` part, ask whether it has a staging environment or is
+   - **JavaScript workspace** (one lockfile at the root, `workspaces` or `pnpm-workspace.yaml`): keep its folders and its
+     lockfile. Each package that is developed, checked or released on its own is a part with its dir (`js`, `app-electron`,
+     `web-pages` ...); list the others in `<part>_CI_PATHS` of the parts that use them. `make/project.mk` is read when the
+     workflows are written: set `_CI_PATHS` first, then scaffold (or write the `changes` lines by hand).
+   - **Laravel Cloud**: an existing application keeps its name (`<part>_CLOUD_APP`, `<part>_CLOUD_ENV_<env>`). Its
+     push-to-deploy goes off only when the user turns it off, after the first deploy from the workflows works. A root
+     script that runs migrations goes: the deploy command runs inside the root directory.
+   - **Staging**: for every `cloud-worker`, `web-pages` and `laravel-go` part, ask whether it has a staging environment or is
      production-only, even when the old setup had a preview or dev deploy: never assume either (`--production-only <part>`).
    - **Cloudflare Access**: an Access application made by hand (a `make/local.mk` target or a script) becomes the part's
      `<part>_ACCESS_*` settings and `make <part>-access ENV=<env> DRY=1`, then without `DRY` (`reference/standard.md`
@@ -262,6 +273,13 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.16 to v1.17: re-copy the managed files (a new one, `make/bin/lc.sh`) and set every `uses:` line to `@v1.17`.
+   Nothing else is required: npm and pnpm parts work as before. New and optional: the kinds `js`, `app-electron` and
+   `laravel-go` (add the part, then the kind file, its jobs and its rows as for any new part: `scaffold.sh --force` writes
+   what is missing, and a kept workflow needs the jobs by hand); Bun, and a workspace's lockfile at the project root (a
+   `make/local.mk` workaround for either can go). `STD_NODE_SETUP` is gone: a `make/local.mk` that used it calls
+   `$(call std_node_setup,<dir>)`. A project whose `local.mk` deploys to Laravel Cloud by hand: the part becomes
+   `laravel-go`, and its token moves to `LARAVEL_CLOUD_TOKEN` with `make lc-login`.
    From v1.15 to v1.16: re-copy the managed files and set every `uses:` line to `@v1.16`. In `checks.yml` add the
    `all-checks` job at the end (it `needs:` every job, runs `if: always()` and fails when one failed or was cancelled; a
    project's own jobs, such as an audit job, go in its `needs:` too), and pass `SECRETS_DEPLOY_KEY` and `SOPS_AGE_KEY`

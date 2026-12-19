@@ -1,4 +1,4 @@
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind app-tauri: a Tauri 2 application (Svelte or another web front end, Rust in src-tauri/).
 #
@@ -16,10 +16,13 @@
 # The package.json of the app pins wrangler, as for cloud-worker.
 #
 # Package binaries (tauri, svelte-kit, svelte-check, vitest, wrangler) run through the part's package manager:
-# `pnpm exec` when the part has pnpm-lock.yaml, else `npx --no-install` (<name>_EXEC overrides it).
+# `pnpm exec` with pnpm-lock.yaml, `bunx --no-install` with bun.lock (the part's own lockfile or, in a workspace, the
+# project root's), else `npx --no-install` (<name>_EXEC overrides it).
 # The linux container build does the same inside the image: with pnpm-lock.yaml it installs pnpm
 # (<name>_LINUX_PNPM, default 10) with npm, then `pnpm install --frozen-lockfile` and `pnpm exec tauri build`;
-# without, `npm ci` and `npx --no-install tauri build` (<name>_LINUX_SETUP and <name>_LINUX_EXEC override them).
+# with bun.lock Bun (<name>_LINUX_BUN, default 1) the same way; without either, `npm ci` and
+# `npx --no-install tauri build` (<name>_LINUX_SETUP and <name>_LINUX_EXEC override them). The container sees the part's
+# folder only, so a workspace member (its lockfile at the project root) is refused: its Linux build is the CI job's.
 #
 # check runs clippy, which must be installed with Rust: mise.toml pins
 #   rust = { version = "<version>", components = "clippy,rustfmt" }
@@ -94,11 +97,12 @@ app_tauri_release_assets = set -euo pipefail; $(call std_rel_begin,$(1),app-taur
 
 define kind_app-tauri
 $(1)_SEC := $(CURDIR)/$(STD_BIN)/secrets.sh
-$(1)_EXEC ?= $$(if $$(wildcard $(2)/pnpm-lock.yaml),pnpm exec,npx --no-install)
+$(1)_EXEC ?= $$(call std_node_exec,$(2))
 $(1)_LINUX_IMAGE ?= rust:1.99.1-bookworm
 $(1)_LINUX_PNPM ?= 10
-$(1)_LINUX_SETUP ?= $$(if $$(wildcard $(2)/pnpm-lock.yaml),npm install -g --no-fund --no-audit pnpm@$$($(1)_LINUX_PNPM) && pnpm install --frozen-lockfile,npm ci)
-$(1)_LINUX_EXEC ?= $$(if $$(wildcard $(2)/pnpm-lock.yaml),pnpm exec,npx --no-install)
+$(1)_LINUX_BUN ?= 1
+$(1)_LINUX_SETUP ?= $$(if $$(wildcard $(2)/pnpm-lock.yaml),npm install -g --no-fund --no-audit pnpm@$$($(1)_LINUX_PNPM) && pnpm install --frozen-lockfile,$$(if $$(filter bun,$$(call std_node_pm,$(2))),npm install -g --no-fund --no-audit bun@$$($(1)_LINUX_BUN) && bun install --frozen-lockfile,npm ci))
+$(1)_LINUX_EXEC ?= $$(call std_node_exec,$(2))
 $(1)_RUST_FIX := in mise.toml pin rust = { version = \"<version>\", components = \"clippy,rustfmt\" }, then mise install
 .PHONY: $(1)-doctor $(1)-setup $(1)-dev $(1)-check $(1)-test $(1)-format $(1)-build $(1)-build-release $(1)-release $(1)-logs $(1)-version $(1)-clean $(1)-distclean
 
@@ -110,14 +114,13 @@ $(1)-doctor:
 	  if cargo $$$$c --version >/dev/null 2>&1; then log_ok "$(1): cargo $$$$c"; \
 	  else log_err "$(1): cargo $$$$c is missing: $$($(1)_RUST_FIX)"; bad=1; fi; \
 	done; \
-	if [ -f $(2)/pnpm-lock.yaml ]; then pm=pnpm; else pm=npm; fi; \
+	pm=$$(call std_node_pm,$(2)); \
 	if command -v $$$$pm >/dev/null 2>&1; then log_ok "$(1): $$$$pm"; else log_err "$(1): $$$$pm not found: pin it in mise.toml, then mise install"; bad=1; fi; \
 	exit $$$$bad
 
 $(call std_verb,$(1),setup,setup,Install the frontend packages and fetch the Rust crates)
 $(1)-setup:
-	@set -euo pipefail; cd $(2); \
-	$(STD_NODE_SETUP); \
+	@set -euo pipefail; $$(call std_node_setup,$(2)); cd $(2); \
 	cargo fetch --manifest-path src-tauri/Cargo.toml
 
 # The commands that run the front end packages install them first when node_modules is missing or older than
@@ -155,7 +158,7 @@ $(1)-build:
 	  host) cd $(2) && $$($(1)_EXEC) tauri build ;; \
 	  ios) cd $(2) && $$($(1)_EXEC) tauri ios build ;; \
 	  android) cd $(2) && $$($(1)_EXEC) tauri android build $(if $(filter aab,$(BUNDLE)),--aab,--apk) ;; \
-	  linux) mkdir -p $(2)/dist-linux && docker run --rm -v "$(CURDIR)/$(2):/src:ro" -v "$(CURDIR)/$(2)/dist-linux:/out" $$($(1)_LINUX_IMAGE) sh -c 'set -e; apt-get update; apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils nodejs npm; mkdir /work; cd /src; tar --exclude=node_modules --exclude=target --exclude=dist-linux -cf - . | tar -xf - -C /work; cd /work; $$($(1)_LINUX_SETUP); $$($(1)_LINUX_EXEC) tauri build --bundles deb,appimage; cp -r src-tauri/target/release/bundle/. /out/' ;; \
+	  linux) $$(if $$(filter .,$$(call std_node_dir,$(2))),echo "$(1): a workspace member is not built for Linux in the container (it sees $(2) only): use its CI job or a Linux machine" >&2; exit 1;) mkdir -p $(2)/dist-linux && docker run --rm -v "$(CURDIR)/$(2):/src:ro" -v "$(CURDIR)/$(2)/dist-linux:/out" $$($(1)_LINUX_IMAGE) sh -c 'set -e; apt-get update; apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils nodejs npm; mkdir /work; cd /src; tar --exclude=node_modules --exclude=target --exclude=dist-linux -cf - . | tar -xf - -C /work; cd /work; $$($(1)_LINUX_SETUP); $$($(1)_LINUX_EXEC) tauri build --bundles deb,appimage; cp -r src-tauri/target/release/bundle/. /out/' ;; \
 	  *) echo "$(1): TARGET must be host, ios, android or linux"; exit 1 ;; \
 	esac
 
@@ -210,5 +213,5 @@ $(1)-clean:
 
 $(call std_verb,$(1),distclean,dev,Remove the build output and the installed packages)
 $(1)-distclean: $(1)-clean
-	@rm -rf "$(2)/node_modules"
+	@$$(call std_node_distclean,$(2))
 endef

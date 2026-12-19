@@ -17,14 +17,14 @@ kind: ci
 - [x] ERC, DRC and fabrication files through make, released on a hardware tag {#hardware-kind}
 
 ## Cloud and service workflows {#cloud}
-tech: GitHub Actions reusable workflows; Cloudflare Workers, static sites, Docker, Go, Python
-files: [.github/workflows/cloud-worker.yml, .github/workflows/web-pages.yml, .github/workflows/docker.yml, .github/workflows/go.yml, .github/workflows/python.yml]
+tech: GitHub Actions reusable workflows; Cloudflare Workers, static sites, Laravel Cloud, Docker, Go, Python, JavaScript
+files: [.github/workflows/cloud-worker.yml, .github/workflows/web-pages.yml, .github/workflows/docker.yml, .github/workflows/go.yml, .github/workflows/python.yml, .github/workflows/laravel-go.yml, .github/workflows/js.yml]
 kind: ci
 - [x] Check, build, staging deploy on main and production deploy on a part tag {#cloud-kinds}
 
 ## App workflows {#apps}
-tech: GitHub Actions reusable workflows; Tauri, Flutter, Xcode, Android
-files: [.github/workflows/app-tauri.yml, .github/workflows/app-flutter.yml, .github/workflows/app-xcode.yml, .github/workflows/app-android.yml]
+tech: GitHub Actions reusable workflows; Tauri, Electron, Flutter, Xcode, Android
+files: [.github/workflows/app-tauri.yml, .github/workflows/app-electron.yml, .github/workflows/app-flutter.yml, .github/workflows/app-xcode.yml, .github/workflows/app-android.yml]
 kind: ci
 - [x] Check and build per platform; macOS jobs only when MACOS_CI is true {#app-kinds}
 

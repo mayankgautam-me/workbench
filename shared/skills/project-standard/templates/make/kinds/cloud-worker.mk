@@ -1,4 +1,4 @@
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind cloud-worker: a Cloudflare Worker part (wrangler, with D1, KV, R2, Queues bindings).
 #
@@ -18,7 +18,8 @@
 #   <name>_ACCESS_SESSION   the application's session duration (default 24h)
 #
 # The part's package.json pins wrangler. Every wrangler call (and tsc, vitest, biome, eslint) runs from the part's
-# directory through its package manager: `pnpm exec` when the part has pnpm-lock.yaml, else `npx --no-install`
+# directory through its package manager: `pnpm exec` with pnpm-lock.yaml, `bunx --no-install` with bun.lock (the part's own
+# lockfile or, in a workspace, the project root's), else `npx --no-install`
 # (<name>_EXEC overrides it; cf.sh makes the same choice). Secrets reach wrangler through the environment of
 # `secrets.sh exec` (and only `wrangler dev` also gets CLOUDFLARE_INCLUDE_PROCESS_ENV=true), never through a .dev.vars or .env file.
 # The bindings for each environment, local included, are the env.<name> blocks of wrangler.jsonc.
@@ -41,13 +42,13 @@ $(1)_CF := $(CURDIR)/$(STD_BIN)/cf.sh
 $(1)_ACCESS_SESSION ?= 24h
 # the part's Cloudflare Access settings, for cf.sh access, access-check and access-doctor (read when the recipe runs)
 $(1)_ACCESS_ARGS = --part $(1) --dir $(2) --host "$$(or $$($(1)_ACCESS_HOST_$$(ENV)),$$($(1)_ACCESS_HOST))" --path "$$($(1)_ACCESS_PATH)" --email-domains "$$($(1)_ACCESS_EMAIL_DOMAINS)" --emails "$$($(1)_ACCESS_EMAILS)" --session "$$($(1)_ACCESS_SESSION)"
-$(1)_EXEC ?= $$(if $$(wildcard $(2)/pnpm-lock.yaml),pnpm exec,npx --no-install)
+$(1)_EXEC ?= $$(call std_node_exec,$(2))
 $(1)_LINT_CMD := $(if $(wildcard $(2)/biome.json),$$($(1)_EXEC) biome check .,$(if $(wildcard $(2)/eslint.config.*),$$($(1)_EXEC) eslint .,echo "lint skipped (no biome.json or eslint config)"))
 .PHONY: $(1)-setup $(1)-doctor $(1)-dev $(1)-stop $(1)-logs $(1)-status $(1)-check $(1)-test $(1)-format $(1)-build $(1)-test-remote $(1)-smoke $(1)-deploy $(1)-preview $(1)-promote $(1)-versions $(1)-rollback $(1)-migrate $(1)-seed $(1)-provision $(1)-secrets $(1)-backup $(1)-wipe $(1)-destroy $(1)-access $(1)-access-check $(1)-clean $(1)-distclean $(1)-reset
 
-$(call std_verb,$(1),setup,setup,Install the Worker packages with npm ci when there is a lockfile else pnpm install)
+$(call std_verb,$(1),setup,setup,Install the Worker packages with the package manager of the lockfile (npm or pnpm or Bun))
 $(1)-setup:
-	@cd $(2) && $(STD_NODE_SETUP)
+	@$$(call std_node_setup,$(2))
 
 # The commands that run the Worker's packages install them first when node_modules is missing or older than
 # package.json or the lockfile (std_ready in common.mk).
@@ -58,7 +59,7 @@ $(1)-doctor:
 	@set -euo pipefail; \
 	test -f $(2)/package.json || { echo "$(1): no package.json in $(2)"; exit 1; }; \
 	grep -q '"wrangler"' $(2)/package.json || { echo "$(1): wrangler is not pinned in $(2)/package.json"; exit 1; }; \
-	test -d $(2)/node_modules || { echo "$(1): packages missing, run make $(1)-setup"; exit 1; }; \
+	test -d $(2)/node_modules || test -d $$(call std_node_dir,$(2))/node_modules || { echo "$(1): packages missing, run make $(1)-setup"; exit 1; }; \
 	echo "$(1): packages present, wrangler pinned"; \
 	$$($(1)_CF) access-doctor $$($(1)_ACCESS_ARGS)
 
@@ -132,7 +133,7 @@ $(1)-smoke:
 # and the git commit are written to <dir>/.wrangler/project-standard-staging-version for promote.
 $(call std_verb,$(1),deploy,deploy,Check build migrate then wrangler deploy then smoke for ENV staging or production)
 $(1)-deploy:
-	@$$(call std_remote_guard,$(1)) && $$(MAKE) --no-print-directory $(1)-check && $$(MAKE) --no-print-directory $(1)-build && $$(MAKE) --no-print-directory $(1)-migrate && { set -euo pipefail; \
+	@$$(call std_remote_guard,$(1)) && $(MAKE) --no-print-directory $(1)-check && $(MAKE) --no-print-directory $(1)-build && $(MAKE) --no-print-directory $(1)-migrate && { set -euo pipefail; \
 	log=$$$$(mktemp); trap 'rm -f "$$$$log"' EXIT; \
 	( cd $(2) && mkdir -p .wrangler && $$($(1)_SEC) exec --env $(ENV) -- $$($(1)_EXEC) wrangler deploy --env $(ENV) 2>&1 | tee "$$$$log" ); \
 	if [ "$(ENV)" = staging ]; then \
@@ -145,7 +146,7 @@ $(1)-deploy:
 
 $(call std_verb,$(1),preview,deploy,Upload a version with wrangler versions upload then smoke its preview URL)
 $(1)-preview:
-	@$$(call std_production_guard) && $$(MAKE) --no-print-directory $(1)-check && { set -euo pipefail; \
+	@$$(call std_production_guard) && $(MAKE) --no-print-directory $(1)-check && { set -euo pipefail; \
 	test "$(ENV)" = staging || test "$(ENV)" = production || { echo "$(1)-preview needs ENV=staging or ENV=production"; exit 1; }; \
 	log=$$$$(mktemp); trap 'rm -f "$$$$log"' EXIT; \
 	( cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- $$($(1)_EXEC) wrangler versions upload --env $(ENV) 2>&1 | tee "$$$$log" ); \
@@ -237,5 +238,5 @@ $(1)-clean:
 
 $(call std_verb,$(1),distclean,dev,Remove the build output and the installed packages of the Worker)
 $(1)-distclean: $(1)-clean
-	@rm -rf "$(2)/node_modules"
+	@$$(call std_node_distclean,$(2))
 endef

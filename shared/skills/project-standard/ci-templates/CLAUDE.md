@@ -2,7 +2,7 @@
 
 Reusable GitHub Actions workflows of the project standard, one per part kind, at
 `.github/workflows/<kind>.yml`, each with only `on: workflow_call`. Projects call them from their own
-`checks.yml` and `release.yml` with `uses: mayankgautam-me/ci-templates/.github/workflows/<kind>.yml@v1.16`.
+`checks.yml` and `release.yml` with `uses: mayankgautam-me/ci-templates/.github/workflows/<kind>.yml@v1.17`.
 README.md shows the calls.
 
 ## Where to change things
@@ -11,7 +11,7 @@ README.md shows the calls.
   `~/.workbench/shared/skills/project-standard/ci-templates/` in the workbench repository. Change the files
   there, never here; a change made only here is lost at the next publish.
 - Publishing a version: copy the source over this clone (`rsync -a --delete --exclude .git <source>/ ./`), commit it
-  on `main` as "v<version>", tag it `v<version>` (the skill's `templates/project/make/VERSION`, now `v1.16`) and push
+  on `main` as "v<version>", tag it `v<version>` (the skill's `templates/project/make/VERSION`, now `v1.17`) and push
   `main` and the tag. A published tag is never moved: projects on an older version (`@v1.15`, `@v1.14`, `@v1.13`, `@v1.12`, `@v1.11`, `@v1.10`, `@v1.9`, `@v1.8`, `@v1.7`, `@v1.6`, `@v1.5`, `@v1.4`, `@v1.3`, `@v1.2`, `@v1.1`, `@v1.0`) keep calling it until
   the skill's update mode moves their `uses:` lines to the new tag (`reference/standard.md` section 10).
 

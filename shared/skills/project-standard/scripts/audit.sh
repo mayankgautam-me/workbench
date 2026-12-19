@@ -12,7 +12,7 @@ SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
 readonly TPL_PROJECT="$SKILL_DIR/templates/project"
-readonly KINDS="zephyr espidf pio arm-gcc circuitpython silabs hardware altium mechanical cloud-worker web-pages app-flutter app-tauri app-xcode app-android docker go python"
+readonly KINDS="zephyr espidf pio arm-gcc circuitpython silabs hardware altium mechanical cloud-worker web-pages app-flutter app-tauri app-electron app-xcode app-android docker go laravel-go python js"
 # 3D and CAD models in Git LFS. Every project has a line for each of LFS_EXTS but wrl, which only a KiCad board (kind
 # hardware) needs (1.2: KiCad's VRML models).
 readonly LFS_EXTS="step stp wrl fcstd"
@@ -200,6 +200,7 @@ kind_docs() {
     altium) echo "bringup manufacturing library" ;;
     mechanical) echo "assembly" ;;
     cloud-worker) echo "api data" ;;
+    laravel-go) echo "api database" ;;
     app-*) echo "distribution" ;;
     docker | go | python) echo "usage" ;;
     *) : ;;
@@ -392,9 +393,9 @@ part_group() {
     zephyr | espidf | pio | arm-gcc | circuitpython | silabs) printf 'firmware' ;;
     hardware | altium) printf 'hardware' ;;
     mechanical) printf 'mechanical' ;;
-    cloud-worker | docker | go | python) printf 'cloud' ;;
+    cloud-worker | docker | go | laravel-go | python) printf 'cloud' ;;
     web-pages) printf 'web' ;;
-    app-flutter | app-tauri | app-xcode | app-android) printf 'app' ;;
+    app-flutter | app-tauri | app-electron | app-xcode | app-android) printf 'app' ;;
   esac
 }
 
@@ -413,6 +414,8 @@ if ((STANDARD == 1)); then
     pn=${PART_NAMES[$i]} pk=${PART_KINDS[$i]} pd=${PART_DIRS[$i]}
     i=$((i + 1))
     kind_known "$pk" || continue
+    # a js part is often a package of a workspace, which fixes its folder: it may be anywhere (1.17)
+    [[ $pk != js ]] || continue
     g=$(part_group_at "$pk" "$pd")
     same=0
     j=0
@@ -924,7 +927,7 @@ while ((i < ${#PART_NAMES[@]})); do
   pn=${PART_NAMES[$i]} pk=${PART_KINDS[$i]} pd=${PART_DIRS[$i]}
   i=$((i + 1))
   kind_known "$pk" || continue
-  case $pk in cloud-worker | web-pages | docker) deployable="$deployable $pn" ;; esac
+  case $pk in cloud-worker | web-pages | docker | laravel-go) deployable="$deployable $pn" ;; esac
   if [[ -d "$DIR/$pd" ]]; then
     for doc in README.md CHANGELOG.md; do
       [[ -f "$DIR/$pd/$doc" ]] || add warn docs "$pd/$doc" "missing (part $pn)" "$DOC_FIX"
@@ -1162,10 +1165,10 @@ if [[ -d $WF ]]; then
           "scaffold the workflows again (scaffold.sh <dir> --force, which keeps the existing files) or add a job that calls $pk.yml"
       fi
     done
-    # since v26 the tag of a cloud-worker or web-pages part deploys production before its Release: its release.yml job
+    # since v26 the tag of a cloud-worker or web-pages part (1.17: laravel-go too) deploys production before its Release: its release.yml job
     # passes confirm: production (the reusable workflow makes no Release without that deploy)
     case $pk in
-      cloud-worker | web-pages)
+      cloud-worker | web-pages | laravel-go)
         f="$WF/release.yml"
         [[ -f $f ]] || continue
         if ! awk -v job="  $pn-release:" '

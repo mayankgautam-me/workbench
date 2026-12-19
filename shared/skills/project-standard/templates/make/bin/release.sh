@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Versions, release notes and GitHub Releases of one part. make runs it from the project root.
 #
@@ -22,7 +22,7 @@
 #                      artifact. When the Release exists (another platform's job made it, or a retry), its name and notes
 #                      are updated and the assets uploaded with --clobber. Build lines ("### Builds", one "- platform: text"
 #                      per platform) are kept across updates; F, when given and present, holds this platform's line
-#                      ("ios: TestFlight build 42"). --notes-only (the Cloudflare kinds, cloud-worker and web-pages): the
+#                      ("ios: TestFlight build 42"). --notes-only (the kinds that release a deploy or nothing: cloud-worker, web-pages, laravel-go, js): the
 #                      Release carries the notes and no files, and D is not read.
 #   release.sh upload  the v8 name of create, same arguments: kept so existing callers still work
 #   release.sh push                                           push the branch, then each release tag (<part>-v<version>) on it
@@ -161,7 +161,8 @@ replace_file() {
 #   firmware kinds   VERSION (Zephyr VERSION_MAJOR/... format, or a plain first line), else version.txt
 #   hardware         VERSION, else the rev of the .kicad_pcb title block (bump then writes VERSION)
 #   altium, mechanical   VERSION (a revision, as hardware; the first bump creates it)
-#   go, docker, cloud-worker, web-pages   VERSION (plain; the first bump creates it)
+#   go, laravel-go, docker, cloud-worker, web-pages, js   VERSION (plain; the first bump creates it)
+#   app-electron     package.json "version"
 #   app-flutter      pubspec.yaml  version: x.y.z+build (bump also counts the build number up)
 #   app-tauri        src-tauri/tauri.conf.json "version" (or the package.json it points to); bump also sets the
 #                    [package] version of src-tauri/Cargo.toml, the "version" of package.json and, when it is
@@ -217,6 +218,14 @@ tauri_file() {
     */* | *.json) printf '%s\n' "$(dirname "$conf")/$v" ;;
     *) printf '%s\n' "$conf" ;;
   esac
+}
+
+# json_version FILE: the top-level "version" of a JSON file, found the way json_set_version finds it; empty when there is none.
+json_version() {
+  awk '
+    { s = $0; gsub(/"([^"\\]|\\.)*"/, "\"\"", s) }
+    !done && depth == 1 && /^[ \t]*"version":[ \t]*"[^"]*"/ { v = $0; sub(/^[ \t]*"version":[ \t]*"/, "", v); sub(/".*$/, "", v); print v; done = 1 }
+    { o = s; depth += gsub(/[{[]/, "", o); o = s; depth -= gsub(/[]}]/, "", o) }' "$1"
 }
 
 # json_set_version FILE VERSION: the top-level "version" of a JSON file (one key per line, as tauri.conf.json and
@@ -337,7 +346,7 @@ current_version() {
   local d f v=''
   d=$(pdir)
   case $OPT_KIND in
-    zephyr | espidf | pio | arm-gcc | circuitpython | silabs | go | docker | cloud-worker | web-pages | altium | mechanical)
+    zephyr | espidf | pio | arm-gcc | circuitpython | silabs | go | laravel-go | docker | cloud-worker | web-pages | js | altium | mechanical)
       f=$(plain_file)
       [[ -z $f ]] || v=$(read_plain "$f")
       ;;
@@ -359,6 +368,9 @@ current_version() {
     app-tauri)
       f=$(tauri_file)
       [[ -z $f || ! -f $f ]] || v=$(sed -nE 's/.*"version":[[:space:]]*"([^"]*)".*/\1/p' "$f" | sed -n 1p)
+      ;;
+    app-electron)
+      [[ ! -f $d/package.json ]] || v=$(json_version "$d/package.json")
       ;;
     app-android)
       f=$(gradle_file)
@@ -472,7 +484,7 @@ set_version() {
   local v=$1 d f code
   d=$(pdir)
   case $OPT_KIND in
-    zephyr | espidf | pio | arm-gcc | circuitpython | silabs | go | docker | cloud-worker | web-pages | hardware | altium | mechanical)
+    zephyr | espidf | pio | arm-gcc | circuitpython | silabs | go | laravel-go | docker | cloud-worker | web-pages | js | hardware | altium | mechanical)
       f=$(plain_file)
       if [[ -z $f ]]; then
         f="$d/VERSION"
@@ -502,6 +514,12 @@ set_version() {
       ;;
     app-tauri)
       tauri_set_version "$v"
+      ;;
+    app-electron)
+      f="$d/package.json"
+      [[ -f $f ]] || die "$OPT_PART: no $f"
+      json_set_version "$f" "$v" || die "$OPT_PART: no top-level \"version\" in $f: add \"version\": \"0.0.0\" first"
+      printf '%s\n' "$f"
       ;;
     app-android)
       f=$(gradle_file)
@@ -612,6 +630,7 @@ where_version() {
   case $OPT_KIND in
     app-flutter) echo "pubspec.yaml" ;;
     app-tauri) echo "src-tauri/tauri.conf.json" ;;
+    app-electron) echo "package.json" ;;
     app-android) echo "app/build.gradle.kts versionName" ;;
     app-xcode) echo "the marketing version" ;;
     python) echo "pyproject.toml" ;;

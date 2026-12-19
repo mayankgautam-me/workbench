@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Shared shell helpers for secrets.sh, cf.sh and the recipes in common.mk.
 # Source it:   . "$STD_BIN/lib.sh"
@@ -187,7 +187,7 @@ hdr() { printf '%s\n' "$(paint 1 dim "== $*")"; }
 
 # --- help (make help) ---
 
-STD_HELP_ORDER="setup dev test cloudflare secrets deploy ci firmware hardware app release project"
+STD_HELP_ORDER="setup dev test cloudflare laravel-cloud secrets deploy ci firmware hardware app release project"
 
 # std_local_help FILE   print `project|target|description` for the `## ` comments in make/local.mk:
 #   ## description          on the line above a target, or
@@ -282,7 +282,7 @@ STD_HOOK_MARK='# project-standard v[0-9][0-9.]* pre-commit hook'
 install_hook_body() {
   cat <<'HOOK'
 #!/usr/bin/env bash
-# project-standard v1.16 pre-commit hook (installed by `make hooks`; fast checks only)
+# project-standard v1.17 pre-commit hook (installed by `make hooks`; fast checks only)
 set -euo pipefail
 max_mb="${STD_MAX_FILE_MB:-5}"
 limit=$((max_mb * 1024 * 1024))

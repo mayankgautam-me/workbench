@@ -13,8 +13,8 @@
 # never runs a network command and never touches git: `git init`, `make setup` and `make secrets-init` are separate
 # steps.
 #
-# --production-only NAME marks a cloud-worker or web-pages part that has no staging: a push to main deploys nothing
-# for it (no deploy-staging). Every cloud-worker and web-pages part goes to production on its tag <part>-v<version>:
+# --production-only NAME marks a cloud-worker, web-pages or laravel-go part that has no staging: a push to main deploys
+# nothing for it (no deploy-staging). Every cloud-worker, web-pages and laravel-go part goes to production on its tag <part>-v<version>:
 # release.yml's <part>-release job deploys production, then makes the notes-only GitHub Release. A cloud-worker part
 # whose existing wrangler.jsonc has env.production but no env.staging is marked production-only without the option.
 #
@@ -26,21 +26,23 @@
 #
 # A part given without a dir goes in the folder of its kind (firmware/, hardware/, mechanical/, cloud/, web/, app/) when
 # it is the only part of that group, else in <folder>/<name>; explicit dirs are used as given. altium shares hardware/
-# with hardware, silabs firmware/ with the other firmware kinds.
+# with hardware, silabs firmware/ with the other firmware kinds. A js part without a dir goes in web/; a package of a
+# workspace keeps the folder the workspace gives it, so name its dir.
 #
 # Refuses a non-empty <dir> unless --force. With --force, managed files are (re)written and files
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.16
+readonly STD_VERSION=1.17
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
 readonly TPL_PROJECT="$SKILL_DIR/templates/project"
-readonly KINDS="zephyr espidf pio arm-gcc circuitpython silabs hardware altium mechanical cloud-worker web-pages app-flutter app-tauri app-xcode app-android docker go python"
+readonly KINDS="zephyr espidf pio arm-gcc circuitpython silabs hardware altium mechanical cloud-worker web-pages app-flutter app-tauri app-electron app-xcode app-android docker go laravel-go python js"
 readonly WRANGLER_VERSION="4.42.0"
 readonly TYPESCRIPT_VERSION="5.9.3"
 readonly VITEST_VERSION="3.2.4"
+readonly CLOUD_CLI_VERSION="0.8.17"
 readonly RUST_MISE='rust = { version = "1.90", components = "clippy,rustfmt" }'
 
 # ---------------------------------------------------------------------------------------------
@@ -68,7 +70,7 @@ usage: scaffold.sh <dir> --project NAME --part name:kind[:dir] [--part ...] [--p
        [--domain NAME=HOST ...] [--pages NAME ...]
                    [--port-base N] [--force]
 
---production-only NAME   a cloud-worker or web-pages part with no staging (repeat for several)
+--production-only NAME   a cloud-worker, web-pages or laravel-go part with no staging (repeat for several)
 --domain NAME=HOST       the production custom domain of a web-pages part (its only address)
 --pages NAME             a web-pages part on Cloudflare Pages instead of a Worker (only when asked for)
 
@@ -76,7 +78,8 @@ A part given without a dir goes in the folder of its kind (firmware/ hardware/ m
 the only part of that group, else in <folder>/<name>. An explicit dir is used as given.
 
 kinds: firmware zephyr espidf pio arm-gcc circuitpython silabs; hardware hardware altium; mechanical mechanical;
-       cloud cloud-worker web-pages; apps app-flutter app-tauri app-xcode app-android; services docker go python
+       cloud cloud-worker web-pages laravel-go; apps app-flutter app-tauri app-electron app-xcode app-android;
+       services docker go python; packages and front ends js
 EOF
 }
 
@@ -93,9 +96,9 @@ kind_group() {
     zephyr | espidf | pio | arm-gcc | circuitpython | silabs) printf 'firmware' ;;
     hardware | altium) printf 'hardware' ;;
     mechanical) printf 'mechanical' ;;
-    cloud-worker | docker | go | python) printf 'cloud' ;;
-    web-pages) printf 'web' ;;
-    app-flutter | app-tauri | app-xcode | app-android) printf 'app' ;;
+    cloud-worker | docker | go | laravel-go | python) printf 'cloud' ;;
+    web-pages | js) printf 'web' ;;
+    app-flutter | app-tauri | app-electron | app-xcode | app-android) printf 'app' ;;
   esac
 }
 
@@ -122,10 +125,13 @@ kind_tech() {
     web-pages) echo "static site on Cloudflare Pages: wrangler" ;;
     app-flutter) echo "Flutter app" ;;
     app-tauri) echo "Tauri desktop app: Rust, TypeScript" ;;
+    app-electron) echo "Electron desktop app: TypeScript, electron-builder or Forge" ;;
     app-xcode) echo "Swift / SwiftUI app: Xcode" ;;
     app-android) echo "Android app: Kotlin, Compose, Gradle" ;;
     docker) echo "container image and compose service: Docker buildx" ;;
     go) echo "Go service" ;;
+    laravel-go) echo "Laravel Go application on Laravel Cloud: Go, Postgres" ;;
+    js) echo "JavaScript package or front end: the scripts of its package.json" ;;
     python) echo "Python package or service: uv, ruff, pytest" ;;
   esac
 }
@@ -144,6 +150,7 @@ kind_brew() {
     app-android) printf '%s\n' 'cask "temurin@21"' 'cask "android-commandlinetools"' ;;
     docker) printf '%s\n' 'brew "docker"' 'brew "docker-buildx"' 'brew "docker-compose"' 'brew "hadolint"' ;;
     go) printf '%s\n' 'brew "golangci-lint"' ;;
+    laravel-go) printf '%s\n' 'brew "docker"' 'brew "docker-compose"' ;;
     *) : ;;
   esac
 }
@@ -158,8 +165,40 @@ kind_mise() {
     app-tauri) printf '%s\n' 'node = "22"' 'pnpm = "10"' "$RUST_MISE" ;;
     pio) printf '%s\n' 'python = "3.12"' 'uv = "0.9"' '"pipx:platformio" = "6"' ;;
     go) printf '%s\n' 'go = "1.25"' ;;
+    # Laravel Go needs Go 1.27; the Laravel Cloud CLI is an npm package and needs Node 22
+    laravel-go) printf '%s\n' 'go = "1.27"' "$(node_mise)" "\"npm:@laravel/cloud-cli\" = \"$CLOUD_CLI_VERSION\"" ;;
+    js | app-electron) printf '%s\n' "$(node_mise)" "$(js_pm_mise)" ;;
     *) : ;;
   esac
+}
+
+# js_pm_mise: the mise.toml line of the package manager of the js and app-electron parts: the one the project's lockfile
+# names (npm comes with Node), Bun for a new project.
+js_pm_mise() {
+  if has_lock bun.lock || has_lock bun.lockb; then bun_mise
+  elif has_lock pnpm-lock.yaml; then echo 'pnpm = "10"'
+  elif has_lock package-lock.json; then :
+  else bun_mise; fi
+}
+
+# bun_mise, node_mise: the version the project already pins in .bun-version or .node-version, else the standard's.
+bun_mise() { printf 'bun = "%s"\n' "$(pinned .bun-version 1)"; }
+node_mise() { printf 'node = "%s"\n' "$(pinned .node-version 22)"; }
+
+# pinned FILE DEFAULT: the version in FILE at the project root, when it is one; else DEFAULT.
+pinned() {
+  local v=''
+  [[ ! -f "$DEST/$1" ]] || IFS= read -r v <"$DEST/$1" || true
+  v=${v#v}
+  [[ $v =~ ^[0-9]+(\.[0-9]+)*$ ]] || v=$2
+  printf '%s' "$v"
+}
+
+# has_lock NAME: the project root or a part's folder holds the lockfile NAME.
+has_lock() {
+  local d
+  for d in . "${P_DIRS[@]}"; do [[ ! -f "$DEST/$d/$1" ]] || return 0; done
+  return 1
 }
 
 kind_ignore() {
@@ -176,10 +215,12 @@ kind_ignore() {
     web-pages) printf '%s\n' 'node_modules/' '.wrangler/' 'dist/' '.svelte-kit/' '.astro/' 'vite.config.*.timestamp-*' ;;
     app-flutter) printf '%s\n' '.dart_tool/' '.flutter-plugins' '.flutter-plugins-dependencies' 'build/' 'Pods/' ;;
     app-tauri) printf '%s\n' 'node_modules/' 'dist/' 'src-tauri/target/' 'src-tauri/gen/' '.svelte-kit/' 'vite.config.*.timestamp-*' ;;
+    app-electron) printf '%s\n' 'node_modules/' 'dist/' 'out/' '*.tsbuildinfo' 'vite.config.*.timestamp-*' ;;
+    js) printf '%s\n' 'node_modules/' 'dist/' '*.tsbuildinfo' 'vite.config.*.timestamp-*' ;;
     app-xcode) printf '%s\n' 'DerivedData/' 'xcuserdata/' '*.xcuserstate' 'build/' ;;
     app-android) printf '%s\n' '.gradle/' 'build/' 'local.properties' '.kotlin/' 'captures/' ;;
     docker) printf '%s\n' '.docker-cache/' ;;
-    go) printf '%s\n' '*.test' 'coverage.out' '__debug_bin*' ;;
+    go | laravel-go) printf '%s\n' '*.test' 'coverage.out' '__debug_bin*' ;;
     python) printf '%s\n' '__pycache__/' '.venv/' '.pytest_cache/' '.ruff_cache/' '.mypy_cache/' '*.egg-info/' ;;
   esac
 }
@@ -250,7 +291,38 @@ kind_settings() {
         echo "${p}_URL_production := https://$(web_host "$p")"
       fi
       ;;
+    app-electron)
+      echo "# the script that writes the installers (default: the first of dist, make, package) and the folders they land in"
+      echo "# ${p}_DIST := dist"
+      echo "# ${p}_OUT := release dist out/make"
+      ;;
+    js)
+      echo "# the scripts make $p-check runs, in order (default: check, else lint and typecheck; then test)"
+      echo "# ${p}_CHECK := lint typecheck test"
+      echo "# arguments for the dev script: a dev server that does not read PORT needs its flag"
+      echo "# ${p}_DEV_ARGS = --port \$(${p}_PORT)"
+      ;;
+    laravel-go)
+      echo "# the test database (a Postgres of the part's compose file); in CI the job has its own"
+      echo "# ${p}_TEST_DATABASE_URL := postgres://app:app@127.0.0.1:5432/app_test?sslmode=disable"
+      echo "# the compose file and the services dev and the tests start"
+      echo "# ${p}_COMPOSE := $d/compose.yaml"
+      echo "# ${p}_SERVICES := postgres"
+      echo "# Laravel Cloud: the application (default $PROJECT) and its environments (default staging and production)"
+      echo "# ${p}_CLOUD_APP := $PROJECT"
+      is_prod_only "$p" || echo "# ${p}_CLOUD_ENV_staging := staging"
+      echo "# ${p}_CLOUD_ENV_production := production"
+      echo "# its public URL per environment: smoke checks it after every deploy"
+      is_prod_only "$p" || echo "# ${p}_URL_staging := https://staging.example.com"
+      echo "# ${p}_URL_production := https://example.com"
+      ;;
     *) : ;;
+  esac
+  case $k in
+    js | app-electron | laravel-go)
+      echo "# more folders whose change runs the CI job of $p: the workspace packages it uses (scaffold reads it for the workflows)"
+      echo "# ${p}_CI_PATHS := <folder> <folder>"
+      ;;
   esac
   if is_prod_only "$p"; then
     echo "# $p is production-only (no staging): make $p-deploy ENV=production CONFIRM=production deploys it"
@@ -266,7 +338,7 @@ kind_settings() {
       ;;
   esac
   case $k in
-    cloud-worker | web-pages | go | python)
+    cloud-worker | web-pages | go | laravel-go | python | js)
       echo "# dev port of $p: PORT_BASE + $PORT_OFFSET"
       echo "${p}_PORT_OFFSET := $PORT_OFFSET"
       PORT_OFFSET=$((PORT_OFFSET + 1))
@@ -319,6 +391,21 @@ kind_tasks() {
       echo "- [ ] Dockerfile and compose.yaml in $d {#$p-create}"
       echo "- [ ] make $p-build builds the image {#$p-first-build}"
       ;;
+    laravel-go)
+      echo "- [ ] Laravel Go application created in $d {#$p-create}"
+      echo "- [ ] make $p-check passes against the test database {#$p-first-check}"
+      echo "- [ ] Application and environments created on Laravel Cloud, with push-to-deploy off (see $d/README.md) {#$p-cloud}"
+      echo "- [ ] Laravel Cloud API token stored with make lc-login {#$p-token}"
+      if is_prod_only "$p"; then
+        echo "- [ ] First production deploy with make $p-deploy ENV=production CONFIRM=production {#$p-first-deploy}"
+      else
+        echo "- [ ] First staging deploy with make deploy ENV=staging PART=$p {#$p-first-deploy}"
+      fi
+      ;;
+    js)
+      echo "- [ ] package.json with check (or lint and typecheck), test and build scripts in $d {#$p-create}"
+      echo "- [ ] make $p-check passes {#$p-first-check}"
+      ;;
     go)
       echo "- [ ] Go module created in $d {#$p-create}"
       echo "- [ ] make $p-check passes {#$p-first-check}"
@@ -342,6 +429,7 @@ kind_docs() {
     altium) echo "bringup manufacturing library" ;;
     mechanical) echo "assembly" ;;
     cloud-worker) echo "api data" ;;
+    laravel-go) echo "api database" ;;
     app-*) echo "distribution" ;;
     docker | go | python) echo "usage" ;;
     *) : ;;
@@ -358,6 +446,7 @@ doc_title() {
     assembly) echo "Assembly" ;;
     api) echo "API" ;;
     data) echo "Data" ;;
+    database) echo "Database" ;;
     distribution) echo "Distribution" ;;
     usage) echo "Usage" ;;
     library) echo "Library" ;;
@@ -374,6 +463,7 @@ doc_what() {
     assembly) echo "parts, fasteners, assembly order, printing and machining notes" ;;
     api) echo "endpoints, authentication, errors" ;;
     data) echo "D1 tables, KV keys, R2 layout, migrations" ;;
+    database) echo "tables, migrations, backup and restore" ;;
     distribution) echo "bundle ids, signing, stores, OTA channel, permissions" ;;
     usage) echo "CLI or service usage, configuration, environment" ;;
     library) echo "the shared Altium library: its submodule, adding a part, the library check" ;;
@@ -391,16 +481,19 @@ kind_runs_on() {
     web-pages) echo "Cloudflare Pages" ;;
     app-flutter) echo "phones, tablets and desktops (Flutter)" ;;
     app-tauri) echo "desktops, and phones where built for them (Tauri)" ;;
+    app-electron) echo "desktops (Electron)" ;;
     app-xcode) echo "iPhone, iPad or Mac" ;;
     app-android) echo "Android phones and tablets" ;;
     docker) echo "a container host (the image is in GitHub Container Registry, ghcr.io)" ;;
     go) echo "a server or the user's machine (Go binary)" ;;
+    laravel-go) echo "Laravel Cloud" ;;
+    js) echo "inside the parts that use it, or a browser" ;;
     python) echo "a server or the user's machine (Python)" ;;
   esac
 }
 
 is_deployable_kind() {
-  case $1 in cloud-worker | web-pages | docker) return 0 ;; esac
+  case $1 in cloud-worker | web-pages | docker | laravel-go) return 0 ;; esac
   return 1
 }
 
@@ -504,6 +597,32 @@ readme_build() {
     docker)
       echo "Put the \`Dockerfile\` (and \`compose.yaml\` for \`make dev\`) here. \`make $p-build\` builds it for amd64"
       echo "and arm64, \`make $p-release\` pushes it."
+      ;;
+    app-electron)
+      echo "Create it here (\`npm create electron-vite\`, \`create-electron-app\` or by hand), then use \`make $p-dev\` and"
+      echo "\`make $p-build\` from the project root: they run the scripts of \`package.json\` with the package manager of its"
+      echo "lockfile. The script that writes the installers is \`dist\`, \`make\` or \`package\`, else name it in"
+      echo "\`${p}_DIST\`. With Bun, name \`electron\` in \`trustedDependencies\`, or its binary is not downloaded."
+      echo "The packaging output goes to \`dist/\` or \`release/\`, not \`release/<version>/\`: make keeps the release files there."
+      ;;
+    laravel-go)
+      echo "Create the Laravel Go application here (its \`go.mod\` requires \`go.laravel.com\`), and a \`compose.yaml\` with its"
+      echo "\`postgres\` service (with a healthcheck). \`make $p-dev\` starts the services and runs the app with the local"
+      echo "secrets; \`make $p-check\` runs gofmt, go vet and \`go test -race\` against \`${p}_TEST_DATABASE_URL\`."
+      echo
+      echo "Laravel Cloud builds it from the repository. Once, in its dashboard:"
+      echo
+      echo "1. create the application from this repository, with the root directory \`$d\` and an environment per \`ENV\`"
+      echo "   (names in \`${p}_CLOUD_APP\` and \`${p}_CLOUD_ENV_<env>\`)"
+      echo "2. set the deploy command \`./app migrate --force\`: only the root directory is there at that point, so it cannot"
+      echo "   call a script above \`$d\`"
+      echo "3. turn push-to-deploy off: the workflows deploy, after the checks"
+      echo "4. attach the database, and make an API token for \`make lc-login\`"
+      ;;
+    js)
+      echo "\`make $p-dev\`, \`make $p-check\`, \`make $p-test\` and \`make $p-build\` run the scripts of \`package.json\` with the"
+      echo "package manager of the lockfile (this folder's, or the project root's when this is a package of a workspace);"
+      echo "\`make $p-run SCRIPT=<name>\` runs any other one."
       ;;
     go)
       echo "Create the module here with \`go mod init <module>\`, then \`make $p-check\` runs gofmt, go vet and"
@@ -622,6 +741,16 @@ readme_config() {
     app-*)
       echo "Signing keys and store credentials are in the secrets repo (names in \`secrets.schema\`), never here."
       ;;
+    js)
+      echo "\`${p}_CHECK\`, \`${p}_DEV_ARGS\` and \`${p}_OUT\` in \`make/project.mk\`, when the scripts have other names or places"
+      echo "than the standard expects. \`${p}_CI_PATHS\` names the folders of the workspace packages it uses."
+      ;;
+    laravel-go)
+      echo "Locally the settings come from the environment: secrets through \`secrets.schema\` (\`make dev\` loads them)."
+      echo "On Laravel Cloud, a row marked \`lc\` in \`secrets.schema\` is set by \`make $p-secrets ENV=<env>\` and used from the"
+      echo "next deploy; what Laravel Cloud sets itself (\`DATABASE_URL\` of an attached database) is not a row."
+      echo "\`${p}_URL_<env>\` in \`make/project.mk\` is the address the smoke test checks."
+      ;;
     docker | go | python)
       echo "Settings come from the environment: secrets through \`secrets.schema\` (\`make dev\` loads them),"
       echo "the rest as \`${p}_*\` variables in \`make/project.mk\`."
@@ -639,10 +768,14 @@ readme_release() {
   echo
   echo "\`$p-bump\` sets the version in $(version_source "$k" "$d"), moves the Unreleased notes under it, commits them and"
   case $k in
-    cloud-worker | web-pages)
+    cloud-worker | web-pages | laravel-go)
       echo "tags \`$p-v<version>\`; it pushes nothing. Pushing the tag deploys production: the tag's workflow"
       echo "(.github/workflows/release.yml) checks, builds and runs \`make $p-deploy ENV=production CONFIRM=production\`,"
       echo "then creates the GitHub Release \"$p <version>\" with those notes and no files, so a Release is what is live."
+      ;;
+    js)
+      echo "tags \`$p-v<version>\`; it pushes nothing. The tag's workflow (.github/workflows/release.yml) checks and builds it,"
+      echo "then creates the GitHub Release \"$p <version>\" with those notes and no files."
       ;;
     altium)
       echo "tags \`$p-v<version>\`; it pushes nothing. No workflow makes this part's GitHub Release \"$p <version>\"."
@@ -663,10 +796,14 @@ readme_release() {
         echo "Set \`OTA_BUCKET\` in \`make/project.mk\` and scaffold the workflows again to publish."
       fi
       ;;
+    app-electron)
+      echo "The installers are built on Linux and Windows runners; the macOS ones on a Mac with"
+      echo "\`make $p-github-release FORCE=1\`, or in CI with the repository variable \`MACOS_CI\` set to \`true\`."
+      ;;
     app-*)
       echo "Store publishing stays manual, $manual."
       ;;
-    cloud-worker | web-pages)
+    cloud-worker | web-pages | laravel-go)
       if is_prod_only "$p"; then
         echo "A push to main deploys nothing (production-only: no staging)."
       else
@@ -700,6 +837,7 @@ version_source() {
   case $1 in
     app-flutter) echo "\`$2/pubspec.yaml\`" ;;
     app-tauri) echo "\`$2/src-tauri/tauri.conf.json\`, \`$2/src-tauri/Cargo.toml\` and \`$2/package.json\`" ;;
+    app-electron) echo "\`$2/package.json\`" ;;
     app-android) echo "\`$2/app/build.gradle.kts\` (versionName)" ;;
     app-xcode) echo "the Xcode project (agvtool)" ;;
     python) echo "\`$2/pyproject.toml\`" ;;
@@ -928,8 +1066,11 @@ _What changed in each revision; the details are in the CHANGELOG._
 EOF
       ;;
     api)
+      # shellcheck disable=SC2016 # the backticks are Markdown
+      local svc=Worker health='| GET | /health | none | | `{ ok, environment }` |'
+      [[ $k != laravel-go ]] || { svc=application; health='| GET | /up | none | | 200 when the app is up |'; }
       cat <<EOF
-_The HTTP interface of this Worker. A change here is a CHANGELOG entry._
+_The HTTP interface of this $svc. A change here is a CHANGELOG entry._
 
 ## Base URLs
 
@@ -947,7 +1088,7 @@ _How a client authenticates (tokens, sessions, device keys) and which endpoints 
 
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
-| GET | /health | none | | \`{ ok, environment }\` |
+$health
 
 ## Errors
 
@@ -988,7 +1129,68 @@ running version._
 _What \`make cf-backup\` covers, how long data is kept, how to restore._
 EOF
       ;;
+    database)
+      cat <<EOF
+_What this application stores in its database, and how that changes._
+
+## Tables
+
+_Per table: columns, keys and indexes, who writes it._
+
+## Other storage
+
+_Files in object storage, caches and queues: what is in each and for how long._
+
+## Migrations
+
+_How a schema change ships: the deploy command \`./app migrate --force\` runs on Laravel Cloud with every deploy, before
+the new version takes over. A migration must work with the version that is still running._
+
+## Backup and restore
+
+_\`make $p-backup ENV=<env>\` takes a snapshot of the cluster \`${p}_CLOUD_DB_<env>\`, kept on Laravel Cloud; how often,
+how long it is kept, and the restore steps._
+EOF
+      ;;
     distribution)
+      if [[ $k == app-electron ]]; then
+        cat <<EOF
+_How this app reaches users. Keys and passwords live in the secrets repo, never here._
+
+## Identifiers
+
+_Bundle id / app id, app name, team or developer account._
+
+## Permissions
+
+_Each OS permission the app asks for, why, and the text shown to the user._
+
+## Release files (GitHub Release)
+
+_The matrix is fixed by the standard (reference/standard.md 4.12); \`make $p-github-release\` on the tag
+\`$p-v<version>\` does the rest, run by .github/workflows/release.yml. A format the packaging config does not make is
+not in the Release._
+
+| Platform | Built where | Files in the Release |
+|---|---|---|
+| macos | the Mac: \`make $p-github-release FORCE=1\`, or CI with \`MACOS_CI\` | \`.dmg\`, \`.zip\` |
+| linux-amd64, linux-arm64 | the tag workflow, Linux runners | \`.AppImage\`, \`.deb\`, \`.rpm\` |
+| windows-x64, windows-arm64 | the tag workflow, Windows runners | \`.exe\`, \`.msi\` |
+
+Each platform writes \`SHA256SUMS-<platform>\`; the jobs add their files to the same Release.
+
+## Signing and notarisation
+
+_macOS: signed with the Developer ID of the keychain, notarised with the key file \`appstore-api-key\`, \`APPLE_API_KEY\`
+and \`APPLE_API_ISSUER\`. Windows: the key file \`windows-codesign\` and \`WINDOWS_CERT_PASSWORD\` (staging). Without them
+the build is unsigned, and says so._
+
+## Updates
+
+_How users get a new version, the minimum supported version, and update prompts._
+EOF
+        return 0
+      fi
       cat <<EOF
 _How this app reaches users. Keys and passwords live in the secrets repo, never here._
 
@@ -1234,6 +1436,10 @@ project_docs() {
     printf '## Rollback\n\n'
     printf '_How to go back: `make versions ENV=production`, `make rollback ENV=production CONFIRM=production`,\n'
     printf 'and what a rollback does not undo (migrations, data)._\n\n'
+    if has_kind laravel-go; then
+      printf 'Laravel Cloud has no rollback: revert the commit and deploy it (`make rollback` says how). Its database:\n'
+      printf '`make <part>-backup ENV=production` takes a snapshot that stays on Laravel Cloud.\n\n'
+    fi
     printf '## Backup and restore\n\n'
     printf '_What is backed up (`make cf-backup ENV=production` for Cloudflare data), where, how often, and the\n'
     printf 'restore steps._\n\n'
@@ -1504,6 +1710,15 @@ user_config() {
   fi
 }
 
+# has_kind KIND...   true when a part in PARTS has one of the kinds.
+has_kind() {
+  local k
+  for k in "$@"; do
+    grep -Fxq -- "$k" <<<"$USED_KINDS" && return 0
+  done
+  return 1
+}
+
 # is_prod_only PART: the part has no staging (--production-only, or found so in its wrangler.jsonc).
 is_prod_only() {
   case " $PROD_ONLY " in *" $1 "*) return 0 ;; esac
@@ -1539,7 +1754,9 @@ project_mk_value() {
 project_mk_words() {
   local pm="$DEST/make/project.mk"
   [[ -f $pm ]] || return 0
-  sed -n "s/^[[:space:]]*${1}[[:space:]]*[:?]*=\\([^#]*\\).*/\\1/p" "$pm" | tail -n 1 | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
+  # a value may go on over several lines that end in a backslash
+  awk '{ if (sub(/\\$/, " ")) { l = l $0; next } print l $0; l = "" } END { if (l != "") print l }' "$pm" |
+    sed -n "s/^[[:space:]]*${1}[[:space:]]*[:?]*=\\([^#]*\\).*/\\1/p" | tail -n 1 | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
 }
 
 # ci_project: the repository of the reusable workflows (owner/name), independent of GITHUB_OWNER: CI_TEMPLATES_REPO
@@ -1586,6 +1803,8 @@ fw_publishes() {
 
 ci_has_production() {
   case $1 in
+    app-electron) return 1 ;; # no store: its installers are the files of the GitHub Release
+    laravel-go) return 0 ;;
     zephyr | espidf | pio | arm-gcc | circuitpython | silabs | cloud-worker | web-pages | app-*) return 0 ;;
   esac
   return 1
@@ -1602,12 +1821,14 @@ ci_key() { printf '%s\n' "${1//-/_}"; }
 # shellcheck disable=SC2016 # the ${{ }} expressions are for GitHub to expand
 ci_secrets() {
   local kind=$1 mode=${2:-}
+  # js deploys nothing and signs nothing: no secret in any workflow (1.17)
+  [[ $kind != js ]] || return 0
   # checks.yml (mode ci) passes a secret only where a push needs it (1.16): app-flutter's check and build read none
   # (its publish runs on a tag), and the Cloudflare kinds deploy staging on a push to main only.
   if [[ $mode == ci ]]; then
     case $kind in
-      app-flutter) return 0 ;;
-      cloud-worker | web-pages)
+      app-flutter | app-electron) return 0 ;;
+      cloud-worker | web-pages | laravel-go)
         echo "    secrets:"
         echo "      SECRETS_DEPLOY_KEY: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SECRETS_DEPLOY_KEY || '' }}"
         echo "      SOPS_AGE_KEY: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SOPS_AGE_KEY || '' }}"
@@ -1625,6 +1846,15 @@ ci_secrets() {
   if [[ $1 == altium ]]; then
     echo '      ALTIUM_LIBRARY_DEPLOY_KEY: ${{ secrets.ALTIUM_LIBRARY_DEPLOY_KEY }}'
   fi
+}
+
+# ci_paths_check: every <part>_CI_PATHS is valid, before a file is written.
+ci_paths_check() {
+  local i=0
+  while ((i < n)); do
+    ci_paths "$i" >/dev/null || exit 1
+    i=$((i + 1))
+  done
 }
 
 # ci_job MODE PART KIND DIR: one job of a part. MODE is ci (every push and pull request: check and build, the job
@@ -1668,14 +1898,22 @@ ci_job() {
   if [[ $mode == production ]]; then
     printf "      confirm: \${{ inputs.confirm }}\\n"
   fi
-  # the Cloudflare kinds: the part's tag deploys production (this job runs only on that tag), then makes the Release
+  # the Cloudflare and Laravel Cloud kinds: the part's tag deploys production (this job runs only on that tag), then makes the Release
   if [[ $mode == release ]]; then
     case $k in
-      cloud-worker | web-pages) printf '      confirm: production\n' ;;
+      cloud-worker | web-pages | laravel-go) printf '      confirm: production\n' ;;
     esac
   fi
+  # the packages of the workspace the part uses (<part>_CI_PATHS): their Git LFS files come along (1.17)
   case $k in
-    cloud-worker | web-pages)
+    js | app-electron | laravel-go)
+      local lp='' w
+      for w in $(project_mk_words "${p}_CI_PATHS"); do lp="$lp${lp:+,}${w%/}/**"; done
+      [[ -z $lp ]] || printf "      lfs_paths: '%s'\\n" "$lp"
+      ;;
+  esac
+  case $k in
+    cloud-worker | web-pages | laravel-go)
       if is_prod_only "$p"; then printf '      production_only: true\n'; else printf '      production_only: false\n'; fi
       ;;
   esac
@@ -1697,7 +1935,7 @@ ci_job() {
   # a push to main deploys staging (a production-only part: nothing)
   if [[ $mode == ci ]]; then
     case $k in
-      cloud-worker | web-pages | docker)
+      cloud-worker | web-pages | docker | laravel-go)
         printf "      deploy_staging: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n"
         ;;
     esac
@@ -1739,12 +1977,32 @@ ci_tag_job() {
 EOF
 }
 
+# ci_paths INDEX: what a part's CI job watches, quoted for the changes job: its folder, the folders of <part>_CI_PATHS, and
+# for a part with a package.json the package manager's files at the project root (a workspace's lockfile).
+ci_paths() {
+  local p=${P_NAMES[$1]} k=${P_KINDS[$1]} w out
+  out="'${P_DIRS[$1]}'"
+  for w in $(project_mk_words "${p}_CI_PATHS"); do
+    [[ $w =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $w != *..* ]] || die "${p}_CI_PATHS: '$w' must be a folder of the project"
+    out="$out '${w%/}'"
+  done
+  case $k in
+    js | app-electron | app-tauri | cloud-worker | web-pages)
+      for w in package.json bun.lock bun.lockb bunfig.toml pnpm-lock.yaml pnpm-workspace.yaml package-lock.json .npmrc; do
+        [[ ! -f "$DEST/$w" ]] || out="$out '$w'"
+      done
+      ;;
+  esac
+  printf '%s' "$out"
+}
+
 # ci_changes: the changes job of checks.yml. Each part's output is true when the run changed its folder, make/, the
-# Makefile, mise.toml or the workflows. Everything runs when there is no base to compare (a new branch's first push,
+# Makefile, mise.toml or the workflows; also a folder of <part>_CI_PATHS (the workspace packages it uses), and for a part
+# with a package.json the package manager's files at the project root (1.17). Everything runs when there is no base to compare (a new branch's first push,
 # a manual run).
 # shellcheck disable=SC2016 # the ${{ }} expressions and $GITHUB_OUTPUT are for GitHub and the shell at run time
 ci_changes() {
-  local i=0 k
+  local i=0 k paths
   echo "  changes:"
   echo "    runs-on: \${{ vars.STD_RUNNER || 'ubuntu-24.04' }}"
   echo "    outputs:"
@@ -1772,12 +2030,15 @@ ci_changes() {
             files=$(git diff --name-only "$BASE" HEAD)
           fi
           changed() {
-            local dir=$1 f
+            local f p
             if ((all == 1)); then return 0; fi
             while IFS= read -r f; do
               case $f in
-                "$dir"/* | make/* | Makefile | mise.toml | .github/workflows/*) return 0 ;;
+                make/* | Makefile | mise.toml | .github/workflows/*) return 0 ;;
               esac
+              for p in "$@"; do
+                case $f in "$p" | "$p"/*) return 0 ;; esac
+              done
             done <<<"$files"
             return 1
           }
@@ -1787,7 +2048,9 @@ EOF
   i=0
   while ((i < n)); do
     k=$(ci_key "${P_NAMES[$i]}")
-    printf "            if changed '%s'; then echo '%s=true'; else echo '%s=false'; fi\n" "${P_DIRS[$i]}" "$k" "$k"
+    # assigned first, so a bad path stops the scaffold
+    paths=$(ci_paths "$i") || exit 1
+    printf "            if changed %s; then echo '%s=true'; else echo '%s=false'; fi\n" "$paths" "$k" "$k"
     i=$((i + 1))
   done
   echo '          } >>"$GITHUB_OUTPUT"'
@@ -2118,7 +2381,7 @@ while ((i < ${#P_NAMES[@]})); do
 done
 FIRST_PART=${P_NAMES[0]}
 
-# production-only parts: named with --production-only (a cloud-worker or web-pages part), or a cloud-worker part
+# production-only parts: named with --production-only (a cloud-worker, web-pages or laravel-go part), or a cloud-worker part
 # whose existing wrangler.jsonc declares env.production and no env.staging (read after DEST is known, below)
 for spec in ${PROD_SPECS[@]+"${PROD_SPECS[@]}"}; do
   found=''
@@ -2129,8 +2392,8 @@ for spec in ${PROD_SPECS[@]+"${PROD_SPECS[@]}"}; do
   done
   [[ -n $found ]] || die "--production-only $spec: no part named '$spec'"
   case $found in
-    cloud-worker | web-pages) ;;
-    *) die "--production-only $spec: only cloud-worker and web-pages parts have staging and production" ;;
+    cloud-worker | web-pages | laravel-go) ;;
+    *) die "--production-only $spec: only cloud-worker, web-pages and laravel-go parts have staging and production" ;;
   esac
   is_prod_only "$spec" || PROD_ONLY="$PROD_ONLY $spec"
 done
@@ -2295,9 +2558,21 @@ fi
 
 if [[ ! -e "$DEST/mise.toml" ]]; then
   render "$TPL_PROJECT/mise.toml" "$DEST/mise.toml"
-  for k in $USED_KINDS; do kind_mise "$k"; done | awk '!seen[$0]++' >>"$DEST/mise.toml"
+  # one line per tool: laravel-go first, its Go is the newer one; then Bun when a lockfile of another kind's part needs it
+  {
+    if has_kind laravel-go; then kind_mise laravel-go; fi
+    for k in $USED_KINDS; do kind_mise "$k"; done
+    if has_lock bun.lock || has_lock bun.lockb; then bun_mise; fi
+  } | awk 'NF && !seen[$1]++' >>"$DEST/mise.toml"
 else
   note "kept existing mise.toml"
+  missing=$({
+    if has_kind laravel-go; then kind_mise laravel-go; fi
+    for k in $USED_KINDS; do kind_mise "$k"; done
+  } | awk 'NF && !seen[$1]++' | while IFS= read -r l; do
+    grep -Fq -- "${l%% =*}" "$DEST/mise.toml" || printf ' %s,' "$l"
+  done)
+  [[ -z $missing ]] || note "mise.toml does not pin what these parts need:${missing%,}"
 fi
 
 # gitignore_required: the lines the standard needs in every project's .gitignore, appended when missing (never removed
@@ -2386,15 +2661,6 @@ else
   note "kept existing .gitignore"
 fi
 
-# has_kind KIND...   true when a part in PARTS has one of the kinds.
-has_kind() {
-  local k
-  for k in "$@"; do
-    grep -Fxq -- "$k" <<<"$USED_KINDS" && return 0
-  done
-  return 1
-}
-
 if [[ -n $(gitattributes_required) ]] && ((ga_existed == 1)); then
   note "added the .gitattributes lines of the project's kinds (*.wrl, *.FCStd, Altium's documents) at its end"
 fi
@@ -2403,23 +2669,29 @@ fi
 schema_row() { printf '%-22s %-26s %-14s %-5s %s\n' "$@"; }
 
 # app_secret_rows   the secrets.schema rows of the app kinds in PARTS, each written only for the kinds that read it:
-#   APPLE_SIGNING_IDENTITY, APPLE_API_KEY, APPLE_API_ISSUER   app-tauri (macOS signing and notarisation, std_apple_prefix)
-#   appstore-api-key        app-tauri (notarisation, TestFlight), app-flutter and app-xcode (TestFlight / App Store)
+#   APPLE_SIGNING_IDENTITY   app-tauri (macOS signing, std_apple_prefix)
+#   APPLE_API_KEY, APPLE_API_ISSUER   app-tauri and app-electron (macOS notarisation, std_apple_prefix)
+#   appstore-api-key        app-tauri (notarisation, TestFlight), app-electron (notarisation), app-flutter and app-xcode (TestFlight / App Store)
 #   play-service-account    app-tauri, app-flutter, app-android (CHANNEL=play / TARGET=appbundle uploads)
 #   android-keystore        app-android (its release build)
 #   android-upload-keystore app-flutter (the Play bundle of make <part>-release, 1.10; Tauri Android is not signed by the helper)
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD   app-android and app-flutter
-#   windows-codesign, WINDOWS_CERT_PASSWORD   app-tauri (sign-windows.sh in the CI Windows job)
+#   windows-codesign, WINDOWS_CERT_PASSWORD   app-tauri (sign-windows.sh in the CI Windows job), app-electron (WIN_CSC_LINK)
 app_secret_rows() {
   local asc
+  local mac=Tauri
+  if has_kind app-electron; then if has_kind app-tauri; then mac='Tauri and Electron'; else mac=Electron; fi; fi
   if has_kind app-tauri; then
     schema_row APPLE_SIGNING_IDENTITY production app no "optional: the Developer ID identity of the Tauri macOS build (signed when set, unsigned without it)"
-    schema_row APPLE_API_KEY production app no "optional: App Store Connect key id (Tauri macOS notarisation; the key file is appstore-api-key)"
-    schema_row APPLE_API_ISSUER production app no "optional: App Store Connect issuer id (Tauri macOS notarisation)"
   fi
-  if has_kind app-tauri app-flutter app-xcode; then
-    asc="the App Store Connect upload (TestFlight) of make <part>-release"
-    if has_kind app-tauri; then asc="$asc and the Tauri macOS notarisation"; fi
+  if has_kind app-tauri app-electron; then
+    schema_row APPLE_API_KEY production app no "optional: App Store Connect key id ($mac macOS notarisation; the key file is appstore-api-key)"
+    schema_row APPLE_API_ISSUER production app no "optional: App Store Connect issuer id ($mac macOS notarisation)"
+  fi
+  if has_kind app-tauri app-electron app-flutter app-xcode; then
+    asc=''
+    if has_kind app-tauri app-flutter app-xcode; then asc="the App Store Connect upload (TestFlight) of make <part>-release"; fi
+    if has_kind app-tauri app-electron; then asc="$asc${asc:+ and }the $mac macOS notarisation"; fi
     schema_row appstore-api-key keys app no "optional: the App Store Connect API key (.p8) for $asc, handed over as a temp file"
   fi
   if has_kind app-tauri app-flutter app-android; then
@@ -2437,9 +2709,9 @@ app_secret_rows() {
     schema_row ANDROID_KEY_ALIAS production app no "optional: the key alias in the Android keystore (read by build.gradle.kts)"
     schema_row ANDROID_KEY_PASSWORD production app no "optional: password of the key in the Android keystore (read by build.gradle.kts)"
   fi
-  if has_kind app-tauri; then
+  if has_kind app-tauri app-electron; then
     schema_row windows-codesign keys ci no "optional: the Windows code-signing certificate (PFX); the Windows build is unsigned without it"
-    schema_row WINDOWS_CERT_PASSWORD staging ci no "optional: password of windows-codesign (read by sign-windows.sh in CI)"
+    schema_row WINDOWS_CERT_PASSWORD staging ci no "optional: password of windows-codesign (read by the Windows build in CI)"
   fi
   return 0
 }
@@ -2465,6 +2737,11 @@ access_rows() {
   schema_row CF_ACCESS_CLIENT_SECRET "$envs" auth,ci no "the Cloudflare Access service token's secret (make <part>-access stores it)"
 }
 
+# laravel_rows: the Laravel Cloud API token (1.17): one per project, so both environments hold it, as with Cloudflare's.
+laravel_rows() {
+  schema_row LARAVEL_CLOUD_TOKEN staging,production auth,ci no "the Laravel Cloud API token (make lc-login stores it; made in the organisation's settings there)"
+}
+
 if [[ ! -e "$DEST/secrets.schema" ]]; then
   render "$TPL_PROJECT/secrets.schema" "$DEST/secrets.schema"
   if access_configured; then access_rows >>"$DEST/secrets.schema"; fi
@@ -2475,6 +2752,7 @@ if [[ ! -e "$DEST/secrets.schema" ]]; then
       printf '%-22s %-26s %-14s %-5s %s\n' CLOUDFLARE_ACCOUNT_ID common auth,ci no "Cloudflare account id"
     } >>"$DEST/secrets.schema"
   fi
+  if has_kind laravel-go; then laravel_rows >>"$DEST/secrets.schema"; fi
   # the app kinds: each signing, notarisation and store name is written only when a kind in PARTS reads it
   # (app_secret_rows). All are optional: without them the build is unsigned or the upload is not possible, and
   # the release helper says so.
@@ -2494,11 +2772,17 @@ else
     access_rows >>"$DEST/secrets.schema"
     note "secrets.schema: added CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (a part has Cloudflare Access settings; make <part>-access stores them)"
   fi
+  # Laravel Cloud (1.17): its token row is appended when missing
+  if has_kind laravel-go && ! grep -Eq '^[[:space:]]*LARAVEL_CLOUD_TOKEN[[:space:]]' "$DEST/secrets.schema"; then
+    laravel_rows >>"$DEST/secrets.schema"
+    note "secrets.schema: added LARAVEL_CLOUD_TOKEN (make lc-login stores it)"
+  fi
   if has_kind silabs && ! grep -Eq '^[[:space:]]*silabs-m4[[:space:]]' "$DEST/secrets.schema"; then
     note "secrets.schema has no silabs-m4 row (the silabs image signing key, used with <part>_SIGN := 1): add it as in reference/standard.md, section 5"
   fi
 fi
 
+ci_paths_check
 # the workflows are written when missing (an existing one is kept, as the other project files are)
 for wf in checks release; do
   if [[ -e "$DEST/.github/workflows/$wf.yml" ]]; then

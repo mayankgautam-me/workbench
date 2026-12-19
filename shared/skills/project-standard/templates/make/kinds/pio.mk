@@ -1,4 +1,4 @@
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind pio: a PlatformIO firmware part (platformio.ini in the part dir).
 #
@@ -458,10 +458,10 @@ $(1)-provision:
 
 $(call std_verb,$(1),release,release,Image of PIO_ENV to the OTA store as ver and latest with ENV= and PROMOTE=1 for stable)
 $(1)-release:
-	@if [ -z "$$(strip $$($(1)_OTA_BUCKET))" ]; then echo "> $(1): no OTA bucket (no Cloudflare in this project): firmware publish skipped"; exit 0; fi; if $$(call std_fw_tag_ok,$(1)); then $$(MAKE) --no-print-directory $(1)-release-run; else echo "$(1): tag $$$$CI_COMMIT_TAG is not a $(1) release, nothing to do"; fi
+	@if [ -z "$$(strip $$($(1)_OTA_BUCKET))" ]; then echo "> $(1): no OTA bucket (no Cloudflare in this project): firmware publish skipped"; exit 0; fi; if $$(call std_fw_tag_ok,$(1)); then $(MAKE) --no-print-directory $(1)-release-run; else echo "$(1): tag $$$$CI_COMMIT_TAG is not a $(1) release, nothing to do"; fi
 
 $(1)-release-run:
-	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(std_production_guard) && { $$(std_fw_remote_env); } && { $$(if $$($(1)_E),true,echo "release needs one env: set $(1)_PIO_ENV or pass PIO_ENV=" >&2; exit 1); } && $$(if $$(NOBUILD),true,$$(MAKE) --no-print-directory $(1)-build) && { $$(call pio_release,$(1),$(2)); }
+	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(std_production_guard) && { $$(std_fw_remote_env); } && { $$(if $$($(1)_E),true,echo "release needs one env: set $(1)_PIO_ENV or pass PIO_ENV=" >&2; exit 1); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call pio_release,$(1),$(2)); }
 
 $(call std_verb,$(1),version,release,Firmware version from $(2)/VERSION)
 

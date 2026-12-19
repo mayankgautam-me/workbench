@@ -1,4 +1,4 @@
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind web-pages: a static site, an Astro site, a Vite app or a Next.js static export, served by Cloudflare Pages.
 #
@@ -23,7 +23,8 @@
 # The part's package.json pins wrangler. Deploys to ENV=staging go to the Pages preview branch
 # "staging"; ENV=production goes to the production branch "main" and needs CONFIRM=production.
 # Secrets reach wrangler through `secrets.sh exec` only. Package binaries run through the part's package manager:
-# `pnpm exec` when the part has pnpm-lock.yaml, else `npx --no-install` (<name>_EXEC overrides it).
+# `pnpm exec` with pnpm-lock.yaml, `bunx --no-install` with bun.lock (the part's own lockfile or, in a workspace, the
+# project root's), else `npx --no-install` (<name>_EXEC overrides it).
 
 # Releases: <name>-bump sets <dir>/VERSION and tags <name>-v<version>; make release-push sends the tag, and that tag's
 # workflow (release.yml) checks, builds and deploys production (make <name>-deploy ENV=production CONFIRM=production),
@@ -47,13 +48,13 @@ $(1)_ACCESS_SESSION ?= 24h
 # the part's Cloudflare Access settings, for cf.sh access, access-check and access-doctor (read when the recipe runs)
 $(1)_ACCESS_ARGS = --part $(1) --dir $(2) --host "$$(or $$($(1)_ACCESS_HOST_$$(ENV)),$$($(1)_ACCESS_HOST))" --path "$$($(1)_ACCESS_PATH)" --email-domains "$$($(1)_ACCESS_EMAIL_DOMAINS)" --emails "$$($(1)_ACCESS_EMAILS)" --session "$$($(1)_ACCESS_SESSION)"
 $(1)_BRANCH := $(if $(filter production,$(ENV)),main,staging)
-$(1)_EXEC ?= $$(if $$(wildcard $(2)/pnpm-lock.yaml),pnpm exec,npx --no-install)
+$(1)_EXEC ?= $$(call std_node_exec,$(2))
 $(1)_LINT_CMD := $(if $(wildcard $(2)/biome.json),$$($(1)_EXEC) biome check .,$(if $(wildcard $(2)/eslint.config.*),$$($(1)_EXEC) eslint .,echo "lint skipped (no biome.json or eslint config)"))
 .PHONY: $(1)-setup $(1)-dev $(1)-check $(1)-test $(1)-format $(1)-build $(1)-deploy $(1)-test-remote $(1)-smoke $(1)-provision $(1)-access $(1)-access-check $(1)-doctor $(1)-logs $(1)-status $(1)-versions $(1)-clean $(1)-distclean
 
-$(call std_verb,$(1),setup,setup,Install the site packages with npm ci when there is a lockfile else pnpm install)
+$(call std_verb,$(1),setup,setup,Install the site packages with the package manager of the lockfile (npm or pnpm or Bun))
 $(1)-setup:
-	@if [ -f $(2)/package.json ]; then cd $(2) && $(STD_NODE_SETUP); else echo "$(1): no package.json, nothing to install"; fi
+	@if [ -f $(2)/package.json ]; then $$(call std_node_setup,$(2)); else echo "$(1): no package.json, nothing to install"; fi
 
 # The commands that run the site's packages install them first when node_modules is missing or older than
 # package.json or the lockfile (std_ready in common.mk). A site without package.json is always ready.
@@ -68,7 +69,7 @@ $(1)-dev:
 	  astro) cd $(2) && $$($(1)_EXEC) astro dev --port $$($(1)_PORT) --strictPort ;; \
 	  next) cd $(2) && $$($(1)_EXEC) next dev --port $$($(1)_PORT) ;; \
 	  vite) cd $(2) && $$($(1)_EXEC) vite --port $$($(1)_PORT) --strictPort ;; \
-	  *) $(2)/node_modules/.bin/wrangler pages dev $$($(1)_OUT) --port $$($(1)_PORT) ;; \
+	  *) $$(call std_node_bin,$(2),wrangler) pages dev $$($(1)_OUT) --port $$($(1)_PORT) ;; \
 	esac
 
 $(call std_verb,$(1),check,test,Lint typecheck and unit tests of the site and astro check when @astrojs/check is installed)
@@ -106,11 +107,11 @@ $(1)-build:
 
 $(call std_verb,$(1),deploy,deploy,Check build then deploy to ENV (Pages or the static-assets Worker) then smoke)
 $(1)-deploy:
-	@$$(call std_remote_guard,$(1)) && $$(MAKE) --no-print-directory $(1)-check && $$(MAKE) --no-print-directory $(1)-build && { set -euo pipefail; \
+	@$$(call std_remote_guard,$(1)) && $(MAKE) --no-print-directory $(1)-check && $(MAKE) --no-print-directory $(1)-build && { set -euo pipefail; \
 	if [ "$$($(1)_TARGET)" = worker ]; then \
-	  ( cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- node_modules/.bin/wrangler deploy --env $(ENV) ); \
+	  ( cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) deploy --env $(ENV) ); \
 	else \
-	  $$($(1)_SEC) exec --env $(ENV) -- $(2)/node_modules/.bin/wrangler pages deploy $$($(1)_OUT) --project-name $$($(1)_PAGES) --branch $$($(1)_BRANCH) --commit-hash "$$$$(git rev-parse HEAD 2>/dev/null || echo unknown)"; \
+	  $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) pages deploy $$($(1)_OUT) --project-name $$($(1)_PAGES) --branch $$($(1)_BRANCH) --commit-hash "$$$$(git rev-parse HEAD 2>/dev/null || echo unknown)"; \
 	fi; \
 	$(MAKE) --no-print-directory $(1)-smoke; }
 
@@ -135,24 +136,24 @@ $(call std_extra,$(1),provision,cloudflare,Create the Pages project of this site
 $(1)-provision:
 	@$$(call std_production_guard) && { set -euo pipefail; \
 	if [ "$$($(1)_TARGET)" = worker ]; then echo "$(1): a static-assets Worker, nothing to provision: make $(1)-deploy creates it"; exit 0; fi; \
-	out=$$$$($$($(1)_SEC) exec --env $(ENV) -- $(2)/node_modules/.bin/wrangler pages project create $$($(1)_PAGES) --production-branch main 2>&1) || { printf '%s\n' "$$$$out" | grep -qi 'already exists' || { printf '%s\n' "$$$$out"; exit 1; }; }; \
+	out=$$$$($$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) pages project create $$($(1)_PAGES) --production-branch main 2>&1) || { printf '%s\n' "$$$$out" | grep -qi 'already exists' || { printf '%s\n' "$$$$out"; exit 1; }; }; \
 	echo "$(1): Pages project $$($(1)_PAGES) is ready"; }
 
 $(call std_verb,$(1),status,cloudflare,Show the Pages project or the Worker deployments of this site in ENV)
 $(1)-status:
-	@if [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- node_modules/.bin/wrangler versions list --env $(ENV); \
-	else $$($(1)_SEC) exec --env $(ENV) -- $(2)/node_modules/.bin/wrangler pages project list; fi
+	@if [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) versions list --env $(ENV); \
+	else $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) pages project list; fi
 
 $(call std_verb,$(1),versions,deploy,List the recent Pages deployments of ENV)
 $(1)-versions:
-	@if [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- node_modules/.bin/wrangler versions list --env $(ENV); \
-	else $$($(1)_SEC) exec --env $(ENV) -- $(2)/node_modules/.bin/wrangler pages deployment list --project-name $$($(1)_PAGES); fi
+	@if [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) versions list --env $(ENV); \
+	else $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) pages deployment list --project-name $$($(1)_PAGES); fi
 
 $(call std_verb,$(1),logs,dev,Follow the Pages function logs of ENV)
 $(1)-logs:
 	@test "$(ENV)" != local || { echo "$(1): local logs stream in the make dev terminal, use ENV=staging or ENV=production"; exit 0; }
-	@if [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- node_modules/.bin/wrangler tail --env $(ENV) --format pretty; \
-	else $$($(1)_SEC) exec --env $(ENV) -- $(2)/node_modules/.bin/wrangler pages deployment tail --project-name $$($(1)_PAGES); fi
+	@if [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) tail --env $(ENV) --format pretty; \
+	else $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) pages deployment tail --project-name $$($(1)_PAGES); fi
 
 # Cloudflare Access (1.7): the part's self-hosted application, its Allow and Service Auth policies and its service token,
 # found or made by the name <project>-<env>-<part>; a new token's id and secret go into the secrets, the application's aud
@@ -182,5 +183,5 @@ $(1)-clean:
 
 $(call std_verb,$(1),distclean,dev,Remove the build output and the installed packages of the site)
 $(1)-distclean: $(1)-clean
-	@rm -rf "$(2)/node_modules"
+	@$$(call std_node_distclean,$(2))
 endef

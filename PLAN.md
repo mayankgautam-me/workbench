@@ -383,6 +383,14 @@ needs: [instructions, detect, bootstrap]
 - [x] 1.14: board kinds accept letter revisions (A, B, ... AA) in VERSION, bump, gate, push, latest; plain bump of a board is the next revision {#std-1-14-letter-revs}
 - [x] 1.14: bats tests for letter revisions {#std-1-14-tests}
 - [x] 1.14: version, docs, full bats suite, publish ci-templates v1.14 tag {#std-1-14-publish}
+- [x] 1.17: JavaScript parts install and run with Bun too, and as a member of a workspace whose lockfile is at the project root {#std-117-bun}
+- [x] 1.17: kind js, a workspace package or app run through its own package.json scripts {#std-117-js}
+- [x] 1.17: kind app-electron, dev to per-platform release files {#std-117-electron}
+- [x] 1.17: kind laravel-go, a Laravel Go app with Postgres for dev and tests {#std-117-laravel-go}
+- [x] 1.17: Laravel Cloud next to Cloudflare: lc.sh and the lc-* commands, deploy, logs, variables, database snapshot {#std-117-laravel-cloud}
+- [x] 1.17: scaffold, audit, release.sh and CI workflows know the new kinds {#std-117-wiring}
+- [x] 1.17: tests, reference docs, SKILL.md update notes, version 1.17; independent review {#std-117-verify}
+- [ ] Publish ci-templates v1.17 (waits for your go-ahead: projects scaffolded on 1.17 call workflows at that tag) {#std-117-publish}
 
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks

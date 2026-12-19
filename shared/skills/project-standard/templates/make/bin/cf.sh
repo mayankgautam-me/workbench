@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# project-standard v1.16 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # cf.sh: the Cloudflare engine. Everything that talks to Cloudflare runs under
 # `secrets.sh exec --env E`, so wrangler sees CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID from
 # the environment and nothing else. wrangler runs from the part's dir through its package manager:
-# `pnpm exec wrangler` when the part has pnpm-lock.yaml, else `npx --no-install wrangler`.
+# `pnpm exec wrangler` with pnpm-lock.yaml, `bunx --no-install wrangler` with bun.lock (the part's own lockfile, or the
+# project root's in a workspace), else `npx --no-install wrangler`.
 #
 # Usage: cf.sh SUBCOMMAND [--project P] [--env E] [--dir D] [options]
 #   login | logout | whoami | token-check | token-url | provision | status | migrate [--list]
@@ -22,7 +23,7 @@
 # and KV data (R2: bucket info only). Durable Object storage and every other binding go to wrangler on deploy only.
 # Environment: PROJECT, SECRETS_DIR, STD_CONFIG, CF_API_BASE, STD_BACKUP_DIR, CONFIRM, STD_TTY (login prompts only),
 # CLOUDFLARE_API_TOKEN (login takes it instead of prompting), CF_NO_BROWSER=1 (login prints the URL, opens nothing).
-# Needs bash 3.2+, jq, curl, awk; pnpm or npx with wrangler pinned in the part's package.json; age for backups.
+# Needs bash 3.2+, jq, curl, awk; pnpm, bunx or npx with wrangler pinned in the part's package.json; age for backups.
 
 set -euo pipefail
 
@@ -120,10 +121,19 @@ run_cf() {
 }
 
 # pm_wrangler ARGS...   the part's pinned wrangler through its package manager, in the current dir (the part dir):
-# pnpm exec when the part has pnpm-lock.yaml (npx would warn about pnpm-only .npmrc keys), else npx --no-install.
+# pnpm exec with pnpm-lock.yaml (npx would warn about pnpm-only .npmrc keys), bunx --no-install with bun.lock, else
+# npx --no-install. A part with no lockfile of its own in a workspace takes the project root's (1.17), the same choice as
+# std_node_exec in common.mk.
 pm_wrangler() {
-  if [ -f pnpm-lock.yaml ]; then
+  local at=. root
+  root="$(cd "$SELF_DIR/../.." && pwd -P)"
+  if [ ! -f package-lock.json ] && [ ! -f pnpm-lock.yaml ] && [ ! -f bun.lock ] && [ ! -f bun.lockb ]; then
+    if [ -f "$root/pnpm-workspace.yaml" ] || grep -qs '"workspaces"' "$root/package.json"; then at="$root"; fi
+  fi
+  if [ -f "$at/pnpm-lock.yaml" ]; then
     pnpm exec wrangler "$@"
+  elif [ ! -f "$at/package-lock.json" ] && { [ -f "$at/bun.lock" ] || [ -f "$at/bun.lockb" ]; }; then
+    bunx --no-install wrangler "$@"
   else
     npx --no-install wrangler "$@"
   fi
@@ -912,7 +922,8 @@ ota_wrangler() {
   local kind dir
   while IFS='|' read -r kind dir; do
     [ -n "$dir" ] || continue
-    if [ -x "$dir/node_modules/.bin/wrangler" ]; then
+    # the part's own, or the one a workspace hoists to the project root
+    if [ -x "$dir/node_modules/.bin/wrangler" ] || [ -x "$SELF_DIR/../../node_modules/.bin/wrangler" ]; then
       (cd "$dir" && pm_wrangler "$@")
       return
     fi

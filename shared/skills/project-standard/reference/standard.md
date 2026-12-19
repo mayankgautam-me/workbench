@@ -33,7 +33,7 @@ them are the same everywhere.
   make/local.mk       targets only this project needs, with `## ` descriptions      yours
   make/VERSION        the standard version the managed files came from (1)         managed
   Brewfile            system tools (brew bundle)
-  mise.toml           node / pnpm / python / go / rust versions
+  mise.toml           node / pnpm / bun / python / go / rust versions
   secrets.schema      the name of every secret, per environment, and who uses it   (no values)
   .github/workflows/  checks.yml and release.yml: call the shared CI templates, one job per part
   .gitattributes      Git LFS for 3D and CAD models only (*.step *.stp, *.fcstd and *.FCStd; *.wrl with a KiCad
@@ -65,9 +65,10 @@ Folders are lowercase. Each part lives in the folder of its kind:
 | zephyr, espidf, pio, arm-gcc, circuitpython, silabs | `firmware/` |
 | hardware, altium | `hardware/` (a KiCad board and an Altium board in one project: `hardware/<part>/` each) |
 | mechanical | `mechanical/` (FreeCAD models: enclosures, brackets, jigs) |
-| cloud-worker, docker, go, python | `cloud/` (a go or python part that runs on a device, such as an agent on a Linux board, goes in `firmware/`) |
+| cloud-worker, docker, go, laravel-go, python | `cloud/` (a go or python part that runs on a device, such as an agent on a Linux board, goes in `firmware/`) |
 | web-pages | `web/` |
-| app-flutter, app-tauri, app-xcode, app-android | `app/` |
+| js | `web/` when the scaffold picks it; a package of a workspace stays where the workspace has it, and the audit accepts any folder |
+| app-flutter, app-tauri, app-electron, app-xcode, app-android | `app/` |
 
 A project with one part of a kind uses that folder itself (`firmware/`). A project with several gives each its own
 subfolder, named for the part. Several firmware parts are each named for the chip they run on, lowercase (`nrf9151`, `stm32f042`,
@@ -124,7 +125,7 @@ changes.
 |---|---|---|
 | `docs/README.md` | Index of every doc, project and per part | always |
 | `docs/architecture.md` | The parts as a Mermaid diagram (a node per part; the links are drawn by hand), data flow, where each part runs, external services | always |
-| `docs/operations.md` | Runbook: environments, deploy, rollback, backup and restore, checks, incidents | with a cloud-worker, web-pages or docker part |
+| `docs/operations.md` | Runbook: environments, deploy, rollback, backup and restore, checks, incidents | with a cloud-worker, web-pages, laravel-go or docker part |
 | `docs/references.md` | Links to the reference documents (datasheets, reference manuals, application notes, drawings), one line per document, `- [Title (MPN) — Vendor](URL)`, grouped under `##` headings (datasheets by category, then per vendor or module). Links only: nothing is downloaded or committed (since 1.2; the audit warns about a 1.1 table with `File` or `SHA256` columns) | always (since 1.1) |
 | `<part dir>/README.md` | Purpose, Build and run (the kind's make commands), Configuration (`make/project.mk` settings), Interfaces, Docs (links) | every part |
 | `<part dir>/CHANGELOG.md` | [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): `## [Unreleased]` with `### Added`, `### Changed`, `### Fixed`; a release becomes `## [<version>] - YYYY-MM-DD`, tagged `<part>-v<version>` | every part |
@@ -139,8 +140,9 @@ Per kind, in `docs/<part>/`:
 | altium (also) | `library.md` (the shared Altium library: its submodule, what is in it, adding a part, the check; 1.4) |
 | mechanical | `assembly.md` (parts, fasteners and bought parts, assembly order, printing and machining, revisions) |
 | cloud-worker | `api.md` (base URLs, authentication, endpoints, errors, limits); `data.md` (D1 tables, KV keys, R2 layout, queues, migrations, backup) |
-| web-pages | none beyond the README |
-| app-flutter, app-tauri, app-xcode, app-android | `distribution.md` (identifiers, signing, channels, permissions, updates) |
+| laravel-go | `api.md` as above; `database.md` (tables, other storage, migrations, backup and restore) |
+| web-pages, js | none beyond the README |
+| app-flutter, app-tauri, app-electron, app-xcode, app-android | `distribution.md` (identifiers, signing, channels, permissions, updates) |
 | docker, go, python | `usage.md` (running, commands or endpoints, configuration, environment, logs and health) |
 
 In `PLAN.md` each part's component claims `<dir>/**` and `docs/<part>/**`; the root component claims
@@ -175,14 +177,24 @@ firmware_BOARD := nrf9151dk/nrf9151/ns
 | `mechanical` | FreeCAD models (`*.FCStd`, in Git LFS) | freecadcmd (headless FreeCAD) |
 | `cloud-worker` | Cloudflare Worker with D1, KV, R2, Queues, DO | wrangler (pinned in the part's package.json) |
 | `web-pages` | static site, Astro site (`astro.config.*`), Vite app or Next static export on a static-assets Worker on its custom domain, its only address (the default since v34: `scaffold.sh --domain <part>=<host>`); on Cloudflare Pages only when asked for (`--pages <part>`, a `wrangler.jsonc` with `pages_build_output_dir`: Pages always keeps `*.pages.dev`) | wrangler pages, wrangler deploy |
-| `app-flutter` / `app-tauri` / `app-xcode` / `app-android` | apps | flutter / tauri + cargo / xcodebuild / gradle |
+| `laravel-go` | Laravel Go application with a Postgres for dev and tests, deployed to Laravel Cloud (1.17) | go, docker compose, the Laravel Cloud CLI `cloud` (npm `@laravel/cloud-cli`, pinned in `mise.toml`) |
+| `app-flutter` / `app-tauri` / `app-electron` / `app-xcode` / `app-android` | apps | flutter / tauri + cargo / electron-builder or Forge / xcodebuild / gradle |
 | `docker` | container images and compose services | docker buildx, compose |
 | `go` | Go services | go, golangci-lint |
+| `js` | a JavaScript or TypeScript package or front end run through the scripts of its `package.json` (1.17); it deploys nothing: a site on Cloudflare is `web-pages` | npm, pnpm or Bun |
 | `python` | Python packages and services | uv, ruff, pytest |
 
 Per-part settings are `<part>_<VAR> := value` in `project.mk` (each kind file documents its own:
 `_BOARD`, `_NCS`, `_ZEPHYR`, `_TARGET`, `_IDF`, `_SDK`, `_WISECONNECT`, `_LIBRARY`, `_FLUTTER_VERSION`, `_PORT_OFFSET`, `_URL_<env>`,
 `_SCHEME`, `_IMAGE`, ...). A value on the command line wins.
+
+**JavaScript parts and workspaces (1.17).** Every kind with a `package.json` (js, app-electron, app-tauri, web-pages,
+cloud-worker) takes its package manager from the lockfile: `bun.lock` (or `bun.lockb`) is Bun, `pnpm-lock.yaml` pnpm,
+else npm; before the first install, Bun when `mise.toml` pins it and not pnpm. The lockfile is the part's own, or, when the part is a package of a workspace (`workspaces` in the root
+`package.json`, or `pnpm-workspace.yaml`), the one at the project root: setup then installs once at the root, and the
+second part finds it done. Nothing is fetched at run time: binaries run with `bunx --no-install`, `pnpm exec` or
+`npx --no-install`. Each package that is developed, checked or released on its own is a part; the others are folders of
+the parts that use them, named in `<part>_CI_PATHS` so a change there runs those parts' CI.
 
 Firmware SDKs are pinned per part and installed once per machine into `~/.toolchains/<tool>-<version>`
 (`ncs-v3.2.1`, `zephyr-v4.3.0`, `zephyr-sdk-0.17.4`, `idf-v5.5`, `slt-1.1.1`), so two projects on different versions
@@ -232,7 +244,7 @@ costs milliseconds (files and their times; no network, no package manager), so a
 
 | Kind | Ready when | Commands that set up first |
 |---|---|---|
-| cloud-worker, web-pages, app-tauri | `node_modules` was installed after the last change to `package.json` and its lockfile (setup's `node_modules/.std-setup`, or npm's or pnpm's own stamp); no `package.json`: always | the ones that run the part's packages: dev, check, test, format, build, deploy, smoke, preview, promote, versions, rollback, logs, status, the cloud-worker extras and the root `cf-*` commands that run wrangler |
+| cloud-worker, web-pages, app-tauri, app-electron, js | `node_modules` (a workspace member: the project root's) was installed after the last change to `package.json` and its lockfile (setup's `node_modules/.std-setup`, or the package manager's own stamp); no `package.json`: always | the ones that run the part's packages: dev, check, test, format, build, deploy, smoke, preview, promote, versions, rollback, logs, status, the cloud-worker extras and the root `cf-*` commands that run wrangler |
 | app-flutter | `.dart_tool` fetched after the last change to `pubspec.yaml` / `pubspec.lock`; the pods installed where a Podfile and `pod` exist | dev, check, test, build, release, release-assets (not with `NOBUILD=1`) |
 | zephyr | the NCS (or upstream Zephyr) workspace of the pinned version is updated (`.std-updated`) and its toolchain is there: the image's (`<part>_TOOLCHAIN_ENV`), or the venv's west with the requirements and the pinned Zephyr SDK | check, build, flash, debug, size, config |
 | silabs | setup's stamp: slt, slc and the pinned Simplicity SDK and WiseConnect are installed and trusted | check, build, flash, debug, size |
@@ -240,7 +252,7 @@ costs milliseconds (files and their times; no network, no package manager), so a
 | pio | `.pio/.std-setup` is newer than `platformio.ini` | check, test, build, flash, erase, monitor, debug, size, config |
 | circuitpython | the build image exists | build |
 | docker | the `project-standard` buildx builder exists | build, release |
-| arm-gcc, go, python, app-android, app-xcode | always: their setup only checks a tool, or the tool fetches what it needs itself (go, uv run, gradle, xcodebuild) | none |
+| arm-gcc, go, laravel-go, python, app-android, app-xcode | always: their setup only checks a tool, or the tool fetches what it needs itself (go, uv run, gradle, xcodebuild) | none |
 | hardware | never chained: its setup writes KiCad's global settings and only with `APPLY=1` | none |
 | altium, mechanical | always: nothing to install per project (Altium is on Windows; freecadcmd comes from the Brewfile) | none |
 
@@ -453,6 +465,32 @@ else `https://<host><path>/`) without the service token must be stopped by Acces
 One `ok` or `fail` line each. `make doctor` checks, for every part with Access settings, `CF_TOKEN_PERMS` and the two
 `secrets.schema` rows.
 
+#### Laravel Cloud (1.17)
+
+The second place a cloud part can live, beside Cloudflare: a `laravel-go` part. `lc.sh` drives Laravel's own CLI
+(`cloud`) as `cf.sh` drives wrangler, with the project's one API token from the secrets. The commands show in
+`make help` only with such a part.
+
+| Command | Does |
+|---|---|
+| `make lc-login` / `lc-logout` | Stores the API token (made in the organisation's settings on Laravel Cloud) as `LARAVEL_CLOUD_TOKEN` for staging and production / removes it from both; revoke it on Laravel Cloud too. |
+| `make lc-whoami` | What the token reaches. |
+| `make lc-status ENV=` | The environment, the commit it runs and the last deployment, per part. |
+| `make lc-secrets ENV=` | Sets the variables that `secrets.schema` marks `lc` in that environment, each value on stdin; `ROTATE=NAME` sets one. They are used from the next deploy. Other variables there are left alone. |
+| `make lc-backup ENV=` | A snapshot of the database cluster `<part>_CLOUD_DB_<env>`. It stays on Laravel Cloud, unlike `cf-backup`. |
+
+Laravel Cloud builds from the Git repository, so a deploy is of a commit, not of the files here: `make <part>-deploy`
+refuses uncommitted changes, and a HEAD that is not pushed or not the newest commit of the branch the environment
+follows; then it runs the checks, starts the deployment, waits for it, and fails when it fails or when what went live is
+not HEAD. `make <part>-promote ENV=production CONFIRM=production` does the same for production, and only when staging runs that commit and
+its deployment succeeded. Both refuse before they start when `<part>_URL_<env>` is not set, since the result could not be checked.
+
+Done once in the dashboard, because the tooling never creates or deletes anything there: the application with the part's
+folder as its root directory, an environment per `ENV`, the database, the deploy command `./app migrate --force`, and
+**push-to-deploy off** (on, a push goes live without the checks, and `lc.sh` warns). Only the root directory is on the
+machine at deploy time, so the deploy command cannot call a script above it. There is no rollback in its CLI or API:
+`make <part>-rollback` says what to do (revert the commit and deploy, or redeploy from the dashboard).
+
 ### 4.6 Secrets
 
 | Command | Does |
@@ -474,7 +512,7 @@ One `ok` or `fail` line each. `make doctor` checks, for every part with Access s
 
 | Command | Does |
 |---|---|
-| `make deploy ENV=staging` | `check` and `build` of the parts that deploy (cloud-worker, web-pages, docker; not firmware, apps or boards, 1.10), `cf-migrate`, deploy (Worker, Pages or container), then `smoke`. Stops at the first failure. |
+| `make deploy ENV=staging` | `check` and `build` of the parts that deploy (cloud-worker, web-pages, laravel-go, docker; not firmware, apps or boards, 1.10), `cf-migrate`, deploy (Worker, Pages, Laravel Cloud or container), then `smoke`. Stops at the first failure. |
 | `make smoke ENV=` | The health endpoint and `tests/smoke` against the deployed URLs. |
 | `make test-remote ENV=staging` | The full suite in `tests/remote` against staging; production only with `CONFIRM`. |
 | `make preview` | `wrangler versions upload`, prints the preview URL, smoke-tests it. |
@@ -756,7 +794,7 @@ number, and each major revision keeps its own files in the Release `latest`. A b
 
 | Command | Does |
 |---|---|
-| `<part>-dev` / `-build` / `-logs` | Same for Flutter, Tauri, Xcode and Android. |
+| `<part>-dev` / `-build` / `-logs` | Same for Flutter, Tauri, Electron (no logs), Xcode and Android. |
 | `<part>-release TARGET=ios\|android\|macos\|linux` | Signs with keys from the secrets repo and uploads (TestFlight, Play, the OTA bucket), notarizes, or builds deb / AppImage. Needs `CONFIRM=production`. |
 | `<part>-build` / `<part>-release` (docker) | buildx for amd64 and arm64; release pushes `ghcr.io/<owner>/<image>:<sha>` (and `:<version>` on the tag `<part>-v<version>`). Every build and push carries the OCI labels `org.opencontainers.image.source` (the repository: `GITHUB_REPOSITORY` in CI, else the GitHub `origin`), `.revision`, `.version` (on the tag) and `.created`, and the same annotations on the pushed index when buildx has `--annotation`: the label links the ghcr.io package to its repository, so it inherits the repository's access. The registry is `DOCKER_REGISTRY`, the project owner's `ghcr.io/<owner>` in lowercase (section 9). |
 | `<part>-setup` / `<part>-doctor` (docker) | setup also logs docker in to ghcr.io with gh's token (`gh auth token`, on stdin; not in CI, which logs in with `GITHUB_TOKEN`); doctor warns when gh's token lacks `write:packages` (`gh auth refresh -s write:packages`) or docker has no ghcr.io login. |
@@ -829,7 +867,8 @@ a board revision `2` is `3` and `B` is `C` whatever the level (or none); patch o
 | espidf, pio, arm-gcc, circuitpython, silabs | `<dir>/VERSION` (Zephyr format or plain), else `<dir>/version.txt` | creates a plain `VERSION` when missing |
 | hardware | `<dir>/VERSION`, else the `rev` of the board's title block (`Rev B` is `B`) | writes `VERSION` (the title block is left as it is; say so in the board) |
 | altium, mechanical | `<dir>/VERSION` (a revision, number or letter, as hardware) | creates it on the first bump |
-| go, docker, cloud-worker, web-pages | `<dir>/VERSION` (plain) | creates it on the first bump |
+| go, docker, cloud-worker, web-pages, laravel-go, js | `<dir>/VERSION` (plain) | creates it on the first bump |
+| app-electron | `package.json` `"version"` | nothing else |
 | app-flutter | `pubspec.yaml` `version: x.y.z+build` | counts the build number up |
 | app-tauri | `src-tauri/tauri.conf.json` `"version"` (or the `package.json` it points to) | sets the same version in the `[package]` table of `src-tauri/Cargo.toml` (not a dependency's), the top-level `"version"` of `package.json` and, when it is tracked, the app's own entry in `src-tauri/Cargo.lock`, each when it exists |
 | app-android | `app/build.gradle.kts` `versionName` | counts `versionCode` up |
@@ -885,7 +924,9 @@ saying so, a missing required one fails):
 | altium | `<Board>_v<rev>.zip` (Gerbers and drill, or the ODB++ set), the pick and place, BOM (CSV, and xlsx when the OutJob writes one) and PDF files of `outputs/`; made with `make <part>-github-release FORCE=1` where the outputs are, not by CI (4.10) |
 | mechanical | every `.step` and `.stl` of `outputs/`, and the `.FCStd` models |
 | cloud-worker | none: the Release carries the CHANGELOG notes only. What a Worker releases is its production deploy, which the tag's job makes before the Release. The `latest` Release has nothing to copy for it |
-| web-pages | none, as cloud-worker: the notes only, after the tag's production deploy |
+| web-pages, laravel-go | none, as cloud-worker: the notes only, after the tag's production deploy |
+| js | none: the CHANGELOG notes only |
+| app-electron | per PLATFORM: macos `-macos[-arm64\|-x64\|-universal].dmg` and `.zip`; linux-amd64 and linux-arm64 `-<platform>.AppImage`, `.deb`, `.rpm`; windows-x64 and windows-arm64 `-<platform>.exe`, `.msi`: the formats the project's packaging config makes, and only files that build wrote. Two files that would get one name stop it |
 | app-flutter | per PLATFORM (since v8): android `-android.apk` (linked), `.aab` and `-android-mapping.txt` (workflow artifact only); ios `-ios-dSYMs.zip` (the build number goes to the notes); macos `-macos-universal.zip`; linux-amd64 and linux-arm64 `-<platform>.tar.gz`; windows `-windows-x64.zip` (Flutter's arm64 Windows build needs an arm64 host: not built) |
 | app-tauri | per PLATFORM (since v8): macos `-macos-universal.dmg` and `.app.zip`; linux-amd64 and linux-arm64 `-<platform>.deb`, `.rpm`, `.AppImage`; windows `-windows-x64.msi`, `-windows-x64.exe` and `-windows-arm64.exe`; ios `-ios-dSYMs.zip` (build number in the notes); android `-android.apk` (`.aab` workflow artifact only). Spaces in names become dashes, updater files are not released |
 | app-xcode | per PLATFORM (since v8): ios or macos `-<platform>-dSYMs.zip` from the archive; for ios the TestFlight build number goes to the notes. The ipa is store-signed and goes to TestFlight only. `<part>_PLATFORM := macos`: macos by default, from an unsigned archive when the part has no App Store key (1.15). A project that ships more (a zip, a DMG) sets its own `app_xcode_release_assets` in `make/local.mk`, starting with `std_rel_begin` and ending with `std_rel_end_plat` |
@@ -897,8 +938,8 @@ saying so, a missing required one fails):
 **Publishing stays manual, except where the tag is the step.** The GitHub Release is automatic on the tag; what reaches
 a device or a store is not. In `release.yml` those jobs stay, each behind a `workflow_dispatch` run with `confirm` set to
 `production`: firmware `<part>-release` (the OTA bucket) and the app `<part>-release` jobs (TestFlight, Play, the OTA
-channel). Three kinds publish on the tag without a click, because pushing the tag (`make release-push`, which asks
-first) is the deliberate step: a cloud-worker or web-pages part deploys production, then makes its Release; a docker
+channel). Four kinds publish on the tag without a click, because pushing the tag (`make release-push`, which asks
+first) is the deliberate step: a cloud-worker, web-pages or laravel-go part deploys production, then makes its Release; a docker
 part's image goes to `ghcr.io/<owner>` (its release job pushes it); and a board's release is its GitHub Release. A cloud
 part's `<part>-production` job in `release.yml` stays for a hotfix by hand (below).
 
@@ -1074,15 +1115,18 @@ The scaffold writes the rows the project's parts use, and nothing for parts it d
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`: with a cloud-worker or web-pages part, or when
   `make/project.mk` sets `OTA_BUCKET` (or a `<part>_OTA_BUCKET`) for the firmware or app OTA uploads to R2. An
   existing `secrets.schema` is kept; the scaffold says when it lacks the Cloudflare rows the project needs.
+- `LARAVEL_CLOUD_TOKEN` (`auth,ci`, staging and production): with a laravel-go part (1.17); added to an
+  existing schema that lacks it.
 - The app kinds, all `optional:`, each written only for the kinds that read it:
 
 | Row | envs | Written for | Read by |
 |---|---|---|---|
-| `APPLE_SIGNING_IDENTITY`, `APPLE_API_KEY`, `APPLE_API_ISSUER` | production | app-tauri | the Tauri macOS build (signing, notarisation) |
-| `appstore-api-key` | keys | app-tauri, app-flutter, app-xcode | the App Store Connect upload of `<part>-release`; Tauri macOS notarisation (`APPLE_API_KEY_PATH`) |
+| `APPLE_SIGNING_IDENTITY` | production | app-tauri | the Tauri macOS build (signing); Electron takes the Developer ID of the keychain |
+| `APPLE_API_KEY`, `APPLE_API_ISSUER` | production | app-tauri, app-electron | the macOS build (notarisation) |
+| `appstore-api-key` | keys | app-tauri, app-electron, app-flutter, app-xcode | the App Store Connect upload of `<part>-release`; Tauri and Electron macOS notarisation (`APPLE_API_KEY_PATH`) |
 | `play-service-account` | keys | app-tauri, app-flutter, app-android | the Play upload of `<part>-release` |
 | `android-keystore`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | keys, production | app-android | its release build (`build.gradle.kts` reads them) |
-| `windows-codesign`, `WINDOWS_CERT_PASSWORD` | keys, staging | app-tauri | `sign-windows.sh` in the CI Windows job |
+| `windows-codesign`, `WINDOWS_CERT_PASSWORD` | keys, staging | app-tauri, app-electron | the CI Windows job (`sign-windows.sh`; electron-builder reads them as `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`) |
 
 app-xcode signs with Xcode's own settings and its App Store Connect key id and issuer are `<part>_ASC_KEY_ID` and
 `<part>_ASC_ISSUER` in `make/project.mk`, so it gets `appstore-api-key` only. Flutter and Tauri Android are not signed
@@ -1135,7 +1179,7 @@ The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/
 `mayankgautam-me/ci-templates`), tagged `v1.12` (`v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.16`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.17`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1143,18 +1187,20 @@ The audit reports a `uses:` line on another repository (such as the pre-1.7 `<ow
 A project has two workflow files, written by `scaffold.sh` when they are missing (an existing file is kept):
 
 - `checks.yml` runs on pushes and pull requests, and by hand. A `changes` job decides which parts run: a part runs only when
-  its folder, `make/`, `Makefile`, `mise.toml` or `.github/workflows/` changed. Each part calls its kind's workflow for
+  its folder, `make/`, `Makefile`, `mise.toml` or `.github/workflows/` changed; since 1.17 also a folder of
+  `<part>_CI_PATHS`, and for a part with a `package.json` the root `package.json`, lockfile and package manager config that
+  existed when the file was written. Each part calls its kind's workflow for
   check and build.
 - `release.yml` runs on a tag `<part>-v<version>` and runs only that part's check, build and release jobs (for a
-  cloud-worker or web-pages part: and its production deploy, before the Release). Its manual run
+  cloud-worker, web-pages or laravel-go part: and its production deploy, before the Release). Its manual run
   (`workflow_dispatch`) holds the production jobs, which need `confirm` = `production`.
 
 | Job | When | Runs |
 |---|---|---|
 | check | a push or pull request that changed the part; a release tag | `make <part>-check` |
 | build | the same | `make <part>-build`; artifacts kept 7 days |
-| deploy-staging | a push to the default branch (cloud-worker, web-pages, docker; not a production-only part) | `make <part>-deploy ENV=staging`, then `test-remote` |
-| deploy-production | cloud-worker, web-pages: the part's tag `<part>-v<version>`; or `release.yml` run by hand with part and `confirm` = `production` (a hotfix, on the ref chosen in the run) | `make <part>-deploy ENV=production CONFIRM=production`, with or without staging (CI does not promote) |
+| deploy-staging | a push to the default branch (cloud-worker, web-pages, laravel-go, docker; not a production-only part) | `make <part>-deploy ENV=staging`, then `test-remote` |
+| deploy-production | cloud-worker, web-pages, laravel-go: the part's tag `<part>-v<version>`; or `release.yml` run by hand with part and `confirm` = `production` (a hotfix, on the ref chosen in the run) | `make <part>-deploy ENV=production CONFIRM=production`, with or without staging (CI does not promote) |
 | production | other kinds: `release.yml` run by hand with `confirm` = `production` | the kind's production step: OTA upload, store publishing |
 | release | a tag `<part>-v<version>` | `make <part>-github-release` (automatic: release files and the GitHub Release; a cloud part: the notes only, after deploy-production succeeded); `make <part>-release` (manual, behind `confirm`: OTA image, app stores) |
 
@@ -1190,6 +1236,13 @@ altium part and `release.yml` none, and its `run_build` and `run_release` do not
 takes `library: shared` (default) or `local`: with `local` it checks out no KiCad library (4.10). A project whose only
 parts are altium has no `latest` job in `release.yml`.
 
+**The 1.17 kinds.** `js.yml` runs check, build and the notes-only release in the Node image, and gets no secrets in
+`checks.yml`. `app-electron.yml` is `app-tauri.yml` without Rust and the phones: check and build on Linux, the installers
+of the tag on Linux, Windows and (with `MACOS_CI`) macOS runners. `laravel-go.yml` deploys like `web-pages.yml`, with a Postgres
+service beside every job that runs the tests (`STD_TEST_DATABASE_URL`); the deploy jobs need the project's secrets for the Laravel
+Cloud token only. The kinds take `lfs_paths`, which the scaffold fills from `<part>_CI_PATHS`, so the Git LFS files of the workspace
+packages come along.
+
 A production-only part (section 4.5) has no deploy-staging job: a push to main deploys nothing for it, and its tag
 deploys production like any cloud part. The caller passes `production_only: true`, and `scaffold.sh` sets it for the parts named with `--production-only` and for cloud-worker and
 web-pages parts whose `wrangler.jsonc` has no `env.staging`.
@@ -1220,7 +1273,7 @@ on each job:
   Linux runner with Docker.
 - `STD_RUNNER_MACOS`: the runner label of the macOS jobs (default `macos-latest`): a self-hosted Mac with Xcode. They
   still run only when `MACOS_CI` is `true`.
-- `STD_RUNNER_WINDOWS`: the runner label for app-tauri's Windows jobs (x64 and arm64; defaults `windows-2025` and
+- `STD_RUNNER_WINDOWS`: the runner label for the Windows jobs of app-tauri and app-electron (x64 and arm64; defaults `windows-2025` and
   `windows-11-arm`). Set it to a self-hosted Windows 11 runner's label (an ARM VM builds x64 under emulation).
 - `MACOS_CI` = `true`: enables the macOS jobs. Unset, they are skipped, because macOS minutes are the most expensive.
 
@@ -1472,6 +1525,22 @@ the project's owner's, 5.1), `STD_CONFIG` (default `~/.config/project-standard`)
 Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) and the number in a project's `make/VERSION`, its managed
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
+
+- **1.17** (2026-12-19): Laravel Cloud beside Cloudflare, Bun and workspaces, and three kinds. `make/VERSION`, the managed
+  headers and the workflows' `@v1.17` say 1.17; `mayankgautam-me/ci-templates` gets the tag `v1.17` (`js.yml`,
+  `app-electron.yml`, `laravel-go.yml` are new) and keeps `v1.16` to `v1.0`.
+  - Why: a Bun workspace with a Laravel Go backend, Vue front ends and an Electron app had no kind for any of its parts.
+  - `laravel-go`, `lc.sh` and the `lc-*` commands (4.5, Laravel Cloud); `js`; `app-electron` (4.12).
+  - The JavaScript kinds read Bun's lockfile, and a workspace's at the project root (section 2). An npm or pnpm part with
+    its own lockfile works as before.
+  - `<part>_CI_PATHS`: more folders that run a part's CI job.
+  - Fixed: a build that decrypts a signing key inside `secrets.sh exec` (Tauri and Flutter on macOS, Tauri on Windows,
+    Android) failed in CI, because the inner `secrets.sh with-file` no longer had the CI key. It gets it now; the build
+    command still does not.
+  - Fixed: `make -n` ran the deploy lines of cloud-worker, web-pages and firmware parts instead of printing them.
+  - Not exercised: `lc.sh` was written from the source of the `cloud` CLI 0.8.17 and tested against a stub, not against
+    Laravel Cloud; the three workflows have not run on GitHub.
+  - Update from 1.16: refresh the managed files and move the `uses:` lines to `@v1.17`.
 
 - **1.16** (2026-12-09): CI ships LFS files and runs with less. `make/VERSION`, the managed headers and the workflows'
   `@v1.16` say 1.16; `mayankgautam-me/ci-templates` gets the tag `v1.16` and keeps `v1.15` to `v1.0`.

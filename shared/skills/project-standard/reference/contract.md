@@ -48,7 +48,7 @@ removed or reordered. The template has no `*.wrl` line (1.2): only KiCad boards 
 
 Documents are project-owned too, and each is written only when it does not exist (also in a part folder that
 exists, where no starter code is written): `docs/README.md`, `docs/architecture.md`, `docs/operations.md` (only
-when a part is cloud-worker, web-pages or docker), `docs/references.md` (always: `##` headings and a hint, the links
+when a part is cloud-worker, web-pages, laravel-go or docker), `docs/references.md` (always: `##` headings and a hint, the links
 `- [Title (MPN) — Vendor](URL)` added by hand; since 1.2 nothing reads or downloads them), and per part `<dir>/README.md`, `<dir>/CHANGELOG.md` and
 `docs/<part>/<doc>.md` for the kind's docs (`kind_docs` in `scaffold.sh`; `audit.sh` has the same table and checks
 it). The CHANGELOG format is fixed, because the release targets read it: Keep a Changelog 1.1.0, `## [Unreleased]`
@@ -151,8 +151,8 @@ folders in `STD_DIRS_<kind>` (a table in common.mk of what each kind's `distclea
 recipe needs its row changed too). Both ask `toolchain.sh` (below) and remove only with `CONFIRM=teardown` / `CONFIRM=prune`.
 
 The kinds, by group (folder): firmware `zephyr espidf pio arm-gcc circuitpython silabs`; hardware `hardware altium`;
-mechanical `mechanical`; cloud `cloud-worker docker go python`; web `web-pages`; app `app-flutter app-tauri app-xcode
-app-android`. A new kind touches: `templates/make/kinds/<kind>.mk`, `ci-templates/.github/workflows/<kind>.yml`, `KINDS`
+mechanical `mechanical`; cloud `cloud-worker docker go laravel-go python`; web `web-pages js`; app `app-flutter app-tauri app-electron
+app-xcode app-android`. A new kind touches: `templates/make/kinds/<kind>.mk`, `ci-templates/.github/workflows/<kind>.yml`, `KINDS`
 and the kind tables of `scaffold.sh` (`kind_group`, `kind_tech`, `kind_brew`, `kind_ignore`, `kind_settings`,
 `kind_tasks`, `kind_docs`, `kind_runs_on`, the README sections, the CI cases) and of `audit.sh` (`KINDS`, `kind_docs`,
 `part_group_at`), `STD_DIRS_<kind>` in common.mk, the version-source cases of `release.sh`, and `KINDS` in
@@ -180,7 +180,7 @@ awk `split`, not `gsub`, whose backslash handling differs between BSD awk and ga
 `std_fw_env_fresh` before (wipe the build folder when its `std-env` stamp records other defines) and
 `std_fw_env_stamp` after; flash and release run `std_fw_env_check` (refuse a build made for other defines).
 
-Help groups, in this order: `setup`, `dev`, `test`, `cloudflare`, `secrets`, `deploy`, `ci`,
+Help groups, in this order: `setup`, `dev`, `test`, `cloudflare`, `laravel-cloud`, `secrets`, `deploy`, `ci`,
 `firmware`, `hardware`, `app`, `release`, `project` (local.mk). A part's targets go in its group by
 kind (zephyr → firmware, cloud-worker → deploy and cloudflare, app-* → app, docker/go/python → dev...).
 
@@ -416,9 +416,39 @@ Durable Object storage is not in a backup).
 
 Everything that talks to Cloudflare runs under `secrets.sh exec --env E`, so wrangler sees
 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` from the environment and nothing else.
-`wrangler` is run from the part's dir (pinned in its package.json) through the part's package manager: `pnpm exec wrangler`
-when the part has `pnpm-lock.yaml`, else `npx --no-install wrangler`. The JS kinds (cloud-worker, web-pages, app-tauri)
-run every package binary the same way through `<part>_EXEC`.
+`wrangler` is run from the part's dir (pinned in its package.json) through the part's package manager (below). The JS kinds
+(cloud-worker, web-pages, app-tauri) run every package binary the same way through `<part>_EXEC`.
+
+## Sub-makes and make -n (1.17)
+
+`make -n` runs any recipe line in which make still sees the text `$(MAKE)`, the whole line. A line that does something besides
+calling make therefore must not contain it: in a kind's template write `$(MAKE)` (expanded when the template is read), not
+`$$(MAKE)`; in common.mk write `$(STD_SUBMAKE)`.
+
+## JavaScript packages (common.mk, 1.17)
+
+The block between `# --- JavaScript packages` and `# --- end of JavaScript packages ---` is the only place that knows package
+managers; `pm_wrangler` in `cf.sh` follows the same rule. `std_node_dir,DIR` is where the lockfile is: the part, else the project
+root when a workspace there has one, else the part. From it: `std_node_pm`, `std_node_exec` (a package's binary), `std_node_run`
+(a script), `std_node_sep` (`--` where the manager needs it), `std_node_has,DIR,SCRIPT`, `std_node_setup`,
+`std_node_distclean,DIR` and `std_node_ready,PART,DIR`. A test with its own stub of common.mk copies the block from the real file (`tests/cloud.bats`).
+
+## lc.sh (1.17)
+
+```
+lc.sh login | logout | whoami         one token per project, LARAVEL_CLOUD_TOKEN in staging and production, as cf.sh login
+lc.sh doctor                          the CLI and the schema row; no unlock, no network
+lc.sh status|versions|logs|deploy --part P --env E --app A --cloud-env N
+lc.sh promote ... --staging-env N     production, only when staging runs HEAD
+lc.sh rollback                        prints what to do, exit 1: there is no rollback in the CLI or the API
+lc.sh secrets ... [--rotate NAME]     the rows marked lc (never auth ones); values on stdin
+lc.sh backup ... --database CLUSTER   a snapshot, kept on Laravel Cloud
+```
+
+Rules: everything remote runs under one `secrets.sh exec --env E` (`LC_SH_INNER` marks the inner run); the CLI is never
+interactive; the application and the environment are looked up and then named by id, because `cloud deploy` without an
+application it can find creates one; nothing is created, deleted or reconfigured there. A deploy is of HEAD: committed,
+pushed, the newest commit of the environment's branch, and the finished deployment must name it.
 
 ## Releases (release.sh)
 
@@ -461,7 +491,8 @@ release.sh create  --part P --version V --dir D [--part-dir D2] [--build-note-fi
 
 Version sources (the `version` / `bump` table): firmware kinds `<dir>/VERSION` (Zephyr `VERSION_MAJOR` ...
 `EXTRAVERSION`, or a plain first line) else `<dir>/version.txt` (silabs included); hardware `<dir>/VERSION` else the
-title block `rev` (bump writes `VERSION`); altium, mechanical, go, docker, cloud-worker, web-pages `<dir>/VERSION`. The
+title block `rev` (bump writes `VERSION`); altium, mechanical, go, docker, cloud-worker, web-pages, laravel-go, js `<dir>/VERSION`;
+app-electron `package.json`. The
 board kinds (hardware, altium, mechanical; `is_board_kind`) start a first bump at a plain number and group the
 Release `latest` by major revision. Each kind file passes its own name as `--kind` (`std_release`, `std_rel_begin`);
 a kind release.sh does not list has no version source; app-flutter `pubspec.yaml`
@@ -484,7 +515,7 @@ from the environment, never from a command line. On a Mac gh uses its own login 
   published tag never moves). `scaffold.sh` and
   `audit.sh` resolve it the same way (`ci_project`: `make/project.mk`, else the environment or the user config, else
   the default); the audit warns on a `uses:` line on any other repository. Inputs: `part`, `part_dir`, `run_check`, `run_build`, `run_release`, `confirm`, `source_run_id`,
-  `deploy_staging`, `production_only`, `target`, and `library` (hardware: `shared`, the default, or `local`, which checks
+  `deploy_staging`, `production_only`, `target`, `lfs_paths` (js, app-electron, laravel-go: from `<part>_CI_PATHS`), and `library` (hardware: `shared`, the default, or `local`, which checks
   out no KiCad library; `ci_job` writes `library: local` when `make/project.mk` sets `<part>_LIBRARY := local`). Secrets are declared in each file and passed explicitly by the caller (no
   `secrets: inherit`): `SECRETS_DEPLOY_KEY`, `SOPS_AGE_KEY`, `KICAD_LIBRARY_DEPLOY_KEY` for hardware and
   `ALTIUM_LIBRARY_DEPLOY_KEY` for altium (`ci_secrets`; `altium.yml` checks the library out at the commit
@@ -493,12 +524,12 @@ from the environment, never from a command line. On a Mac gh uses its own login 
   `CONFIRM=production` set on the make line by the workflow (the guard accepts it because CI sets it).
 - `scaffold.sh` (`ci_workflow`, `ci_release_workflow`, `ci_job`, `ci_changes`) writes the project's `checks.yml` and `release.yml`
   when they are missing; an existing file is kept. `checks.yml`: a `changes` job whose outputs are true when a part's folder,
-  `make/`, `Makefile`, `mise.toml` or `.github/workflows/` changed, then one job per part calling the kind's workflow, and
+  `make/`, `Makefile`, `mise.toml`, `.github/workflows/` or what `ci_paths` adds (1.17: `<part>_CI_PATHS`, the root package files) changed, then one job per part calling the kind's workflow, and
   a `workflow_dispatch` trigger. `release.yml`: one `<part>-release` job per part, with
   `needs: tag` and `if: needs.tag.outputs.part == '<part>'` (the `tag` job takes the part from the tag, exactly; none for
   an altium part, `ci_has_release`, whose Release is made where Altium's outputs are, and no `latest` job when no part
   has one; `audit.sh` has the same rule, `kind_has_release`), and
-  `run_release: true` (a cloud-worker or web-pages part's job also passes `confirm: production`: its tag deploys
+  `run_release: true` (a cloud-worker, web-pages or laravel-go part's job also passes `confirm: production`: its tag deploys
   production, then makes the notes-only Release), then the production
   jobs, with `if: github.event_name == 'workflow_dispatch' && inputs.part == '<part>' && inputs.confirm == 'production'`.
 - Settings that apply to every job (`STD_APT_PACKAGES`, `STD_BREW_PACKAGES` (app-xcode, 1.15), `KICAD_LIBRARY_REPO`, `ALTIUM_LIBRARY_REPO`, `SECRETS_REPO`, `MACOS_CI`) are repository
