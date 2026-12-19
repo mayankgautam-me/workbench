@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Shared shell helpers for secrets.sh, cf.sh and the recipes in common.mk.
 # Source it:   . "$STD_BIN/lib.sh"
@@ -182,6 +182,22 @@ confirm_typed() {
   [ "$answer" = "$expected" ] || die "refused: you typed '$answer', expected '$expected'"
 }
 
+# recipient_file ENV   prints a temp file of public keys (not secret) the backup is encrypted to: the Secure
+# Enclave keys of the enrolled Macs and the recovery key. Developer (Keychain) keys are only for local data.
+recipient_file() {
+  local f k tmp kinds="se"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/std-rcpt.XXXXXXXX")"
+  [ "$1" != local ] || kinds="se dev"
+  for k in $kinds; do
+    for f in "$SECRETS_DIR"/recipients/"$k"/*.txt; do
+      if [ -e "$f" ]; then grep -v -E '^[[:space:]]*(#|$)' "$f" >>"$tmp" || true; fi
+    done
+  done
+  if [ -e "$SECRETS_DIR/recipients/recovery.txt" ]; then grep -v -E '^[[:space:]]*(#|$)' "$SECRETS_DIR/recipients/recovery.txt" >>"$tmp" || true; fi
+  [ -s "$tmp" ] || { rm -f "$tmp"; die "no recipients in $SECRETS_DIR/recipients to encrypt the backup to"; }
+  printf '%s' "$tmp"
+}
+
 # hdr TEXT   a dim section line on stdout (used between parts of a fan-out).
 hdr() { printf '%s\n' "$(paint 1 dim "== $*")"; }
 
@@ -282,7 +298,7 @@ STD_HOOK_MARK='# project-standard v[0-9][0-9.]* pre-commit hook'
 install_hook_body() {
   cat <<'HOOK'
 #!/usr/bin/env bash
-# project-standard v1.17 pre-commit hook (installed by `make hooks`; fast checks only)
+# project-standard v1.18 pre-commit hook (installed by `make hooks`; fast checks only)
 set -euo pipefail
 max_mb="${STD_MAX_FILE_MB:-5}"
 limit=$((max_mb * 1024 * 1024))

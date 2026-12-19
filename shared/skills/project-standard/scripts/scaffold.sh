@@ -33,7 +33,7 @@
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.17
+readonly STD_VERSION=1.18
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
@@ -312,6 +312,12 @@ kind_settings() {
       echo "# ${p}_CLOUD_APP := $PROJECT"
       is_prod_only "$p" || echo "# ${p}_CLOUD_ENV_staging := staging"
       echo "# ${p}_CLOUD_ENV_production := production"
+      echo "# what make $p-provision creates there: the region (cloud region:list), a Postgres cluster and a private bucket"
+      echo "# ${p}_CLOUD_REGION := us-east-2"
+      is_prod_only "$p" || echo "# ${p}_CLOUD_DB_staging := $PROJECT-staging"
+      echo "# ${p}_CLOUD_DB_production := $PROJECT-production"
+      is_prod_only "$p" || echo "# ${p}_CLOUD_BUCKET_staging := $PROJECT-staging-files"
+      echo "# ${p}_CLOUD_BUCKET_production := $PROJECT-production-files"
       echo "# its public URL per environment: smoke checks it after every deploy"
       is_prod_only "$p" || echo "# ${p}_URL_staging := https://staging.example.com"
       echo "# ${p}_URL_production := https://example.com"
@@ -394,7 +400,7 @@ kind_tasks() {
     laravel-go)
       echo "- [ ] Laravel Go application created in $d {#$p-create}"
       echo "- [ ] make $p-check passes against the test database {#$p-first-check}"
-      echo "- [ ] Application and environments created on Laravel Cloud, with push-to-deploy off (see $d/README.md) {#$p-cloud}"
+      echo "- [ ] Application and environments created on Laravel Cloud with make $p-provision (see $d/README.md) {#$p-cloud}"
       echo "- [ ] Laravel Cloud API token stored with make lc-login {#$p-token}"
       if is_prod_only "$p"; then
         echo "- [ ] First production deploy with make $p-deploy ENV=production CONFIRM=production {#$p-first-deploy}"
@@ -610,14 +616,16 @@ readme_build() {
       echo "\`postgres\` service (with a healthcheck). \`make $p-dev\` starts the services and runs the app with the local"
       echo "secrets; \`make $p-check\` runs gofmt, go vet and \`go test -race\` against \`${p}_TEST_DATABASE_URL\`."
       echo
-      echo "Laravel Cloud builds it from the repository. Once, in its dashboard:"
+      echo "Laravel Cloud builds it from the repository. Once per \`ENV\`:"
       echo
-      echo "1. create the application from this repository, with the root directory \`$d\` and an environment per \`ENV\`"
-      echo "   (names in \`${p}_CLOUD_APP\` and \`${p}_CLOUD_ENV_<env>\`)"
-      echo "2. set the deploy command \`./app migrate --force\`: only the root directory is there at that point, so it cannot"
-      echo "   call a script above \`$d\`"
-      echo "3. turn push-to-deploy off: the workflows deploy, after the checks"
-      echo "4. attach the database, and make an API token for \`make lc-login\`"
+      echo "1. make an API token in the organisation's settings there, then \`make lc-login\`"
+      echo "2. set \`${p}_CLOUD_REGION\`, and \`${p}_CLOUD_DB_<env>\` and \`${p}_CLOUD_BUCKET_<env>\` when it needs them, in"
+      echo "   \`make/project.mk\`"
+      echo "3. \`make $p-provision ENV=<env>\` shows what is missing, asks, and creates it: the database, the bucket, the"
+      echo "   application and the environment, with push-to-deploy off (the workflows deploy, after the checks)"
+      echo "4. in the dashboard, what else it needs: domain, queue, scheduler, cache, instance size"
+      echo
+      echo "Only \`$d\` is there when the deploy command \`./app migrate --force\` runs, so it cannot call a script above it."
       ;;
     js)
       echo "\`make $p-dev\`, \`make $p-check\`, \`make $p-test\` and \`make $p-build\` run the scripts of \`package.json\` with the"
@@ -1438,7 +1446,7 @@ project_docs() {
     printf 'and what a rollback does not undo (migrations, data)._\n\n'
     if has_kind laravel-go; then
       printf 'Laravel Cloud has no rollback: revert the commit and deploy it (`make rollback` says how). Its database:\n'
-      printf '`make <part>-backup ENV=production` takes a snapshot that stays on Laravel Cloud.\n\n'
+      printf '`make <part>-backup ENV=production` takes a snapshot that stays on Laravel Cloud and goes with its cluster.\n\n'
     fi
     printf '## Backup and restore\n\n'
     printf '_What is backed up (`make cf-backup ENV=production` for Cloudflare data), where, how often, and the\n'

@@ -187,7 +187,7 @@ no_token_in() {
   for t in "app-deploy" "app-promote" "app-secrets" "app-test-remote" "deploy" "promote" "lc-secrets" "lc-logout" "rollback"; do
     run make $t ENV=production
     [ "$status" -ne 0 ] || { echo "$t ran without CONFIRM"; return 1; }
-    [[ "$output" == *"CONFIRM=production"* ]]
+    [[ "$output" == *"CONFIRM=production"* ]] || false
     run env CONFIRM=production make $t ENV=production
     [ "$status" -ne 0 ] || { echo "$t accepted CONFIRM from the environment"; return 1; }
     run make $t ENV=production CONFIRM=staging
@@ -204,7 +204,7 @@ no_token_in() {
   for t in app-deploy app-promote app-secrets app-test-remote; do
     run make "$t"
     [ "$status" -ne 0 ]
-    [[ "$output" == *"ENV=local is not deployed"* ]]
+    [[ "$output" == *"ENV=local is not deployed"* ]] || false
   done
   nothing_ran
 }
@@ -220,7 +220,7 @@ no_token_in() {
   mklc ''
   run make app-promote ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"use ENV=production CONFIRM=production"* ]]
+  [[ "$output" == *"use ENV=production CONFIRM=production"* ]] || false
   nothing_ran
 }
 
@@ -232,10 +232,10 @@ no_token_in() {
   fx_default
   run make app-deploy ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"app_URL_staging"* ]]
+  [[ "$output" == *"app_URL_staging"* ]] || false
   run make app-promote ENV=production CONFIRM=production
   [ "$status" -ne 0 ]
-  [[ "$output" == *"app_URL_production"* ]]
+  [[ "$output" == *"app_URL_production"* ]] || false
   [ ! -s "$STUB_LOG/cloud.calls" ] && [ ! -s "$STUB_LOG/go.log" ]
   # SMOKE_BASE counts as the address
   run make app-deploy ENV=staging SMOKE_BASE=https://x.example.test
@@ -275,7 +275,7 @@ no_token_in() {
   touch "$STUB_LOG/unformatted"
   run make app-deploy ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"not gofmt-formatted"* ]]
+  [[ "$output" == *"not gofmt-formatted"* ]] || false
   [ ! -s "$STUB_LOG/cloud.calls" ]
 }
 
@@ -313,13 +313,13 @@ no_token_in() {
   fx_deployment dep_s 0123456789abcdef0123456789abcdef01234567
   run make app-promote ENV=production CONFIRM=production
   [ "$status" -ne 0 ]
-  [[ "$output" == *"deploy staging from this commit first"* ]]
+  [[ "$output" == *"deploy staging from this commit first"* ]] || false
   no_call '^deploy '
   # a deployment that did not succeed, even at the right commit
   fx_deployment dep_s "$head" deployment.failed
   run make app-promote ENV=production CONFIRM=production
   [ "$status" -ne 0 ]
-  [[ "$output" == *"not succeeded"* ]]
+  [[ "$output" == *"not succeeded"* ]] || false
   no_call '^deploy '
   fx_deployment dep_s "$head" deployment.running
   run make app-promote ENV=production CONFIRM=production
@@ -329,7 +329,7 @@ no_token_in() {
   fx_env_get env_s staging '"main"' false null
   run make app-promote ENV=production CONFIRM=production
   [ "$status" -ne 0 ]
-  [[ "$output" == *"staging has no deployment"* ]]
+  [[ "$output" == *"staging has no deployment"* ]] || false
   no_call '^deploy '
 }
 
@@ -337,7 +337,7 @@ no_token_in() {
   mklc ''
   run make app-rollback ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no rollback"* && "$output" == *"git revert"* ]]
+  [[ "$output" == *"no rollback"* && "$output" == *"git revert"* ]] || false
   [ ! -s "$STUB_LOG/cloud.calls" ]
 }
 
@@ -348,7 +348,7 @@ no_token_in() {
   run lcs deploy
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"runs "* ]]
+  [[ "$output" == *"runs "* ]] || false
   calls >"$BATS_TEST_TMPDIR/calls"
   [ "$(sed -n 1p "$BATS_TEST_TMPDIR/calls")" = 'application:list [--fields=id,name,slug] [--json] [--no-interaction]' ]
   grep -q '^environment:list \[app_1\]' "$BATS_TEST_TMPDIR/calls"
@@ -357,7 +357,7 @@ no_token_in() {
   # the lookups come before the deploy
   [ "$(grep -n '^deploy ' "$BATS_TEST_TMPDIR/calls" | cut -d: -f1)" -gt "$(grep -n '^environment:get' "$BATS_TEST_TMPDIR/calls" | head -n 1 | cut -d: -f1)" ]
   # the deployment's status lines are shown
-  [[ "$output" == *"building"* ]]
+  [[ "$output" == *"building"* ]] || false
 }
 
 @test "lc deploy takes the branch from environment:get: the null branch of environment:list is not enough" {
@@ -365,7 +365,7 @@ no_token_in() {
   fx_env_get env_s staging null false null
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"follows no branch"* ]]
+  [[ "$output" == *"follows no branch"* ]] || false
   no_call '^deploy '
 }
 
@@ -378,7 +378,7 @@ no_token_in() {
   echo more >>cloud/app/go.mod
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"uncommitted changes"* ]]
+  [[ "$output" == *"uncommitted changes"* ]] || false
   no_call '^deploy '
   git add cloud/app/go.mod
   run lcs deploy
@@ -392,7 +392,7 @@ no_token_in() {
   git add -A && git commit -qm local
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"push HEAD there"* ]]
+  [[ "$output" == *"push HEAD there"* ]] || false
   no_call '^deploy '
 }
 
@@ -403,7 +403,7 @@ no_token_in() {
   git -C "$R/other" push -q origin main
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"newest commit of main"* ]]
+  [[ "$output" == *"newest commit of main"* ]] || false
   no_call '^deploy '
 }
 
@@ -412,7 +412,7 @@ no_token_in() {
   fx_env_get env_s staging '"nosuchbranch"' false '"dep_s"'
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"origin has no branch nosuchbranch"* ]]
+  [[ "$output" == *"origin has no branch nosuchbranch"* ]] || false
   no_call '^deploy '
 }
 
@@ -421,7 +421,7 @@ no_token_in() {
   fx_deployment dep_new 0123456789abcdef0123456789abcdef01234567
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"is of commit 0123456789"* && "$output" == *"not of HEAD"* ]]
+  [[ "$output" == *"is of commit 0123456789"* && "$output" == *"not of HEAD"* ]] || false
 }
 
 @test "lc deploy accepts an abbreviated commit of seven characters or more, never a shorter one, an empty one or another" {
@@ -448,8 +448,8 @@ no_token_in() {
   fx_rc deploy 1
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"the deployment failed"* ]]
-  [[ "$output" != *"runs "* ]]
+  [[ "$output" == *"the deployment failed"* ]] || false
+  [[ "$output" != *"runs "* ]] || false
 }
 
 @test "lc deploy fails when the deployment's status is a failure, although the CLI exited 0 and the commit is HEAD" {
@@ -459,7 +459,7 @@ no_token_in() {
   run lcs deploy
   echo "$output"
   [ "$status" -ne 0 ]
-  [[ "$output" != *"runs "* ]]
+  [[ "$output" != *"runs "* ]] || false
 }
 
 @test "lc deploy fails when the CLI names no deployment" {
@@ -467,7 +467,7 @@ no_token_in() {
   fx_put deploy <<<'{"status":"building","message":"building"}'
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"named no deployment"* ]]
+  [[ "$output" == *"named no deployment"* ]] || false
 }
 
 @test "lc deploy never calls deploy without ids it looked up: no application, two of a name, no environment, a failing or garbled list" {
@@ -475,16 +475,16 @@ no_token_in() {
   fx_put application:list <<<'[]'
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *'no application "demo"'* ]]
+  [[ "$output" == *'no application "demo"'* ]] || false
   fx_put application:list <<<'[{"id":"a1","name":"demo"},{"id":"a2","name":"demo"}]'
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"2 applications named"* ]]
+  [[ "$output" == *"2 applications named"* ]] || false
   fx_put application:list <<<'[{"id":"app_1","name":"demo"}]'
   fx_put environment:list <<<'[{"id":"e1","name":"staging"},{"id":"e2","name":"staging"}]'
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"2 environments named"* ]]
+  [[ "$output" == *"2 environments named"* ]] || false
   fx_put environment:list <<<'[{"id":"e1","name":"other"}]'
   run lcs deploy
   [ "$status" -ne 0 ]
@@ -496,7 +496,7 @@ no_token_in() {
   fx_put application:list <<<'not json'
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"printed no JSON"* ]]
+  [[ "$output" == *"printed no JSON"* ]] || false
   no_call '^deploy '
 }
 
@@ -530,7 +530,7 @@ no_token_in() {
   fx_rc application:list 4
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"does not accept the token"* ]]
+  [[ "$output" == *"does not accept the token"* ]] || false
   no_call '^deploy '
 }
 
@@ -538,24 +538,24 @@ no_token_in() {
   mklc ''
   fx_env_get env_s staging '"main"' true '"dep_s"'
   run lcs deploy
-  [[ "$output" == *"push to deploy is on"* && "$output" == *"--push-to-deploy=false"* ]]
+  [[ "$output" == *"push to deploy is on"* && "$output" == *"--push-to-deploy=false"* ]] || false
 }
 
 @test "lc commands outside a remote ENV, without the CLI or without a token say what is wrong" {
   mklc ''
   LC_ENV=local run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"needs ENV=staging or ENV=production"* ]]
+  [[ "$output" == *"needs ENV=staging or ENV=production"* ]] || false
   LC_ENV=prod run lcs deploy
   [ "$status" -ne 0 ]
   rm "$STUBS/cloud"
   run lcs deploy
   [ "$status" -ne 0 ]
-  [[ "$output" == *"is not installed"* ]]
+  [[ "$output" == *"is not installed"* ]] || false
   stub_cloud
   run env LC_SH_INNER=1 bash make/bin/lc.sh deploy --project demo --env staging --part app --app demo --cloud-env staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no Laravel Cloud token stored for staging: make lc-login"* ]]
+  [[ "$output" == *"no Laravel Cloud token stored for staging: make lc-login"* ]] || false
   [ ! -s "$STUB_LOG/cloud.calls" ]
 }
 
@@ -571,7 +571,7 @@ no_token_in() {
   grep -q -- '--env staging' "$STUB_LOG/secrets.argv"
   [ "$(sort -u "$STUB_LOG/cloud.token")" = "$TOKEN|<unset>" ]
   no_token_in "$STUB_LOG/cloud.calls" "$STUB_LOG/secrets.argv"
-  [[ "$output" != *"$TOKEN"* ]]
+  [[ "$output" != *"$TOKEN"* ]] || false
 }
 
 @test "the CLI is not told where to send the token: CLOUD_BASE_URL of the shell is dropped" {
@@ -600,13 +600,13 @@ no_token_in() {
   run env LARAVEL_CLOUD_TOKEN="$TOKEN" bash make/bin/lc.sh login --project demo
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"stored for demo in staging and production"* ]]
+  [[ "$output" == *"stored for demo in staging and production"* ]] || false
   [ "$(cat "$STUB_LOG/set.staging.LARAVEL_CLOUD_TOKEN")" = "$TOKEN" ]
   [ "$(cat "$STUB_LOG/set.production.LARAVEL_CLOUD_TOKEN")" = "$TOKEN" ]
   grep -q '^set LARAVEL_CLOUD_TOKEN --project demo --env staging' "$STUB_LOG/secrets.argv"
   grep -q '^set LARAVEL_CLOUD_TOKEN --project demo --env production' "$STUB_LOG/secrets.argv"
   no_token_in "$STUB_LOG/secrets.argv" "$STUB_LOG/cloud.calls"
-  [[ "$output" != *"$TOKEN"* ]]
+  [[ "$output" != *"$TOKEN"* ]] || false
   grep -qx "$TOKEN|<unset>" "$STUB_LOG/cloud.token"
 }
 
@@ -620,12 +620,12 @@ no_token_in() {
   fx_rc application:list 4
   run bash -c "printf '%s\n' '$TOKEN' | bash make/bin/lc.sh login --project demo"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"does not accept the token"* ]]
-  [[ "$output" != *"$TOKEN"* ]]
+  [[ "$output" == *"does not accept the token"* ]] || false
+  [[ "$output" != *"$TOKEN"* ]] || false
   [ -z "$(ls "$STUB_LOG" | grep '^set\.')" ]
   run bash -c "printf '\n' | bash make/bin/lc.sh login --project demo"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no token entered"* ]]
+  [[ "$output" == *"no token entered"* ]] || false
 }
 
 @test "login refuses a project whose secrets.schema has no LARAVEL_CLOUD_TOKEN row, before trying the token" {
@@ -633,7 +633,7 @@ no_token_in() {
   : >secrets.schema
   run env LARAVEL_CLOUD_TOKEN="$TOKEN" bash make/bin/lc.sh login --project demo
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no LARAVEL_CLOUD_TOKEN row"* ]]
+  [[ "$output" == *"no LARAVEL_CLOUD_TOKEN row"* ]] || false
   [ ! -s "$STUB_LOG/cloud.calls" ]
 }
 
@@ -645,7 +645,7 @@ no_token_in() {
   [ "$status" -eq 0 ]
   grep -q '^unset LARAVEL_CLOUD_TOKEN --project demo --env staging' "$STUB_LOG/secrets.argv"
   grep -q '^unset LARAVEL_CLOUD_TOKEN --project demo --env production' "$STUB_LOG/secrets.argv"
-  [[ "$output" == *"delete the token itself"* ]]
+  [[ "$output" == *"delete the token itself"* ]] || false
 }
 
 @test "whoami reads the production copy of the token when ENV is local, and lists the applications" {
@@ -654,7 +654,7 @@ no_token_in() {
   run make lc-whoami
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"the production copy"* && "$output" == *"demo  app_1  eu"* ]]
+  [[ "$output" == *"the production copy"* && "$output" == *"demo  app_1  eu"* ]] || false
   grep -q -- '--env production' "$STUB_LOG/secrets.argv"
 }
 
@@ -666,7 +666,7 @@ no_token_in() {
   : >secrets.schema
   run lcs doctor
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no LARAVEL_CLOUD_TOKEN row"* ]]
+  [[ "$output" == *"no LARAVEL_CLOUD_TOKEN row"* ]] || false
 }
 
 # --- status, versions, logs, backup -----------------------------------------------------------------
@@ -676,11 +676,11 @@ no_token_in() {
   run lcs status
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"environment  staging  env_s"* && "$output" == *"branch       main"* ]]
-  [[ "$output" == *"deployed     $(git rev-parse HEAD)  dep_s"* ]]
+  [[ "$output" == *"environment  staging  env_s"* && "$output" == *"branch       main"* ]] || false
+  [[ "$output" == *"deployed     $(git rev-parse HEAD)  dep_s"* ]] || false
   fx_env_get env_s staging '"main"' false null
   run lcs status
-  [[ "$output" == *"nothing yet"* ]]
+  [[ "$output" == *"nothing yet"* ]] || false
 }
 
 @test "versions lists the deployments of the environment by id" {
@@ -688,7 +688,7 @@ no_token_in() {
   run lcs versions
   [ "$status" -eq 0 ]
   has_call '^deployment:list \[env_s\] \[--limit=20\]'
-  [[ "$output" == *"dep_new"* && "$output" == *"abcdef0123"* && "$output" == *"a change"* && "$output" != *"more"* ]]
+  [[ "$output" == *"dep_new"* && "$output" == *"abcdef0123"* && "$output" == *"a change"* && "$output" != *"more"* ]] || false
 }
 
 @test "logs follows the environment by ids" {
@@ -704,13 +704,13 @@ no_token_in() {
   echo "$output"
   [ "$status" -eq 0 ]
   has_call '^database-snapshot:create \[db-staging\] \[--name=demo-staging-[0-9]{8}T[0-9]{6}Z\]'
-  [[ "$output" == *"snap_1"* && "$output" == *"not a copy elsewhere"* ]]
+  [[ "$output" == *"snap_1"* && "$output" == *"not a copy elsewhere"* ]] || false
   : >"$STUB_LOG/cloud.calls"
   sed -i.bak '/app_CLOUD_DB_staging/d' make/project.mk
   rm -f make/project.mk.bak
   run make app-backup ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"app_CLOUD_DB_staging"* ]]
+  [[ "$output" == *"app_CLOUD_DB_staging"* ]] || false
   no_call '^database-snapshot'
   run make app-backup
   [ "$status" -ne 0 ]
@@ -720,13 +720,13 @@ no_token_in() {
   mklc ''
   run make lc-status ENV=staging
   [ "$status" -eq 0 ]
-  [[ "$output" == *"environment  staging"* ]]
+  [[ "$output" == *"environment  staging"* ]] || false
   mkproject "$R/other" 'PROJECT := demo
 PARTS := fw:fake'
   mkfakekinds "$R/other"
   run make -C "$R/other" lc-status
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no laravel-go part"* ]]
+  [[ "$output" == *"no laravel-go part"* ]] || false
 }
 
 # --- lc-secrets: variables go in on stdin -----------------------------------------------------------
@@ -759,9 +759,9 @@ SCHEMA
   if grep -q 'cf-secret-value' "$STUB_LOG/cloud.stdin"; then return 1; fi
   if grep -q "$TOKEN" "$STUB_LOG/cloud.stdin"; then return 1; fi
   if grep -qE 'appkey-secret-value|shared.example.test|cf-secret-value' "$STUB_LOG/cloud.calls" "$STUB_LOG/secrets.argv"; then return 1; fi
-  [[ "$output" != *"appkey-secret-value"* ]]
+  [[ "$output" != *"appkey-secret-value"* ]] || false
   no_token_in "$STUB_LOG/cloud.calls" "$STUB_LOG/cloud.stdin"
-  [[ "$output" == *"set 2 variable(s)"* ]]
+  [[ "$output" == *"set 2 variable(s)"* ]] || false
 }
 
 @test "lc secrets stops before the first variable when one is missing in the secrets, and says which" {
@@ -770,7 +770,7 @@ SCHEMA
   printf 'APP_KEY=appkey-secret-value\n' >"$STUB_LOG/vars.production"
   run make app-secrets ENV=production CONFIRM=production
   [ "$status" -ne 0 ]
-  [[ "$output" == *"missing in the secrets for production:"*"DB_PASSWORD"* ]]
+  [[ "$output" == *"missing in the secrets for production:"*"DB_PASSWORD"* ]] || false
   no_call '^environment:variables'
 }
 
@@ -778,7 +778,7 @@ SCHEMA
   mklc ''
   run make app-secrets ENV=staging
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no variables are marked for lc"* ]]
+  [[ "$output" == *"no variables are marked for lc"* ]] || false
   no_call '^environment:variables'
 }
 
@@ -789,7 +789,7 @@ SCHEMA
   fx_rc environment:variables 1
   run make app-secrets ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"could not set APP_KEY (0 set before it)"* ]]
+  [[ "$output" == *"could not set APP_KEY (0 set before it)"* ]] || false
 }
 
 @test "ROTATE=NAME makes the secrets tool rotate it first, once, and sets that one variable with the new value" {
@@ -889,7 +889,7 @@ SCHEMA
   mklc ''
   run make app-dev ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"app-dev runs locally"* ]]
+  [[ "$output" == *"app-dev runs locally"* ]] || false
   nothing_ran
   printf '#!/bin/bash\necho "dev PORT=$PORT DB=${DATABASE_URL-<unset>}" >>"$STUB_LOG/dev.log"\n' >"$STUBS/echo-dev"
   chmod +x "$STUBS/echo-dev"
@@ -904,7 +904,7 @@ SCHEMA
   mklc ''
   run make app-migrate ENV=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"deploy command runs ./app migrate --force"* ]]
+  [[ "$output" == *"deploy command runs ./app migrate --force"* ]] || false
   nothing_ran
   run env DATABASE_URL=postgres://shell-db/x make app-migrate
   [ "$status" -eq 0 ]
@@ -930,7 +930,7 @@ SCHEMA
   mklc ''
   run make app-reset CONFIRM=local
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no compose file"* ]]
+  [[ "$output" == *"no compose file"* ]] || false
   [ ! -s "$STUB_LOG/docker.log" ]
   : >cloud/app/compose.yaml
   run make app-reset CONFIRM=local
@@ -962,14 +962,14 @@ SCHEMA
 @test "version is none until the first bump, which writes VERSION and tags; the Release has the notes and no files" {
   mklc ''
   run make app-version
-  [[ "$output" == *"none yet"* ]]
+  [[ "$output" == *"none yet"* ]] || false
   run make app-bump LEVEL=minor
   [ "$status" -eq 0 ]
   [ "$(cat cloud/app/VERSION)" = 0.1.0 ]
   git tag | grep -qx 'app-v0.1.0'
   run make app-release-assets
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no release files"* ]]
+  [[ "$output" == *"no release files"* ]] || false
 }
 
 # --- the secrets tool: the CI key does not leak into what it runs ------------------------------------
@@ -986,13 +986,13 @@ SCHEMA
   ci="$(grep '^AGE-SECRET-KEY-' "$KEYS/se.txt")"
   run env SOPS_AGE_KEY="$ci" bash "$STD_TEMPLATES/bin/secrets.sh" exec --env production -- bash -c 'echo "key=${SOPS_AGE_KEY-unset} x=$TOKEN_X"'
   [ "$status" -eq 0 ]
-  [[ "$output" == *"key=unset x=v"* ]]
+  [[ "$output" == *"key=unset x=v"* ]] || false
   # a nested with-file decrypts with the CI key, and the command it runs does not see the key either
   run env SOPS_AGE_KEY="$ci" bash "$STD_TEMPLATES/bin/secrets.sh" exec --env production -- bash "$STD_TEMPLATES/bin/secrets.sh" with-file mcuboot -- bash -c 'echo "key=${SOPS_AGE_KEY-unset} first=$(head -1 "$1")"' _ {}
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"key=unset first=-----BEGIN"* ]]
-  [[ "$output" != *"AGE-SECRET-KEY"* ]]
+  [[ "$output" == *"key=unset first=-----BEGIN"* ]] || false
+  [[ "$output" != *"AGE-SECRET-KEY"* ]] || false
 }
 
 # --- the real secrets tool end to end: the token is stored encrypted and read back through exec -------
@@ -1018,7 +1018,7 @@ SCHEMA
   [ "$status" -eq 0 ]
   [ "$(sort -u "$STUB_LOG/cloud.token")" = "$TOKEN|<unset>" ]
   no_token_in "$STUB_LOG/cloud.calls"
-  [[ "$output" != *"$TOKEN"* ]]
+  [[ "$output" != *"$TOKEN"* ]] || false
 }
 
 # --- scaffold and audit -----------------------------------------------------------------------------------
@@ -1067,7 +1067,7 @@ scaffold() {
   for d in "$R/a" "$R/b"; do
     row=$(grep -E '^LARAVEL_CLOUD_TOKEN[[:space:]]' "$d/secrets.schema")
     # lc.sh login stores the token for staging and production: a row without one would leave that environment without it
-    [[ "$row" == *staging* && "$row" == *production* ]]
+    [[ "$row" == *staging* && "$row" == *production* ]] || false
   done
 }
 
@@ -1093,7 +1093,7 @@ import sys, yaml
 checks = yaml.safe_load(open(sys.argv[1]))
 release = yaml.safe_load(open(sys.argv[2]))
 job = checks["jobs"]["app"]
-assert job["uses"].endswith("/laravel-go.yml@v1.17"), job["uses"]
+assert job["uses"].endswith("/laravel-go.yml@v1.18"), job["uses"]
 w = job["with"]
 assert w["production_only"] is False
 assert "github.ref == 'refs/heads/main'" in w["deploy_staging"] and "push" in w["deploy_staging"]
@@ -1144,7 +1144,7 @@ PY
   printf 'PROJECT := demo\nPARTS := \\\n  app:laravel-go:cloud/app\napp_CI_PATHS := packages/shared libs/x/\n' >"$d/make/project.mk"
   "$STD_SKILL_DIR/scripts/scaffold.sh" "$d" --force --project demo --part app:laravel-go:cloud/app >/dev/null 2>&1
   line=$(grep "changed 'cloud/app'" "$d/.github/workflows/checks.yml")
-  [[ "$line" == *"'packages/shared'"* && "$line" == *"'libs/x'"* ]]
+  [[ "$line" == *"'packages/shared'"* && "$line" == *"'libs/x'"* ]] || false
   grep -q "lfs_paths: 'packages/shared/\*\*,libs/x/\*\*'" "$d/.github/workflows/checks.yml"
   grep -q "lfs_paths: 'packages/shared/\*\*,libs/x/\*\*'" "$d/.github/workflows/release.yml"
 }
@@ -1169,7 +1169,7 @@ PY
   rm -f "$d/.github/workflows/release.yml.bak"
   run "$STD_SKILL_DIR/scripts/audit.sh" "$d"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"release.yml"* && "$output" == *"app-release"* ]]
+  [[ "$output" == *"release.yml"* && "$output" == *"app-release"* ]] || false
 }
 
 @test "audit: a laravel-go part's folder is checked against the cloud group like the other services" {
@@ -1177,7 +1177,7 @@ PY
   scaffold "$R/c" --part app:laravel-go:weird/place
   run "$STD_SKILL_DIR/scripts/audit.sh" "$R/c"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"layout"*"weird/place"* ]]
+  [[ "$output" == *"layout"*"weird/place"* ]] || false
 }
 
 # --- the reusable workflow laravel-go.yml -----------------------------------------------------------------

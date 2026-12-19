@@ -1,4 +1,4 @@
-# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # The stage commands, the same in every project. GNU make 3.81 compatible (macOS /usr/bin/make):
 # no .ONESHELL, .SHELLFLAGS, $(file), .RECIPEPREFIX, undefine, != or ::=.
@@ -339,6 +339,10 @@ std_cf_parts = $(if $(or $(PART),$(strip $(std_cf_dirs)),$(if $(std_ota_any),,x)
 
 # R2_UNBACKED=1 on the command line (not the environment) lets wipe/destroy go on although R2 objects are not in the backup.
 STD_R2_FLAG = $(if $(filter command line,$(origin R2_UNBACKED)),$(if $(filter 1,$(R2_UNBACKED)),--r2-unbacked))
+# BUCKET_UNBACKED=1, the same for a Laravel Cloud bucket and lc-destroy (1.18).
+STD_BUCKET_FLAG = $(if $(filter command line,$(origin BUCKET_UNBACKED)),$(if $(filter 1,$(BUCKET_UNBACKED)),--bucket-unbacked))
+# std_sq TEXT : TEXT as one single-quoted shell word, for a setting that is itself a command.
+std_sq = '$(subst ','\'',$(1))'
 
 # --- releases (release.sh) ---------------------------------------------------------------------
 # Every kind with a version calls $(call std_release,part,kind,dir,assets-helper,pre-steps) in its template. It
@@ -541,7 +545,10 @@ $(call std_h,laravel-cloud,lc-logout,Remove the token from staging and productio
 $(call std_h,laravel-cloud,lc-whoami,Try the stored token and list the applications it reaches)
 $(call std_h,laravel-cloud,lc-status,The services locally or the environment of ENV on Laravel Cloud: branch; URL; the commit it runs)
 $(call std_h,laravel-cloud,lc-secrets,Set the variables secrets.schema marks for lc in ENV (ROTATE=NAME for one new value); deploy to use them)
+$(call std_h,laravel-cloud,lc-provision,Show what ENV is missing on Laravel Cloud then ask and create it (database; bucket; application; environment))
 $(call std_h,laravel-cloud,lc-backup,Snapshot the database cluster of ENV (kept on Laravel Cloud; object storage is not in it))
+$(call std_h,laravel-cloud,lc-wipe,Staging only: copy the database to this Mac; then rebuild it empty (needs CONFIRM=staging))
+$(call std_h,laravel-cloud,lc-destroy,Copy the database to this Mac; then delete what ENV has there (needs CONFIRM=<env>; a bucket needs BUCKET_UNBACKED=1))
 $(call std_h,secrets,secrets-init,Create this project's secrets from secrets.schema (GEN=1 generates values))
 $(call std_h,secrets,secrets-set,Set one value: NAME=<name> ENV=<env>; hidden prompt)
 $(call std_h,secrets,secrets-import,Import a key file (NAME= FILE=) or a dotenv file (FILE= ENV=); FORCE=1 replaces what exists)
@@ -662,7 +669,7 @@ STD_HELP_NEED_res := cf-provision cf-status
 STD_HELP_KINDS_res := cloud-worker
 STD_HELP_NEED_worker := cf-migrate cf-migrate-list cf-seed cf-secrets cf-backup cf-wipe cf-destroy
 STD_HELP_KINDS_worker := cloud-worker
-STD_HELP_NEED_laravel := lc-login lc-logout lc-whoami lc-status lc-secrets lc-backup
+STD_HELP_NEED_laravel := lc-login lc-logout lc-whoami lc-provision lc-status lc-secrets lc-backup lc-wipe lc-destroy
 STD_HELP_KINDS_laravel := laravel-go
 std_help_need = $(firstword $(foreach n,$(STD_HELP_NEEDS),$(if $(filter $(1),$(STD_HELP_NEED_$(n))),$(n))))
 # an OTA bucket set for the project or a part (the firmware and app kinds default <part>_OTA_BUCKET to OTA_BUCKET)
@@ -833,8 +840,8 @@ cf-destroy:
 	@$(call std_confirm,$(ENV)) && $(call std_cf_each,destroy,$(STD_R2_FLAG))
 
 # Laravel Cloud (lc.sh, 1.17): the project's one token, and for every part that deploys there (kind laravel-go) its own
-# <part>-status, <part>-secrets and <part>-backup. The deploy commands are the same as for every other part.
-.PHONY: lc-login lc-logout lc-whoami lc-status lc-secrets lc-backup
+# <part>-status, <part>-secrets, <part>-backup, <part>-provision, <part>-wipe and <part>-destroy (the last three 1.18). The deploy commands are the same as for every other part.
+.PHONY: lc-login lc-logout lc-whoami lc-provision lc-status lc-secrets lc-backup lc-wipe lc-destroy
 std_lcl_parts = $(foreach p,$(PARTS),$(if $(and $(filter laravel-go,$(call std_kind,$(p))),$(if $(PART),$(filter $(PART),$(call std_name,$(p))),x)),$(call std_name,$(p))))
 std_lcl_each = $(if $(strip $(std_lcl_parts)),for p in $(std_lcl_parts); do $(MAKE) --no-print-directory "$$p-$(1)" || exit $$?; done,$(STD_LIB); log_info "no laravel-go part$(if $(PART), named $(PART))")
 lc-login:
@@ -849,6 +856,12 @@ lc-secrets:
 	@$(call std_production_guard) && $(if $(and $(ROTATE),$(word 2,$(std_lcl_parts))),$(STD_SUBMAKE) --no-print-directory $(firstword $(std_lcl_parts))-secrets && for p in $(wordlist 2,99,$(std_lcl_parts)); do $(STD_SUBMAKE) --no-print-directory "$$p-secrets" ROTATE= || exit $$?; done,$(call std_lcl_each,secrets))
 lc-backup:
 	@$(call std_lcl_each,backup)
+lc-provision:
+	@$(call std_production_guard) && { $(call std_lcl_each,provision); }
+lc-wipe:
+	@test "$(ENV)" = staging || { echo "lc-wipe is for ENV=staging only"; exit 1; }; $(call std_confirm,staging) && { $(call std_lcl_each,wipe); }
+lc-destroy:
+	@$(call std_confirm,$(ENV)) && { $(call std_lcl_each,destroy); }
 
 # Secrets (secrets.sh; values never go through make)
 .PHONY: secrets-init secrets-set secrets-import secrets-edit secrets-list secrets-check secrets-keygen secrets-rotate

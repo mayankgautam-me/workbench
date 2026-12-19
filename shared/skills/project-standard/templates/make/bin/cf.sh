@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # cf.sh: the Cloudflare engine. Everything that talks to Cloudflare runs under
 # `secrets.sh exec --env E`, so wrangler sees CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID from
@@ -1104,22 +1104,6 @@ EOF
 }
 
 # --- backup, wipe, destroy ---
-
-# recipient_file ENV   prints a temp file of public keys (not secret) the backup is encrypted to: the Secure
-# Enclave keys of the enrolled Macs and the recovery key. Developer (Keychain) keys are only for local data.
-recipient_file() {
-  local f tmp kinds="se"
-  tmp="$(mktemp "${TMPDIR:-/tmp}/std-rcpt.XXXXXXXX")"
-  [ "$1" != local ] || kinds="se dev"
-  for k in $kinds; do
-    for f in "$SECRETS_DIR"/recipients/"$k"/*.txt; do
-      if [ -e "$f" ]; then grep -v -E '^[[:space:]]*(#|$)' "$f" >>"$tmp" || true; fi
-    done
-  done
-  if [ -e "$SECRETS_DIR/recipients/recovery.txt" ]; then grep -v -E '^[[:space:]]*(#|$)' "$SECRETS_DIR/recipients/recovery.txt" >>"$tmp" || true; fi
-  [ -s "$tmp" ] || { rm -f "$tmp"; die "no recipients in $SECRETS_DIR/recipients to encrypt the backup to"; }
-  printf '%s' "$tmp"
-}
 
 # backup_kv ID BINDING STAGE   every key with its value: kv-BINDING.json is the key list (with metadata), the
 # values are kv-BINDING.values/N, N the position in the list. Names are read as base64, so any key name works.

@@ -40,9 +40,9 @@ offer adopt; never change it silently.
      For every `web-pages` part ask its custom domain (production; staging is `<label>-staging.<zone>`): the site is a
      static-assets Worker on that domain, its only address (no `*.workers.dev`, no preview URLs). Use Cloudflare Pages
      only when the user asks for it (`--pages <part>`); never offer Pages as the default.
-     For a `laravel-go` part ask the same staging question, and its URLs (`<part>_URL_<env>`). The user creates the
-     application on Laravel Cloud once (root directory, deploy command, push-to-deploy off, token): `reference/standard.md`
-     4.5, Laravel Cloud, and the part's README.
+     For a `laravel-go` part ask the same staging question, and its URLs (`<part>_URL_<env>`). The user stores
+     the token (`make lc-login`) and runs `make <part>-provision ENV=<env>` in a terminal: it lists what it will create, which
+     costs money, and asks. Never run it for them: `reference/standard.md` 4.5, Laravel Cloud, and the part's README.
      Ask whether a cloud part sits behind Cloudflare Access (who may sign in: email domains, addresses); if so, set its
      `<part>_ACCESS_*` and `CF_TOKEN_PERMS := access`, and after the first deploy run `make <part>-access ENV=<env>`.
      When firmware talks to a cloud part, its per-environment values (server URL, ...) go in
@@ -161,7 +161,8 @@ Read-only until the user says yes.
      lockfile. Each package that is developed, checked or released on its own is a part with its dir (`js`, `app-electron`,
      `web-pages` ...); list the others in `<part>_CI_PATHS` of the parts that use them. `make/project.mk` is read when the
      workflows are written: set `_CI_PATHS` first, then scaffold (or write the `changes` lines by hand).
-   - **Laravel Cloud**: an existing application keeps its name (`<part>_CLOUD_APP`, `<part>_CLOUD_ENV_<env>`). Its
+   - **Laravel Cloud**: an existing application keeps its name (`<part>_CLOUD_APP`, `<part>_CLOUD_ENV_<env>`), and so do its
+     cluster and bucket: `lc-wipe` and `lc-destroy` then stay refused unless they are named `<project>-<env>[-...]`. Its
      push-to-deploy goes off only when the user turns it off, after the first deploy from the workflows works. A root
      script that runs migrations goes: the deploy command runs inside the root directory.
    - **Staging**: for every `cloud-worker`, `web-pages` and `laravel-go` part, ask whether it has a staging environment or is
@@ -273,6 +274,9 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.17 to v1.18: re-copy the managed files and set every `uses:` line to `@v1.18`. Nothing else is required. New for
+   laravel-go: `lc-provision`, `lc-wipe` and `lc-destroy`; name its database cluster and bucket `<project>-<env>` (or
+   `<project>-<env>-...`), or the last two refuse. Never run them, or type their answers, for the user.
    From v1.16 to v1.17: re-copy the managed files (a new one, `make/bin/lc.sh`) and set every `uses:` line to `@v1.17`.
    Nothing else is required: npm and pnpm parts work as before. New and optional: the kinds `js`, `app-electron` and
    `laravel-go` (add the part, then the kind file, its jobs and its rows as for any new part: `scaffold.sh --force` writes

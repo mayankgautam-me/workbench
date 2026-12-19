@@ -331,6 +331,7 @@ manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the p
 | versions / status / logs | Deployments / the environment and its commit (local: the services) / its logs (local: the services') |
 | rollback | Says how: Laravel Cloud has no rollback in its CLI or API |
 | secrets *extra* / backup *extra* | Sets the `lc` variables of `ENV` / a database snapshot kept on Laravel Cloud |
+| provision / wipe / destroy *extra* | Creates what `ENV` is missing on Laravel Cloud / empties staging's database / deletes what `ENV` has there; the last two copy the database to this Mac first (1.18, `standard.md` 4.5) |
 | smoke / test-remote | `<part>_HEALTH` (default `/up`), then Go tests in `<dir>/tests/smoke` / `<dir>/tests/remote`, which get `BASE_URL` |
 | version / clean | From `VERSION` / removes `bin/` |
 
@@ -467,7 +468,7 @@ Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
 | version / bump `PART= LEVEL=` / github-release `PART=` | Versions of every part / release one part: version, CHANGELOG, commit, tag / its GitHub Release (the tag run does it) |
 | cf-login, cf-logout, cf-whoami, cf-token-check | The project's one Cloudflare token (stored for staging and production); cf-login opens the pre-filled token form |
 | cf-provision, cf-status, cf-migrate, cf-seed, cf-secrets, cf-backup, cf-wipe, cf-destroy | Cloudflare resources, per environment (cf-provision and cf-status also the project's OTA bucket) |
-| lc-login, lc-logout, lc-whoami, lc-status, lc-secrets, lc-backup | Laravel Cloud, with a laravel-go part: its one API token, and per environment the status, the variables and a database snapshot (1.17) |
+| lc-login, lc-logout, lc-whoami, lc-provision, lc-status, lc-secrets, lc-backup, lc-wipe, lc-destroy | Laravel Cloud, with a laravel-go part: its one API token, and per environment its resources, status, variables and a database snapshot (1.17; provision, wipe and destroy 1.18) |
 | secrets-init, -set, -import, -edit, -list, -check, -keygen, -rotate, -ci, -enroll, -recovery, -add-machine, -remove-machine, -sync, -doctor | The project's encrypted secrets repo: one per GitHub owner, the owner of the project's `origin` (`~/.secrets-<owner>`); secrets-init clones it, or starts it from an empty remote with the Macs' and the recovery recipients |
 | ci-lint, ci-status, ci-logs, ci-run | `actionlint`; `gh run list` and `gh run view` on the current branch; `gh workflow run checks.yml` |
 | ci-local `JOB=` | One job of `checks.yml` in Docker with `act`; no `JOB` lists them. Partial: the reusable workflows come from the public `CI_TEMPLATES_REPO` with no token (`GITHUB_TOKEN` only for a private one); some steps may not run here |

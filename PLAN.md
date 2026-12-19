@@ -390,7 +390,12 @@ needs: [instructions, detect, bootstrap]
 - [x] 1.17: Laravel Cloud next to Cloudflare: lc.sh and the lc-* commands, deploy, logs, variables, database snapshot {#std-117-laravel-cloud}
 - [x] 1.17: scaffold, audit, release.sh and CI workflows know the new kinds {#std-117-wiring}
 - [x] 1.17: tests, reference docs, SKILL.md update notes, version 1.17; independent review {#std-117-verify}
-- [ ] Publish ci-templates v1.17 (waits for your go-ahead: projects scaffolded on 1.17 call workflows at that tag) {#std-117-publish}
+- [x] Publish ci-templates v1.17 (projects scaffolded on 1.17 call workflows at that tag) {#std-117-publish}
+- [x] 1.18: lc-provision creates what is missing on Laravel Cloud (database cluster, bucket, application, environment) after showing the list and asking {#std-118-provision}
+- [x] 1.18: lc-wipe (staging only) and lc-destroy, each after a verified encrypted copy of the database on this Mac {#std-118-destroy}
+- [x] 1.18: make targets, help, scaffold, docs, version 1.18 {#std-118-docs}
+- [x] 1.18: bats tests and an independent review; full suite {#std-118-verify}
+- [ ] Publish ci-templates v1.18 (waits for your go) {#std-118-publish}
 
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks

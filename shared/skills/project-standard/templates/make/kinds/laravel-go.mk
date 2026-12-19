@@ -1,4 +1,4 @@
-# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind laravel-go: a Laravel Go application (go.mod requires go.laravel.com) with its services in Docker for development and
 # tests, deployed to Laravel Cloud (since 1.17). A plain Go service or CLI is the kind go.
@@ -18,7 +18,17 @@
 #   <name>_URL_<env>        public URL in that env                       (staging, production)
 #   <name>_CLOUD_APP        the application's name or id on Laravel Cloud   (default: PROJECT)
 #   <name>_CLOUD_ENV_<env>  the name or id of its environment there      (default: staging, production)
-#   <name>_CLOUD_DB_<env>   the database cluster make <name>-backup snapshots (name or id)
+#   <name>_CLOUD_DB_<env>   its database cluster there (name or id; for provision, wipe and destroy <project>-<env>[-...])
+#   and for make <name>-provision, wipe and destroy (1.18):
+#   <name>_CLOUD_REGION     where the application and the database are   (no default: cloud region:list)
+#   <name>_CLOUD_BRANCH_<env>  the branch the environment follows        (default: main)
+#   <name>_CLOUD_DB_TYPE, _CLOUD_DB_VERSION  the engine of a new cluster (default: neon_serverless_postgres, the newest)
+#   <name>_CLOUD_DB_PRESET_<env>  its size                               (default: dev for staging, prod for production)
+#   <name>_CLOUD_BUCKET_<env>  a private bucket, named <project>-<env>[-...]  (default: none)
+#   <name>_CLOUD_BUCKET_DISK, _CLOUD_BUCKET_JURISDICTION                 (default: private, default; or eu, us)
+#   <name>_CLOUD_DEPLOY     the deploy command of a new environment      (default: ./app migrate --force)
+#   <name>_CLOUD_BUILD, _CLOUD_START  its build and start commands       (default: what Laravel Cloud detects)
+#   <name>_CLOUD_WIPE_CMD   what rebuilds the database of staging        (default: ./app migrate:fresh --force)
 #   <name>_CI_PATHS         more folders whose change runs its CI job    (read by scaffold.sh)
 #
 # Laravel Cloud builds from the Git repository: it deploys the newest commit of the branch its environment follows, with the
@@ -48,9 +58,20 @@ $(1)_HEALTH ?= /up
 $(1)_CLOUD_APP ?= $(PROJECT)
 $(1)_CLOUD_ENV_staging ?= staging
 $(1)_CLOUD_ENV_production ?= production
+$(1)_CLOUD_BRANCH_staging ?= main
+$(1)_CLOUD_BRANCH_production ?= main
+$(1)_CLOUD_DB_TYPE ?= neon_serverless_postgres
+$(1)_CLOUD_DB_PRESET_staging ?= dev
+$(1)_CLOUD_DB_PRESET_production ?= prod
+$(1)_CLOUD_BUCKET_DISK ?= private
+$(1)_CLOUD_BUCKET_JURISDICTION ?= default
+$(1)_CLOUD_DEPLOY ?= ./app migrate --force
+$(1)_CLOUD_WIPE_CMD ?= ./app migrate:fresh --force
 $(1)_SEC := $(CURDIR)/$(STD_BIN)/secrets.sh
 $(1)_LC := $(CURDIR)/$(STD_BIN)/lc.sh
 $(1)_LC_ARGS = --part $(1) --env "$$(ENV)" --app "$$($(1)_CLOUD_APP)" --cloud-env "$$($(1)_CLOUD_ENV_$$(ENV))"
+# the database and the bucket of ENV, for provision, wipe and destroy
+$(1)_LC_DATA = --database "$$($(1)_CLOUD_DB_$$(ENV))" --bucket "$$($(1)_CLOUD_BUCKET_$$(ENV))"
 $(1)_DC = docker compose -p "$$($(1)_COMPOSE_PROJECT)" -f "$$($(1)_COMPOSE)"
 $(1)_HAS_DC = $$(filter-out none,$$($(1)_COMPOSE))
 # starts the services and waits until they are healthy; nothing without a compose file or services
@@ -59,7 +80,7 @@ $(1)_UP = $$(if $$(and $$($(1)_HAS_DC),$$(strip $$($(1)_SERVICES))),$$($(1)_DC) 
 $(1)_TEST_DB = $$(or $$(STD_TEST_DATABASE_URL),$$($(1)_TEST_DATABASE_URL))
 $(1)_TEST_ENV = env -u DATABASE_URL $$(if $$($(1)_TEST_DB),DATABASE_URL='$$($(1)_TEST_DB)')
 $(1)_TEST_UP = $$(if $$(STD_TEST_DATABASE_URL),true,$$(if $$($(1)_TEST_DATABASE_URL),$$($(1)_UP),true))
-.PHONY: $(1)-setup $(1)-doctor $(1)-services $(1)-dev $(1)-stop $(1)-status $(1)-logs $(1)-migrate $(1)-reset $(1)-check $(1)-test $(1)-format $(1)-build $(1)-smoke $(1)-test-remote $(1)-deploy $(1)-promote $(1)-versions $(1)-rollback $(1)-secrets $(1)-backup $(1)-version $(1)-clean
+.PHONY: $(1)-setup $(1)-doctor $(1)-services $(1)-dev $(1)-stop $(1)-status $(1)-logs $(1)-migrate $(1)-reset $(1)-check $(1)-test $(1)-format $(1)-build $(1)-smoke $(1)-test-remote $(1)-deploy $(1)-promote $(1)-versions $(1)-rollback $(1)-secrets $(1)-backup $(1)-provision $(1)-wipe $(1)-destroy $(1)-version $(1)-clean
 
 $(call std_verb,$(1),setup,setup,Download the Go modules)
 $(1)-setup:
@@ -174,6 +195,18 @@ $(1)-secrets:
 $(call std_extra,$(1),backup,laravel-cloud,Take a snapshot of the database cluster of ENV on Laravel Cloud (it stays there))
 $(1)-backup:
 	@$$($(1)_LC) backup $$($(1)_LC_ARGS) --database "$$($(1)_CLOUD_DB_$$(ENV))"
+
+$(call std_extra,$(1),provision,laravel-cloud,Create what ENV is missing on Laravel Cloud after showing it and asking: database; bucket; application; environment)
+$(1)-provision:
+	@$$(call std_production_guard) && $$($(1)_LC) provision $$($(1)_LC_ARGS) $$($(1)_LC_DATA) --part-dir "$(2)" --region "$$($(1)_CLOUD_REGION)" --branch "$$($(1)_CLOUD_BRANCH_$$(ENV))" --db-type "$$($(1)_CLOUD_DB_TYPE)" --db-version "$$($(1)_CLOUD_DB_VERSION)" --db-preset "$$($(1)_CLOUD_DB_PRESET_$$(ENV))" --bucket-disk "$$($(1)_CLOUD_BUCKET_DISK)" --bucket-jurisdiction "$$($(1)_CLOUD_BUCKET_JURISDICTION)" --build-cmd $$(call std_sq,$$($(1)_CLOUD_BUILD)) --deploy-cmd $$(call std_sq,$$($(1)_CLOUD_DEPLOY)) --start-cmd $$(call std_sq,$$($(1)_CLOUD_START))
+
+$(call std_extra,$(1),wipe,laravel-cloud,Staging only: copy the database to this Mac then rebuild it empty (needs CONFIRM=staging))
+$(1)-wipe:
+	@test "$(ENV)" = staging || { echo "$(1)-wipe is for ENV=staging only"; exit 1; }; $$(call std_confirm,staging) && $$($(1)_LC) wipe $$($(1)_LC_ARGS) $$($(1)_LC_DATA) --wipe-cmd $$(call std_sq,$$($(1)_CLOUD_WIPE_CMD))
+
+$(call std_extra,$(1),destroy,laravel-cloud,Copy the database to this Mac then delete what ENV has on Laravel Cloud (needs CONFIRM=<env> and the project name typed; a bucket needs BUCKET_UNBACKED=1))
+$(1)-destroy:
+	@test "$(ENV)" != local || { echo "$(1)-destroy: local has nothing on Laravel Cloud"; exit 1; }; $$(call std_confirm,$(ENV)) && $$($(1)_LC) destroy $$($(1)_LC_ARGS) $$($(1)_LC_DATA) $(STD_BUCKET_FLAG)
 
 $(call std_verb,$(1),version,release,App version from $(2)/VERSION)
 $(1)-version:

@@ -465,7 +465,7 @@ else `https://<host><path>/`) without the service token must be stopped by Acces
 One `ok` or `fail` line each. `make doctor` checks, for every part with Access settings, `CF_TOKEN_PERMS` and the two
 `secrets.schema` rows.
 
-#### Laravel Cloud (1.17)
+#### Laravel Cloud (1.17; provision, wipe and destroy 1.18)
 
 The second place a cloud part can live, beside Cloudflare: a `laravel-go` part. `lc.sh` drives Laravel's own CLI
 (`cloud`) as `cf.sh` drives wrangler, with the project's one API token from the secrets. The commands show in
@@ -478,6 +478,9 @@ The second place a cloud part can live, beside Cloudflare: a `laravel-go` part. 
 | `make lc-status ENV=` | The environment, the commit it runs and the last deployment, per part. |
 | `make lc-secrets ENV=` | Sets the variables that `secrets.schema` marks `lc` in that environment, each value on stdin; `ROTATE=NAME` sets one. They are used from the next deploy. Other variables there are left alone. |
 | `make lc-backup ENV=` | A snapshot of the database cluster `<part>_CLOUD_DB_<env>`. It stays on Laravel Cloud, unlike `cf-backup`. |
+| `make lc-provision ENV=` | Looks up what the settings name, shows what is missing and asks you to type the environment; then creates it: the Postgres cluster `<part>_CLOUD_DB_<env>`, the private bucket `<part>_CLOUD_BUCKET_<env>`, the application and the environment, and attaches them. What exists is left alone. Production needs `CONFIRM=production` too. |
+| `make lc-wipe ENV=staging CONFIRM=staging` | Copies the database to this Mac, then runs `<part>_CLOUD_WIPE_CMD` (default `./app migrate:fresh --force`) on staging. Never production. Files in a bucket stay. |
+| `make lc-destroy ENV= CONFIRM=` | Copies the database to this Mac, then deletes the environment (the application when it is the only one), the cluster and the bucket. Always asks to type the project name, and never runs in CI. A bucket needs `BUCKET_UNBACKED=1`: its files are not copied. |
 
 Laravel Cloud builds from the Git repository, so a deploy is of a commit, not of the files here: `make <part>-deploy`
 refuses uncommitted changes, and a HEAD that is not pushed or not the newest commit of the branch the environment
@@ -485,10 +488,22 @@ follows; then it runs the checks, starts the deployment, waits for it, and fails
 not HEAD. `make <part>-promote ENV=production CONFIRM=production` does the same for production, and only when staging runs that commit and
 its deployment succeeded. Both refuse before they start when `<part>_URL_<env>` is not set, since the result could not be checked.
 
-Done once in the dashboard, because the tooling never creates or deletes anything there: the application with the part's
-folder as its root directory, an environment per `ENV`, the database, the deploy command `./app migrate --force`, and
-**push-to-deploy off** (on, a push goes live without the checks, and `lc.sh` warns). Only the root directory is on the
-machine at deploy time, so the deploy command cannot call a script above it. There is no rollback in its CLI or API:
+`lc-provision` reads `<part>_CLOUD_REGION` (required), `_CLOUD_BRANCH_<env>` (`main`), `_CLOUD_DB_TYPE`, `_CLOUD_DB_VERSION`,
+`_CLOUD_DB_PRESET_<env>` (`dev`, `prod`), `_CLOUD_BUCKET_DISK` and `_CLOUD_DEPLOY` (`./app migrate --force`); the kind's header
+lists them all. A cluster or bucket without a setting is not created. A new environment gets the branch, the deploy command and
+**push-to-deploy off** (on, a push goes live without the checks, and `lc.sh` warns); one that has been deployed keeps its
+settings. The environment a new application comes with is renamed to the one asked for. The repository must be on GitHub. It needs a terminal: what it creates costs money. If it stops halfway, run it again. Set in the dashboard when
+the app needs them: domain, queue, scheduler, cache, instance size. Only the application's root directory is on the machine at
+deploy time, so the deploy command cannot call a script above it.
+
+`lc-wipe` and `lc-destroy` first dump every database of the cluster with the Postgres client of the server's version, in Docker,
+read the dump back, and write it to `~/Backups/<project>/`, encrypted to the enrolled Macs and the recovery key. Without that copy
+nothing is changed. A snapshot is not enough, because snapshots belong to the cluster and are taken to go with it (Laravel does
+not document it). To restore: `age -d`, `tar -x`, then `pg_restore` into a new database. Both refuse a cluster or bucket not named
+`<project>-<env>` or `<project>-<env>-...`, an environment whose name does not say which `ENV` it is, and a cluster or bucket
+that another environment of the application uses; another application's use is not seen.
+
+There is no rollback in its CLI or API:
 `make <part>-rollback` says what to do (revert the commit and deploy, or redeploy from the dashboard).
 
 ### 4.6 Secrets
@@ -1179,7 +1194,7 @@ The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/
 `mayankgautam-me/ci-templates`), tagged `v1.12` (`v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.17`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.18`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1525,6 +1540,13 @@ the project's owner's, 5.1), `STD_CONFIG` (default `~/.config/project-standard`)
 Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) and the number in a project's `make/VERSION`, its managed
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
+
+- **1.18** (2026-12-19): Laravel Cloud resources are created and deleted with make. `make/VERSION`, the managed headers and the
+  workflows' `@v1.18` say 1.18; `mayankgautam-me/ci-templates` gets the tag `v1.18` and keeps `v1.17` to `v1.0`.
+  - `lc-provision`, `lc-wipe` (staging only) and `lc-destroy`, and the same per part (4.5, Laravel Cloud).
+  - Not exercised: like the rest of `lc.sh`, they were written from the source of the `cloud` CLI 0.8.17 and tested against a
+    stub, not against Laravel Cloud. Try them on staging first.
+  - Update from 1.17: refresh the managed files and move the `uses:` lines to `@v1.18`. The workflows did not change.
 
 - **1.17** (2026-12-19): Laravel Cloud beside Cloudflare, Bun and workspaces, and three kinds. `make/VERSION`, the managed
   headers and the workflows' `@v1.17` say 1.17; `mayankgautam-me/ci-templates` gets the tag `v1.17` (`js.yml`,

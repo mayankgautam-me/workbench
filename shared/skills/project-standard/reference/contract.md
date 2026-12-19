@@ -443,11 +443,16 @@ lc.sh promote ... --staging-env N     production, only when staging runs HEAD
 lc.sh rollback                        prints what to do, exit 1: there is no rollback in the CLI or the API
 lc.sh secrets ... [--rotate NAME]     the rows marked lc (never auth ones); values on stdin
 lc.sh backup ... --database CLUSTER   a snapshot, kept on Laravel Cloud
+lc.sh provision ... [settings]        creates what is missing, after the list and a typed answer on /dev/tty (1.18)
+lc.sh wipe ... --wipe-cmd CMD         staging only, CONFIRM=staging: copy, then CMD on the environment (1.18)
+lc.sh destroy ... [--bucket-unbacked] CONFIRM=<env> and the project name typed on /dev/tty, never in CI: copy, then delete (1.18)
 ```
 
 Rules: everything remote runs under one `secrets.sh exec --env E` (`LC_SH_INNER` marks the inner run); the CLI is never
 interactive; the application and the environment are looked up and then named by id, because `cloud deploy` without an
-application it can find creates one; nothing is created, deleted or reconfigured there. A deploy is of HEAD: committed,
+application it can find creates one; only provision creates and only destroy deletes. Their lists are read whole (`--limit=0`):
+what is not seen would be created twice. A cluster or bucket must be named `<project>-<env>[-...]`. wipe and destroy change nothing
+before the dump was read back and encrypted (`recipient_file` in lib.sh, shared with cf.sh). A deploy is of HEAD: committed,
 pushed, the newest commit of the environment's branch, and the finished deployment must name it.
 
 ## Releases (release.sh)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.17 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # lc.sh: the Laravel Cloud engine, as cf.sh is for Cloudflare (since 1.17). It drives Laravel's own CLI, `cloud`
 # (npm @laravel/cloud-cli, pinned in mise.toml), and everything that talks to Laravel Cloud runs under
@@ -15,15 +15,20 @@
 #   rollback                                says how: Laravel Cloud has none through its API
 #   secrets [--rotate NAME]                 set the variables secrets.schema marks for lc; deploy to use them
 #   backup --database CLUSTER               a snapshot of the database cluster, kept on Laravel Cloud
+#   provision                               create what is missing, after showing it and asking (1.18)
+#   wipe                                    staging only: copy the database here, then rebuild it empty (1.18)
+#   destroy [--bucket-unbacked]             copy the database here, then delete what ENV has there (1.18)
 #
-# What it never does: create an application or an environment (`cloud ship`, or the dashboard, once), delete anything, or
-# change a setting. The application and the environment are always looked up first and then named by id, because `cloud deploy`
-# without an application it can find goes on to create one.
+# Only provision creates, only destroy deletes, and both ask on the terminal first; nothing else changes a setting. The
+# application and the environment are always looked up first and then named by id, because `cloud deploy` without an
+# application it can find goes on to create one.
 #
 # deploy is of a commit: Laravel Cloud takes the newest commit of the branch its environment follows, so HEAD must be
 # committed, pushed and that newest commit, and the finished deployment must say it is HEAD.
 # Environment: PROJECT, SECRETS_SCHEMA, STD_TTY (the login prompt only), LARAVEL_CLOUD_TOKEN (login takes it instead of
-# prompting), STD_CLOUD_CLI (the CLI's command, default cloud). Needs bash 3.2+, git, jq and the CLI.
+# prompting), STD_CLOUD_CLI (the CLI's command, default cloud), CONFIRM, SECRETS_DIR and STD_BACKUP_DIR (wipe and destroy),
+# STD_LC_WAIT (seconds between two looks at something Laravel Cloud is still creating, default 5). Needs bash 3.2+, git, jq
+# and the CLI; wipe and destroy also age and Docker.
 
 set -euo pipefail
 
@@ -35,6 +40,10 @@ SECRETS_SH="$SELF_DIR/secrets.sh"
 PROJECT="${PROJECT:-}"
 SCHEMA="${SECRETS_SCHEMA:-secrets.schema}"
 CLI="${STD_CLOUD_CLI:-cloud}"
+SECRETS_DIR="${SECRETS_DIR:-$HOME/.secrets}"
+BACKUP_ROOT="${STD_BACKUP_DIR:-$HOME/Backups}"
+WAIT="${STD_LC_WAIT:-5}"
+WAIT_TRIES=120
 TOKEN_ENVS="staging production"
 TOKENS_HELP="https://laravel.com/cloud/docs/api/authentication"
 
@@ -45,6 +54,20 @@ OPT_CLOUD_ENV=""
 OPT_STAGING_ENV=""
 OPT_DATABASE=""
 OPT_ROTATE=""
+OPT_PART_DIR="."
+OPT_REGION=""
+OPT_BRANCH="main"
+OPT_DB_TYPE=""
+OPT_DB_VERSION=""
+OPT_DB_PRESET=""
+OPT_BUCKET=""
+OPT_BUCKET_DISK="private"
+OPT_BUCKET_JURISDICTION="default"
+OPT_BUCKET_UNBACKED=0
+OPT_BUILD_CMD=""
+OPT_DEPLOY_CMD=""
+OPT_START_CMD=""
+OPT_WIPE_CMD=""
 CUR_SUB=""
 ORIG_ARGS=()
 # set by find_target
@@ -53,7 +76,9 @@ APP_ID="" ENV_ID="" ENV_BRANCH="" ENV_URL="" ENV_AUTO="" ENV_DEPLOYMENT=""
 parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
-      --project | --env | --part | --app | --cloud-env | --staging-env | --database | --rotate)
+      --project | --env | --part | --app | --cloud-env | --staging-env | --database | --rotate | --part-dir | --region | \
+        --branch | --db-type | --db-version | --db-preset | --bucket | --bucket-disk | --bucket-jurisdiction | --build-cmd | \
+        --deploy-cmd | --start-cmd | --wipe-cmd)
         [ $# -ge 2 ] || die "$1 needs a value"
         case "$1" in
           --project) PROJECT="$2" ;;
@@ -64,8 +89,22 @@ parse_args() {
           --staging-env) OPT_STAGING_ENV="$2" ;;
           --database) OPT_DATABASE="$2" ;;
           --rotate) OPT_ROTATE="$2" ;;
+          --part-dir) OPT_PART_DIR="$2" ;;
+          --region) OPT_REGION="$2" ;;
+          --branch) OPT_BRANCH="$2" ;;
+          --db-type) OPT_DB_TYPE="$2" ;;
+          --db-version) OPT_DB_VERSION="$2" ;;
+          --db-preset) OPT_DB_PRESET="$2" ;;
+          --bucket) OPT_BUCKET="$2" ;;
+          --bucket-disk) OPT_BUCKET_DISK="$2" ;;
+          --bucket-jurisdiction) OPT_BUCKET_JURISDICTION="$2" ;;
+          --build-cmd) OPT_BUILD_CMD="$2" ;;
+          --deploy-cmd) OPT_DEPLOY_CMD="$2" ;;
+          --start-cmd) OPT_START_CMD="$2" ;;
+          --wipe-cmd) OPT_WIPE_CMD="$2" ;;
         esac
         shift 2 ;;
+      --bucket-unbacked) OPT_BUCKET_UNBACKED=1; shift ;;
       *) die "unknown option: $1" ;;
     esac
   done
@@ -453,14 +492,498 @@ cmd_backup() {
   log_info "it is kept on Laravel Cloud, in the same account as the database: it is not a copy elsewhere. Object storage is not in it"
 }
 
-usage() { sed -n '4,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+# --- create, empty and delete (1.18) ---
+
+# set by look: what Laravel Cloud has of this part and ENV, each an object as one JSON line, or empty
+HAVE_APP="" HAVE_ENV="" HAVE_DB="" HAVE_BUCKET=""
+# the databases of the cluster, one JSON line each, and the names of the application's other environments
+DB_SCHEMAS="" OTHER_ENVS=""
+
+# field JSON FILTER   one value of an object, empty when it is null or the object is empty.
+field() { [ -z "$1" ] || printf '%s' "$1" | jq -r "($2) // empty"; }
+
+# maybe_one WHAT NAME   as one_of, but nothing when there is none.
+maybe_one() {
+  local all
+  all="$(cat)"
+  [ -n "$(printf '%s\n' "$all" | jq -c --arg n "$2" 'select(.id == $n or .name == $n or .slug == $n)')" ] || return 0
+  printf '%s\n' "$all" | one_of "$1" "$2"
+}
+
+# all_of WHAT ARGS...   every row of a list: the CLI stops at 1000 unless told otherwise, and what is not seen would be
+# created a second time.
+all_of() {
+  local what="$1" out
+  shift
+  out="$(lc_json "$what" "$@" --limit=0)" || exit 1
+  printf '%s' "$out" | rows
+}
+
+read_environment() { # ID
+  local out
+  out="$(lc_json "reading the environment $1" environment:get "$1" \
+    --fields=id,name,branch,url,usesPushToDeploy,currentDeploymentId,databaseSchemaId,bucketIds)" || exit 1
+  printf '%s' "$out" | rows | jq -c .
+}
+
+# look   find the application, the environment, the cluster and the bucket of the settings, without changing anything.
+look() {
+  local list id
+  need_target_name "Laravel Cloud application" "$OPT_APP" "${OPT_PART}_CLOUD_APP"
+  need_target_name "Laravel Cloud environment" "$OPT_CLOUD_ENV" "${OPT_PART}_CLOUD_ENV_$OPT_ENV"
+  [ -z "$OPT_DATABASE" ] || need_target_name "database cluster" "$OPT_DATABASE" "${OPT_PART}_CLOUD_DB_$OPT_ENV"
+  [ -z "$OPT_BUCKET" ] || need_target_name bucket "$OPT_BUCKET" "${OPT_PART}_CLOUD_BUCKET_$OPT_ENV"
+  list="$(all_of "listing the applications" application:list --fields=id,name,slug,region)" || exit 1
+  HAVE_APP="$(printf '%s' "$list" | maybe_one application "$OPT_APP")" || exit 1
+  if [ -n "$HAVE_APP" ]; then
+    APP_ID="$(field "$HAVE_APP" .id)"
+    list="$(all_of "listing the environments of $OPT_APP" environment:list "$APP_ID" --fields=id,name,slug)" || exit 1
+    HAVE_ENV="$(printf '%s' "$list" | maybe_one environment "$OPT_CLOUD_ENV")" || exit 1
+    ENV_ID="$(field "$HAVE_ENV" .id)"
+    OTHER_ENVS="$(printf '%s' "$list" | jq -r --arg i "$ENV_ID" 'select(.id != $i) | .id')"
+    if [ -n "$ENV_ID" ]; then
+      HAVE_ENV="$(read_environment "$ENV_ID")" || exit 1
+    fi
+  fi
+  if [ -n "$OPT_DATABASE" ]; then
+    list="$(all_of "listing the database clusters" database-cluster:list --fields=id,name,type,version,status,region)" || exit 1
+    HAVE_DB="$(printf '%s' "$list" | maybe_one "database cluster" "$OPT_DATABASE")" || exit 1
+    id="$(field "$HAVE_DB" .id)"
+    if [ -n "$id" ]; then
+      DB_SCHEMAS="$(all_of "listing the databases of $OPT_DATABASE" database:list "$id" --fields=id,name)" || exit 1
+    fi
+  fi
+  if [ -n "$OPT_BUCKET" ]; then
+    list="$(all_of "listing the buckets" bucket:list --fields=id,name)" || exit 1
+    HAVE_BUCKET="$(printf '%s' "$list" | maybe_one bucket "$OPT_BUCKET")" || exit 1
+  fi
+}
+
+# of_env NAME   NAME says it belongs to this project and ENV: <project>-<env>, alone or followed by - or _ and more.
+of_env() {
+  case "$1" in "$PROJECT-$OPT_ENV" | "$PROJECT-$OPT_ENV"[-_]*) return 0 ;; esac
+  return 1
+}
+
+# ours WHAT NAME   refuse a cluster or a bucket whose name does not say it belongs to this project and ENV.
+ours() {
+  of_env "$2" || die "refused: the $1 \"$2\" is not named $PROJECT-$OPT_ENV or $PROJECT-$OPT_ENV-...: it may belong to something else"
+}
+
+# has_schema ID   the database ID is one of the cluster's.
+has_schema() { printf '%s' "$DB_SCHEMAS" | jq -e -s --arg i "$1" 'any(.[]; (.id | tostring) == $i)' >/dev/null; }
+
+# has_bucket ENV_JSON ID   the bucket ID is attached to that environment.
+has_bucket() { printf '%s' "$1" | jq -e --arg i "$2" '(.bucketIds // []) | index($i) != null' >/dev/null; }
+
+# not_shared   refuse when another environment of the application uses the cluster or the bucket.
+not_shared() {
+  local id env db bucket
+  bucket="$(field "$HAVE_BUCKET" .id)"
+  for id in $OTHER_ENVS; do
+    env="$(read_environment "$id")" || exit 1
+    db="$(field "$env" .databaseSchemaId)"
+    if [ -n "$db" ] && [ -n "$DB_SCHEMAS" ] && has_schema "$db"; then
+      die "refused: the environment $(field "$env" .name) uses a database of $OPT_DATABASE too"
+    fi
+    if [ -n "$bucket" ] && has_bucket "$env" "$bucket"; then
+      die "refused: the environment $(field "$env" .name) uses the bucket $OPT_BUCKET too"
+    fi
+  done
+}
+
+# origin_repo   owner/repo of the origin remote.
+origin_repo() {
+  local url host
+  url="$(git remote get-url origin 2>/dev/null)" || die "no origin remote: Laravel Cloud deploys from the repository there"
+  url="${url%.git}"
+  case "$url" in
+    *://*) url="${url#*://}"; host="${url%%/*}"; url="${url#*/}" ;;
+    *:*) host="${url%%:*}"; url="${url#*:}" ;;
+    *) die "cannot read owner/repo from the origin remote" ;;
+  esac
+  host="${host##*@}"
+  host="${host%%:*}"
+  # the host may be an alias of ~/.ssh/config
+  case "$host" in
+    github.com) ;;
+    -*) host="" ;;
+    *) host="$(ssh -G "$host" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')" || host="" ;;
+  esac
+  case "$host" in
+    github.com | ssh.github.com) ;;
+    *) die "the origin remote is not on GitHub: create the application in the dashboard, then run this again" ;;
+  esac
+  printf '%s' "$url"
+}
+
+# change WHAT ARGS...   environment:update, again while Laravel Cloud says the database or the environment is still busy.
+change() {
+  local what="$1" n=0 err rc
+  shift
+  while :; do
+    rc=0
+    err="$(lc environment:update "$ENV_ID" "$@" --force --json 2>&1 >/dev/null)" || rc=$?
+    [ "$rc" != 0 ] || return 0
+    n=$((n + 1))
+    if [ "$n" -ge "$WAIT_TRIES" ] || ! has_match "$err" -iE 'wait a few seconds|please wait|already being updated|try again shortly'; then
+      printf '%s\n' "$err" >&2
+      die "$what failed (cloud exit $rc). What was created stays; run make $OPT_PART-provision ENV=$OPT_ENV again to go on"
+    fi
+    [ "$n" != 1 ] || log_info "waiting for Laravel Cloud to finish creating"
+    sleep "$WAIT"
+  done
+}
+
+# wait_available ID   until the database cluster can be used.
+wait_available() {
+  local n=0 st out
+  while :; do
+    out="$(lc_json "reading the database cluster" database-cluster:get "$1" --fields=id,status)" || exit 1
+    st="$(printf '%s' "$out" | rows | jq -r '.status // empty')"
+    [ "$st" != available ] || return 0
+    n=$((n + 1))
+    [ "$n" -lt "$WAIT_TRIES" ] || die "the database cluster $OPT_DATABASE is still ${st:-in an unknown state}; run make $OPT_PART-provision ENV=$OPT_ENV again later"
+    [ "$n" != 1 ] || log_info "waiting for the database cluster $OPT_DATABASE ($st)"
+    sleep "$WAIT"
+  done
+}
+
+created_id() { # WHAT JSON
+  local id
+  id="$(printf '%s' "$2" | rows | jq -r '.id // empty')"
+  [ -n "$id" ] || die "Laravel Cloud returned no id for the new $1: look in the dashboard before running this again"
+  printf '%s' "$id"
+}
+
+# database_name   the project's name as a database name: 3 to 40 of a-z, 0-9 and _.
+database_name() {
+  local n
+  n="$(printf '%s' "$PROJECT" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_' '_' | cut -c1-37)"
+  [ "${#n}" -ge 3 ] || n="${n}_db"
+  printf '%s' "$n"
+}
+
+# lc-provision: creates only what the settings name and Laravel Cloud does not have. What exists keeps its settings, except
+# that an environment nothing was ever deployed to gets those of make/project.mk, so a run that stopped halfway can go on.
+cmd_provision() {
+  need_project
+  if [ "$OPT_ENV" = local ]; then
+    log_info "local needs no provisioning: its services run in Docker"
+    return 0
+  fi
+  begin
+  local plan="" region repo="" out id fresh=0 db_id="" bucket_id="" key="" attached="" want_db=0 want_bucket=0 new_app=0
+  local args=()
+  look
+  region="$(field "$HAVE_APP" .region)"
+  if [ -n "$region" ] && [ -n "$OPT_REGION" ] && [ "$region" != "$OPT_REGION" ]; then
+    die "the application $OPT_APP is in $region, and ${OPT_PART}_CLOUD_REGION is $OPT_REGION: a region cannot be changed"
+  fi
+  region="${region:-$OPT_REGION}"
+  db_id="$(field "$HAVE_DB" .id)"
+  bucket_id="$(field "$HAVE_BUCKET" .id)"
+  if [ -z "$region" ]; then
+    die "no region: set ${OPT_PART}_CLOUD_REGION in make/project.mk (cloud region:list), the same for the app and its database"
+  fi
+  if [ -n "$db_id" ] && [ "$(field "$HAVE_DB" .region)" != "$region" ]; then
+    die "the database cluster $OPT_DATABASE is in $(field "$HAVE_DB" .region) and the application in $region: they must be in the same one"
+  fi
+
+  if [ -n "$OPT_DATABASE" ] && [ -z "$db_id" ]; then
+    ours "database cluster" "$OPT_DATABASE"
+    plan="$plan  database cluster  $OPT_DATABASE  ($OPT_DB_TYPE ${OPT_DB_VERSION:-newest}, preset $OPT_DB_PRESET, $region)
+"
+  fi
+  if [ -n "$OPT_BUCKET" ] && [ -z "$bucket_id" ]; then
+    ours bucket "$OPT_BUCKET"
+    plan="$plan  bucket            $OPT_BUCKET  (private, jurisdiction $OPT_BUCKET_JURISDICTION)
+"
+  fi
+  if [ -z "$APP_ID" ]; then
+    repo="$(origin_repo)" || exit 1
+    plan="$plan  application       $OPT_APP  (from $repo, folder $OPT_PART_DIR, $region)
+"
+  fi
+  [ -n "$ENV_ID" ] || plan="$plan  environment       $OPT_CLOUD_ENV  (branch $OPT_BRANCH)
+"
+  if [ -z "$(field "$HAVE_ENV" .currentDeploymentId)" ]; then
+    fresh=1
+    plan="$plan  settings of $OPT_CLOUD_ENV: branch $OPT_BRANCH, push-to-deploy off, deploy command \"$OPT_DEPLOY_CMD\"
+"
+  fi
+  if [ -n "$OPT_DATABASE" ]; then
+    attached="$(field "$HAVE_ENV" .databaseSchemaId)"
+    if [ -z "$attached" ]; then
+      want_db=1
+      plan="$plan  attach $OPT_DATABASE to $OPT_CLOUD_ENV
+"
+    elif [ -z "$db_id" ] || ! has_schema "$attached"; then
+      die "$OPT_CLOUD_ENV already has a database that is not in $OPT_DATABASE: set ${OPT_PART}_CLOUD_DB_$OPT_ENV to its cluster, or detach it first"
+    fi
+  fi
+  if [ -n "$OPT_BUCKET" ]; then
+    if [ -z "$(field "$HAVE_ENV" '.bucketIds[0]?')" ]; then
+      want_bucket=1
+      plan="$plan  attach $OPT_BUCKET to $OPT_CLOUD_ENV as the default disk \"$OPT_BUCKET_DISK\"
+"
+    elif [ -z "$bucket_id" ] || ! has_bucket "$HAVE_ENV" "$bucket_id"; then
+      # attaching replaces the whole list, so it is left to a person
+      die "$OPT_CLOUD_ENV already has another bucket: attach $OPT_BUCKET in the dashboard, or take it out of make/project.mk"
+    fi
+  fi
+  if [ "$fresh$want_db$want_bucket" = 000 ] && [ -z "$plan" ]; then
+    log_ok "everything is there for $OPT_APP / $OPT_CLOUD_ENV; nothing to create"
+    warn_auto_of "$HAVE_ENV"
+    return 0
+  fi
+
+  printf 'To do on Laravel Cloud for %s:\n%s' "$OPT_ENV" "$plan" >&2
+  printf 'What is created there costs money from then on.\n' >&2
+  confirm_typed "$OPT_ENV" "Type $OPT_ENV to do this:"
+
+  # the slow and the refusable ones first: a wrong region or type stops before there is an application
+  if [ -n "$OPT_DATABASE" ] && [ -z "$db_id" ]; then
+    args=(--name="$OPT_DATABASE" --type="$OPT_DB_TYPE" --region="$region" --preset="$OPT_DB_PRESET")
+    [ -z "$OPT_DB_VERSION" ] || args+=(--db-version="$OPT_DB_VERSION")
+    out="$(lc_json "creating the database cluster $OPT_DATABASE" database-cluster:create "${args[@]}")" || exit 1
+    db_id="$(created_id "database cluster" "$out")" || exit 1
+    log_ok "created the database cluster $OPT_DATABASE ($db_id)"
+  fi
+  if [ -n "$OPT_BUCKET" ] && [ -z "$bucket_id" ]; then
+    out="$(lc_json "creating the bucket $OPT_BUCKET" bucket:create --name="$OPT_BUCKET" --visibility=private \
+      --jurisdiction="$OPT_BUCKET_JURISDICTION" --key-name="$PROJECT-$OPT_ENV" --key-permission=read_write)" || exit 1
+    bucket_id="$(created_id bucket "$out")" || exit 1
+    log_ok "created the bucket $OPT_BUCKET ($bucket_id)"
+  fi
+  if [ -z "$APP_ID" ]; then
+    args=(--name="$OPT_APP" --repository="$repo" --source-provider=github --region="$region")
+    [ "$OPT_PART_DIR" = . ] || args+=(--root-directory="$OPT_PART_DIR")
+    [ -z "$OPT_BUILD_CMD" ] || args+=(--build-command="$OPT_BUILD_CMD")
+    out="$(lc_json "creating the application $OPT_APP" application:create "${args[@]}")" || exit 1
+    APP_ID="$(created_id application "$out")" || exit 1
+    new_app=1
+    log_ok "created the application $OPT_APP ($APP_ID)"
+  fi
+  if [ -z "$ENV_ID" ]; then
+    # a new application comes with one environment, under a name Laravel Cloud picks: it becomes the one wanted here. Left
+    # alone it would deploy on push, and keep the application alive after destroy
+    out="$(all_of "listing the environments of $OPT_APP" environment:list "$APP_ID" --fields=id,name,slug)" || exit 1
+    id="$(printf '%s' "$out" | maybe_one environment "$OPT_CLOUD_ENV")" || exit 1
+    ENV_ID="$(field "$id" .id)"
+    if [ -z "$ENV_ID" ] && [ "$new_app" = 1 ] && [ "$(printf '%s' "$out" | grep -c . || true)" = 1 ]; then
+      ENV_ID="$(field "$out" .id)"
+      change "naming the environment $OPT_CLOUD_ENV" --name="$OPT_CLOUD_ENV"
+    fi
+    if [ -z "$ENV_ID" ]; then
+      out="$(lc_json "creating the environment $OPT_CLOUD_ENV" environment:create "$APP_ID" --name="$OPT_CLOUD_ENV" --branch="$OPT_BRANCH")" || exit 1
+      ENV_ID="$(created_id environment "$out")" || exit 1
+    fi
+    log_ok "created the environment $OPT_CLOUD_ENV ($ENV_ID)"
+  fi
+  if [ "$fresh" = 1 ]; then
+    args=(--branch="$OPT_BRANCH" --push-to-deploy=false --deploy-command="$OPT_DEPLOY_CMD")
+    [ -z "$OPT_BUILD_CMD" ] || args+=(--build-command="$OPT_BUILD_CMD")
+    [ -z "$OPT_START_CMD" ] || args+=(--start-command="$OPT_START_CMD")
+    change "setting up $OPT_CLOUD_ENV" "${args[@]}"
+    log_ok "set the branch, the commands and push-to-deploy off in $OPT_CLOUD_ENV"
+  fi
+  if [ "$want_db" = 1 ]; then
+    wait_available "$db_id"
+    DB_SCHEMAS="$(all_of "listing the databases of $OPT_DATABASE" database:list "$db_id" --fields=id,name)" || exit 1
+    case "$(printf '%s' "$DB_SCHEMAS" | grep -c . || true)" in
+      0)
+        out="$(lc_json "creating the database in $OPT_DATABASE" database:create "$db_id" --name="$(database_name)")" || exit 1
+        id="$(created_id database "$out")" || exit 1 ;;
+      1) id="$(printf '%s' "$DB_SCHEMAS" | jq -r .id)" ;;
+      *) die "$OPT_DATABASE has several databases: attach the right one to $OPT_CLOUD_ENV in the dashboard" ;;
+    esac
+    change "attaching the database" --database-id="$id"
+    log_ok "attached $OPT_DATABASE to $OPT_CLOUD_ENV"
+  fi
+  if [ "$want_bucket" = 1 ]; then
+    out="$(all_of "listing the keys of $OPT_BUCKET" bucket-key:list "$bucket_id" --fields=id,name,permission)" || exit 1
+    key="$(printf '%s' "$out" | jq -r -s '[.[] | select(.permission == "read_write")][0].id // empty')"
+    [ -n "$key" ] || die "the bucket $OPT_BUCKET has no read_write key: add one in the dashboard, then run this again"
+    change "attaching the bucket" --bucket-keys="$key:$OPT_BUCKET_DISK:default"
+    log_ok "attached $OPT_BUCKET to $OPT_CLOUD_ENV"
+  fi
+  log_ok "$OPT_APP / $OPT_CLOUD_ENV is ready"
+  log_info "next: make $OPT_PART-secrets ENV=$OPT_ENV, then make $OPT_PART-deploy ENV=$OPT_ENV"
+  log_info "not done here, set them in the dashboard when the app needs them: domain, queue, scheduler, cache, instance size"
+}
+
+warn_auto_of() { # ENV_JSON
+  ENV_AUTO="$(field "$1" .usesPushToDeploy)"
+  ENV_BRANCH="$(field "$1" .branch)"
+  warn_auto
+}
+
+# pg ARGS...   a Postgres client of the server's own version, in Docker. The password goes in through the environment.
+pg() { docker run --rm -i -e PGPASSWORD -e PGSSLMODE=require "postgres:$PG_MAJOR-alpine" "$@"; }
+
+# need_copy   what copy_databases needs, checked before anything is asked or changed.
+need_copy() {
+  need_cmd age
+  need_cmd tar
+  need_cmd docker
+  docker info >/dev/null 2>&1 || die "Docker is not running: the database is copied with the Postgres client in it"
+  case "$(field "$HAVE_DB" .type)" in
+    *postgres*) ;;
+    *) die "refused: $OPT_DATABASE is $(field "$HAVE_DB" .type), and only Postgres can be copied here first. Copy it yourself and use the dashboard" ;;
+  esac
+  [ -n "$DB_SCHEMAS" ] || log_warn "$OPT_DATABASE holds no database, so there is nothing to copy"
+}
+
+# copy_databases   every database of the cluster, dumped, read back, and encrypted to the enrolled Macs and the recovery key
+# in BACKUP_ROOT. A snapshot is not enough for destroy: snapshots belong to the cluster and go with it.
+copy_databases() {
+  [ -n "$DB_SCHEMAS" ] || return 0
+  local out host port user name stage rcpt dest n=0 names
+  out="$(lc_json "reading the connection of $OPT_DATABASE" database-cluster:get "$(field "$HAVE_DB" .id)" \
+    --fields=id,version,connection --show-sensitive)" || exit 1
+  out="$(printf '%s' "$out" | rows)"
+  PG_MAJOR="$(printf '%s' "$out" | jq -r '(.version // "") | tostring | split(".")[0]')"
+  case "$PG_MAJOR" in '' | *[!0-9]*) die "the Postgres version of $OPT_DATABASE is not known, so it cannot be copied" ;; esac
+  host="$(printf '%s' "$out" | jq -r '.connection.hostname // .connection.host // empty')"
+  port="$(printf '%s' "$out" | jq -r '.connection.port // 5432')"
+  user="$(printf '%s' "$out" | jq -r '.connection.username // empty')"
+  PGPASSWORD="$(printf '%s' "$out" | jq -r '.connection.password // empty')"
+  out=""
+  export PGPASSWORD
+  if [ -z "$host" ] || [ -z "$user" ] || [ -z "$PGPASSWORD" ]; then
+    die "Laravel Cloud gave no full connection for $OPT_DATABASE, so it cannot be copied"
+  fi
+  rcpt="$(recipient_file "$OPT_ENV")" || exit 1
+  stage="$(umask 077 && mktemp -d "${TMPDIR:-/tmp}/std-backup.XXXXXXXX")"
+  # shellcheck disable=SC2064 # the names now, not when the trap runs
+  trap "rm -rf -- '$stage' '$rcpt'" EXIT
+  names="$(printf '%s' "$DB_SCHEMAS" | jq -r .name)"
+  for name in $names; do
+    case "$name" in -* | *[!A-Za-z0-9_-]*) die "unexpected database name: $name" ;; esac
+    log_info "copying the database $name"
+    pg pg_dump -h "$host" -p "$port" -U "$user" -d "$name" -Fc </dev/null >"$stage/$name.dump" || die "pg_dump of $name failed; nothing was changed"
+    pg pg_restore --list <"$stage/$name.dump" >/dev/null || die "the copy of $name cannot be read back; nothing was changed"
+    n=$((n + 1))
+  done
+  unset PGPASSWORD
+  mkdir -p "$BACKUP_ROOT/$PROJECT"
+  chmod 700 "$BACKUP_ROOT/$PROJECT"
+  dest="$BACKUP_ROOT/$PROJECT/$OPT_ENV-$OPT_PART-db-$(date +%Y%m%d-%H%M%S).tar.age"
+  tar -C "$stage" -cf - . | age -R "$rcpt" -o "$dest.tmp" || { rm -f "$dest.tmp"; die "encrypting the copy failed; nothing was changed"; }
+  mv "$dest.tmp" "$dest"
+  rm -rf -- "$stage" "$rcpt"
+  log_ok "copied $n database(s), encrypted: $dest"
+}
+
+# lc-wipe: the app's own command rebuilds the database on the running staging. Never production.
+cmd_wipe() {
+  need_project
+  [ "$OPT_ENV" = staging ] || die "refused: wipe is for staging only"
+  require_confirm staging
+  [ -n "$OPT_WIPE_CMD" ] || die "no wipe command: set ${OPT_PART}_CLOUD_WIPE_CMD in make/project.mk"
+  need_target_name "database cluster" "$OPT_DATABASE" "${OPT_PART}_CLOUD_DB_$OPT_ENV"
+  begin
+  local attached out rc=0
+  look
+  [ -n "$ENV_ID" ] || die "Laravel Cloud has no environment $OPT_CLOUD_ENV of $OPT_APP"
+  [ -n "$HAVE_DB" ] || die "Laravel Cloud has no database cluster $OPT_DATABASE"
+  ours "database cluster" "$(field "$HAVE_DB" .name)"
+  env_is_ours
+  [ -n "$(field "$HAVE_ENV" .currentDeploymentId)" ] || die "nothing is deployed to $OPT_CLOUD_ENV, so there is no app to rebuild the database"
+  attached="$(field "$HAVE_ENV" .databaseSchemaId)"
+  if [ -z "$attached" ] || ! has_schema "$attached"; then
+    die "refused: the database of $OPT_CLOUD_ENV is not in $OPT_DATABASE"
+  fi
+  not_shared
+  need_copy
+  copy_databases
+  # one JSON line per change of status, then the finished command as the last one
+  out="$(lc command:run "$ENV_ID" --cmd="$OPT_WIPE_CMD" --json | tail -n 1)" || rc=$?
+  if [ "$rc" != 0 ] || [ "$(printf '%s' "$out" | jq -r '.status // empty' 2>/dev/null)" != command.success ]; then
+    printf '%s' "$out" | jq -r '.output // empty' >&2 2>/dev/null || true
+    die "\"$OPT_WIPE_CMD\" did not succeed on $OPT_CLOUD_ENV (cloud exit $rc): the database may be half rebuilt. The copy above is from before it"
+  fi
+  log_ok "rebuilt the database of $OPT_CLOUD_ENV empty ($OPT_WIPE_CMD)"
+  [ -z "$(field "$HAVE_ENV" '.bucketIds[0]?')" ] || log_warn "the files in its bucket are still there: empty it in the dashboard"
+}
+
+# env_is_ours   the environment's name says which ENV it is: a setting that points staging at production stops here.
+env_is_ours() {
+  local name
+  name="$(field "$HAVE_ENV" .name)"
+  case "$name" in "$OPT_ENV" | *"-$OPT_ENV") return 0 ;; esac
+  of_env "$name" || die "refused: the environment is named \"$name\", which does not say it is $OPT_ENV"
+}
+
+# lc-destroy: the environment, its database cluster and its bucket; the application too when it has no other environment.
+cmd_destroy() {
+  need_project
+  need_remote_env
+  require_confirm "$OPT_ENV"
+  [ -z "${CI:-}${GITHUB_ACTIONS:-}" ] || die "refused: CI cannot destroy anything on Laravel Cloud"
+  begin
+  local db_id bucket_id attached
+  look
+  db_id="$(field "$HAVE_DB" .id)"
+  bucket_id="$(field "$HAVE_BUCKET" .id)"
+  if [ -z "$ENV_ID$db_id$bucket_id" ]; then
+    log_ok "Laravel Cloud has nothing of $OPT_APP / $OPT_CLOUD_ENV; nothing to delete"
+    return 0
+  fi
+  [ -z "$ENV_ID" ] || env_is_ours
+  [ -z "$db_id" ] || ours "database cluster" "$(field "$HAVE_DB" .name)"
+  [ -z "$bucket_id" ] || ours bucket "$(field "$HAVE_BUCKET" .name)"
+  not_shared
+  if [ -n "$bucket_id" ] && [ "$OPT_BUCKET_UNBACKED" != 1 ]; then
+    die "refused: the files in the bucket $OPT_BUCKET are not copied here and would be gone. Copy them yourself first (for example with rclone), then repeat with BUCKET_UNBACKED=1 on the command line"
+  fi
+  [ -z "$db_id" ] || need_copy
+
+  printf 'To delete on Laravel Cloud, for good:\n' >&2
+  if [ -n "$ENV_ID" ] && [ -z "$OTHER_ENVS" ]; then
+    printf '  application       %s  (%s is its only environment)\n' "$OPT_APP" "$OPT_CLOUD_ENV" >&2
+  elif [ -n "$ENV_ID" ]; then
+    printf '  environment       %s of %s\n' "$OPT_CLOUD_ENV" "$OPT_APP" >&2
+  fi
+  [ -z "$db_id" ] || printf '  database cluster  %s, its snapshots and its databases: %s\n' "$OPT_DATABASE" "$(printf '%s' "$DB_SCHEMAS" | jq -r .name | tr '\n' ' ')" >&2
+  [ -z "$bucket_id" ] || printf '  bucket            %s and every file in it (not copied)\n' "$OPT_BUCKET" >&2
+  attached="$(field "$HAVE_ENV" .databaseSchemaId)"
+  if [ -n "$attached" ] && { [ -z "$db_id" ] || ! has_schema "$attached"; }; then
+    log_warn "the database $OPT_CLOUD_ENV uses is not in ${OPT_PART}_CLOUD_DB_$OPT_ENV: it stays, and keeps costing"
+  fi
+  # asked in this process, after the unlock, on the terminal only: an environment variable cannot answer it
+  confirm_typed "$PROJECT" "Type the project name ($PROJECT) to destroy $OPT_ENV:"
+  [ -z "$db_id" ] || copy_databases
+
+  # the first failure stops it: what is left is still there, and a second run goes on from it
+  if [ -n "$ENV_ID" ] && [ -z "$OTHER_ENVS" ]; then
+    lc application:delete "$APP_ID" --force --json >/dev/null || die "could not delete the application $OPT_APP; nothing was deleted"
+    log_ok "deleted the application $OPT_APP"
+  elif [ -n "$ENV_ID" ]; then
+    lc environment:delete "$ENV_ID" --force --json >/dev/null || die "could not delete the environment $OPT_CLOUD_ENV; nothing was deleted"
+    log_ok "deleted the environment $OPT_CLOUD_ENV"
+  fi
+  if [ -n "$db_id" ]; then
+    lc database-cluster:delete "$db_id" --force --json >/dev/null || die "could not delete the database cluster $OPT_DATABASE: it and what is listed after it are still there. Run this again"
+    log_ok "deleted the database cluster $OPT_DATABASE"
+  fi
+  if [ -n "$bucket_id" ]; then
+    lc bucket:delete "$bucket_id" --force --json >/dev/null || die "could not delete the bucket $OPT_BUCKET: it is still there. Run this again"
+    log_ok "deleted the bucket $OPT_BUCKET"
+  fi
+  log_ok "destroyed $OPT_ENV of $OPT_PART on Laravel Cloud"
+  log_info "caches, WebSocket clusters and DNS records are not touched: delete them where they are"
+}
+
+usage() { sed -n '4,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 main() {
   CUR_SUB="${1:-}"
   [ $# -eq 0 ] || shift
   ORIG_ARGS=("$@")
   case "$CUR_SUB" in
-    login | logout | whoami | doctor | status | versions | logs | deploy | promote | rollback | secrets | backup)
+    login | logout | whoami | doctor | status | versions | logs | deploy | promote | rollback | secrets | backup | provision | wipe | destroy)
       parse_args "$@"
       "cmd_$CUR_SUB" ;;
     '' | -h | --help | help) usage ;;
