@@ -2,7 +2,7 @@
   "name": "claude-panels",
   "displayName": "Claude Panels",
   "description": "The Claude Code mods' project map as an RSCode editor tab, and their usage figures in its status bar.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "workbench",
   "license": "MIT",
   "private": true,

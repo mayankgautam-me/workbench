@@ -1,5 +1,5 @@
-/* The map's tab. Backgrounds, words and fonts are the editor's own; the accents are the mods'
-   Tokyo Night, set where they are used. Lines are hairlines, buttons are words. */
+/* The map's tab. Backgrounds, words and fonts are the editor's own; the status colours are
+   the mods', and the drawing's own greys are swapped for the theme's below. Lines are hairlines, buttons are words. */
 
 :root {
   --ink: var(--vscode-foreground, var(--vscode-editor-foreground));
@@ -42,6 +42,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 .picture { position: relative; margin: 0 auto; max-width: 100%; }
 .drawing, .over { position: absolute; inset: 0; }
 .drawing svg { display: block; width: 100%; height: 100%; }
+/* The mod draws its cards, lines and words in Tokyo Night's greys (agent-map/hooks/draw.ts, C). */
+.drawing { --card: color-mix(in srgb, var(--vscode-foreground) 5%, var(--vscode-editor-background)); --edge: color-mix(in srgb, var(--vscode-foreground) 20%, var(--vscode-editor-background)); }
+.drawing [fill="#1f2335"] { fill: var(--card); }
+.drawing [fill="#26283a"] { fill: color-mix(in srgb, var(--vscode-foreground) 9%, var(--vscode-editor-background)); }
+.drawing [fill="#3b4261"] { fill: var(--edge); }
+.drawing [stroke="#3b4261"] { stroke: var(--edge); }
+.drawing [stroke="#1a1b26"] { stroke: var(--vscode-editor-background); }
+.drawing [fill="#c0caf5"] { fill: var(--vscode-editor-foreground); }
+.drawing [fill="#a9b1d6"] { fill: var(--ink); }
+.drawing :is([fill="#737aa2"], [fill="#565f89"]) { fill: var(--dim); }
+.drawing [stroke="#565f89"] { stroke: var(--dim); }
 .over { pointer-events: none; }
 .place { position: absolute; padding: 0; border-radius: 10px; pointer-events: auto; }
 .place:hover { box-shadow: 0 0 0 1px var(--vscode-focusBorder, #7aa2f7); }

@@ -55,7 +55,7 @@ claude_links=(CLAUDE.md settings.json skills.txt versions.lock mods hooks
 old_repo_files=(.git .gitignore README.md LICENSE PLAN.md bootstrap.sh docs .claude/CLAUDE.md)
 
 # RSCode extensions, from Open VSX: installed by apps, looked at by check.
-rscode_extensions=(anthropic.claude-code enkia.tokyo-night miguelsolorio.symbols mhutchie.git-graph)
+rscode_extensions=(anthropic.claude-code raunofreiberg.vesper miguelsolorio.symbols mhutchie.git-graph)
 
 # This repo's own extension for it, built here: the mods' map and figures as RSCode panels.
 panels_id=workbench.claude-panels
