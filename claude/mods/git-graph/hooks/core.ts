@@ -364,6 +364,14 @@ export const laneCells = (row: Row, lanes: number, opt: { isHead?: boolean } = {
   return cells
 }
 
+/** How many of these names fit in so many cells, each with its gap: always one, so a commit with many tags still shows its message. */
+export const namesThatFit = (names: readonly string[], cells: number) => {
+  let used = 0
+  let i = 0
+  while (i < names.length && (i === 0 || used + (names[i] as string).length + 4 <= cells)) used += (names[i++] as string).length + 4
+  return i
+}
+
 /** The same row for a terminal: a mark in the commit's lane and a bar in each lane passing by. */
 export const cellText = (row: Row, lanes: number) => {
   let out = ''

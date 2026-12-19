@@ -207,6 +207,7 @@ links: [status-band, session-tint]
 - [x] Three ways to get the wheel, `/graph scroll park|drift|edge`, to compare in one build {#graph-scroll-modes}
 - [x] Compared in the running app: park was smoothest, edge got no wheel; park kept as the only way and the probe removed in 0.11.0 {#graph-scroll-pick}
 - [x] In an editor (RSCode): lanes drawn with boxes or fixed-width text, since a picture is not drawn there {#graph-editor}
+- [x] In an editor: many tags on a commit fit the row, lines join without gaps, the graph column is as wide as the lanes drawn {#graph-editor-fit}
 
 ## Project standard {#project-standard}
 tech: skill, make fragments for GNU make 3.81+, bash, sops + age (Secure Enclave), GitHub reusable workflows (ci-templates)

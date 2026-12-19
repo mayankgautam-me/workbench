@@ -7,7 +7,7 @@ import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import type { Detail, Pending, Repo, Target, Toast, View, Worktree } from '../types'
 import {
-  EXTRA_QUERIES, LOG_FORMAT, REF_FORMAT, UNCOMMITTED, actionsFor, explain, isRefusal, parseExtras, cellSvg, cellText, cellWidth, commandLine, laneCells, fmtAgo, isRefName, laneColor, lanesOf, layout,
+  EXTRA_QUERIES, LOG_FORMAT, REF_FORMAT, UNCOMMITTED, actionsFor, explain, isRefusal, parseExtras, cellSvg, cellText, cellWidth, commandLine, laneCells, namesThatFit, fmtAgo, isRefName, laneColor, lanesOf, layout,
   fitColumns, matches, nextColumns, pageEnd, pageStart, parseLog, parseNumstat, parseRefs, parseStashes, parseStatus, parseWorktrees, plain, STASH_FORMAT, targetName, touchesGit, withStashes, ROWS_BUDGET_MIN, TREE_BUDGET, rowsOf, scrollList, sizeOf,
 } from './core'
 import type { Action, LaneCell, Row } from './core'
@@ -43,6 +43,10 @@ const READ_AHEAD = 60
 const PINNED_LIST = true
 // A commit's row in an editor, in lines of text: the graph's lines fill it, so rows join up.
 const EDITOR_ROW = 1.6
+// The graph reaches this much past its row, so no hairline shows where two rows meet.
+const EDITOR_LAP = 0.1
+// Commits to a page in an editor: the graph is only as wide as the lanes of the page drawn.
+const EDITOR_PAGE = 30
 const SCROLL_SLACK = 2
 const SCROLL_PARK = 1
 // Tokyo Night, as the other mods use it.
@@ -480,7 +484,8 @@ export const register: Register = on => {
       : r.commits
     const finding = v.find.trim() !== ''
     const rows: Row[] = layout(list).filter(row => !finding || row.commit.hash === UNCOMMITTED || matches(row.commit, v.find))
-    const lanes = Math.min(16, lanesOf(rows))
+    const pageFrom = (v.from ?? 0) < rows.length ? Math.max(0, v.from ?? 0) : Math.max(0, rows.length - EDITOR_PAGE)
+    const lanes = Math.min(16, lanesOf(e.surface === 'vscode' ? rows.slice(pageFrom, pageFrom + EDITOR_PAGE) : rows))
 
     const detail = (row: Row) => {
       const c = row.commit
@@ -594,19 +599,22 @@ export const register: Register = on => {
     )
     // A lane's piece of one row: a line through it, or the commit's dot with what joins it.
     const laneBox = (lane: LaneCell, i: number) => {
-      const LINE_W = 0.25, MID = 0.5, END = (EDITOR_ROW - MID) / 2
+      const LINE_W = 0.25, TALL = EDITOR_ROW + EDITOR_LAP, DOT = 0.5
+      // Behind a filled dot the lines run in under its edge; a ring would show them inside it.
+      const MID = lane.dot && !lane.dot.isHollow ? 0.3 : DOT
+      const END = (TALL - MID) / 2
       const upright = (color: string | null, height: number) => <Box width={LINE_W} height={height} backgroundColor={color ?? undefined} />
       if (!lane.dot && !lane.left && !lane.right) {
-        return <Box key={`lane-${i}`} width={2} height={EDITOR_ROW} flexShrink={0} justifyContent="center">{lane.up ? upright(lane.up, EDITOR_ROW) : null}</Box>
+        return <Box key={`lane-${i}`} width={2} height={TALL} flexShrink={0} justifyContent="center">{lane.up ? upright(lane.up, TALL) : null}</Box>
       }
       const across = (color: string | null) => <Box flexGrow={1} flexShrink={1} minWidth={0} height={0.1} backgroundColor={color ?? undefined} />
       return (
-        <Box key={`lane-${i}`} flexDirection="column" width={2} height={EDITOR_ROW} flexShrink={0} alignItems="center">
+        <Box key={`lane-${i}`} flexDirection="column" width={2} height={TALL} flexShrink={0} alignItems="center">
           {upright(lane.up, END)}
           <Box width="100%" height={MID} flexWrap="nowrap" alignItems="center">
             {across(lane.left)}
             {lane.dot
-              ? <Box width={1.1} height={MID} flexShrink={0} borderStyle="round" borderColor={lane.dot.color} backgroundColor={lane.dot.isHollow ? undefined : lane.dot.color} />
+              ? <Box width={1.1} height={DOT} flexShrink={0} borderStyle="round" borderColor={lane.dot.color} backgroundColor={lane.dot.isHollow ? undefined : lane.dot.color} />
               : <Box flexDirection="column" width={LINE_W} height={MID} flexShrink={0}>{upright(lane.up ?? (lane.down ? null : lane.left ?? lane.right), MID / 2)}{upright(lane.down, MID / 2)}</Box>}
             {across(lane.right)}
           </Box>
@@ -618,7 +626,9 @@ export const register: Register = on => {
       const c = row.commit
       const isSel = sel === c.hash
       const isHead = c.hash === r.head
-      const here = shownRefs.filter(x => x.hash === c.hash)
+      const named = shownRefs.filter(x => x.hash === c.hash)
+      // In an editor a row cannot run off the edge without the whole panel scrolling sideways.
+      const here = isEditor ? named.slice(0, namesThatFit(named.map(x => x.name), (body - graphCells) * 0.45)) : named
       const cell = Svg ? (
         <Svg source={cellSvg(row, lanes, { isHead, isSelected: isSel })} alt={c.hash === UNCOMMITTED ? 'working tree' : `commit ${c.hash.slice(0, 7)}`} width={cellWidth(lanes)} height={24} />
       ) : isEditor ? (
@@ -635,6 +645,7 @@ export const register: Register = on => {
                 <Text color={refColor(x.kind, x.name)} bold={x.kind === 'head' && x.name === r.branch}>{x.kind === 'tag' ? `◇ ${x.name}` : x.name}</Text>
               </Box>
             ))}
+            {named.length > here.length ? <Box key="refs-more" flexShrink={0} paddingLeft={GX}><Text color={C.label}>{`+${named.length - here.length}`}</Text></Box> : null}
             {shownTrees.filter(w => w.head === c.hash).map(w => (
               <Box key={`wt:${w.path}`} flexShrink={0} paddingLeft={GX}>
                 <Text color={C.purple}>{treeLabel(w)}</Text>
@@ -769,7 +780,7 @@ export const register: Register = on => {
     // Past the end, as after a find that matches fewer: as far down as the list goes.
     const from = isPinned ? Math.min(Math.max(0, v.from ?? 0), last) : (v.from ?? 0) < rows.length ? Math.max(0, v.from ?? 0) : pageStart(budget, rows.length, cost)
     const into = Math.max(0, Math.min(v.into ?? 0, heightOf(from) - 1))
-    let end = pageEnd(budget, from, rows.length, cost)
+    let end = pageEnd(budget, from, isEditor ? Math.min(rows.length, from + EDITOR_PAGE) : rows.length, cost)
     if (isPinned && shows.bodyRows > 0) {
       let lines = -into
       let i = from
@@ -787,7 +798,7 @@ export const register: Register = on => {
       await $.ui.scroll({ in: PANE, to: edge }).catch(() => undefined)
     }
     const older = () => moveTo(end < rows.length ? { from: end } : { limit: v.limit + PAGE, from: end }, 'start')
-    const newer = () => moveTo({ from: pageStart(budget, from, cost) }, 'end')
+    const newer = () => moveTo({ from: Math.max(pageStart(budget, from, cost), isEditor ? from - EDITOR_PAGE : 0) }, 'end')
     const isPaged = from > 0 || end < rows.length
     const paging = isPinned || !(end < rows.length || r.hasMore || isPaged) ? null : (
       <Box key="paging" width="100%" alignItems="center" columnGap={GX}>

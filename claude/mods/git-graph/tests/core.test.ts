@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
-  UNCOMMITTED, actionsFor, cellSvg, cellText, commandLine, fmtAgo, isRefName, laneCells, lanesOf, layout, matches, parseLog, parseRefs, parseStatus, targetName,
+  UNCOMMITTED, actionsFor, cellSvg, cellText, commandLine, fmtAgo, isRefName, laneCells, lanesOf, namesThatFit, layout, matches, parseLog, parseRefs, parseStatus, targetName,
   touchesGit, fitColumns, parseNumstat, parseStashes, parseWorktrees, rowsOf, scrollList, withStashes,
 } from '../hooks/core'
 
@@ -42,6 +42,8 @@ test('commits are laid out in lanes: a branch opens one, a merge joins two, a li
   expect(rows[0]?.color).not.toBe(rows[1]?.color)
   expect(rows[2]?.color).toBe(rows[0]?.color)
   expect(lanesOf(rows)).toBe(2)
+  // Names beside a commit: as many as fit, and always the first.
+  expect([namesThatFit(['main', 'origin/main'], 30), namesThatFit(['api-v2.1.0', 'app-v2.1.0'], 20), namesThatFit(['a-long-branch-name'], 5), namesThatFit([], 5)]).toEqual([2, 1, 1, 0])
   // As boxes: the merge reaches across to the lane it opens, which runs down from there, and the
   // last commit takes that lane's end back in.
   const merge = laneCells(rows[0] as never, 2, { isHead: true })
