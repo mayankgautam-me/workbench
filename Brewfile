@@ -44,6 +44,7 @@ cask "freecad"
 cask "claude"   # the Claude app, where the mods in claude/mods are drawn
 cask "claude-code"   # Claude Code CLI
 cask "codex"   # Codex CLI
+cask "rscode"   # RSCode, a native VS Code; its settings are home/.rscode/User/settings.json
 cask "sozercan/repo/kaset"
 cask "segger-jlink"
 cask "domzilla-caffeine"   # Caffeine by Dominic Rodemer (net.domzilla.caffeine)

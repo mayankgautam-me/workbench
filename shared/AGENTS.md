@@ -12,7 +12,7 @@ These are personal defaults for coding agents on this Mac. Follow the current us
 
 ## Dotfiles
 
-- Shell: `~/.zshrc`. Prompt: `~/.config/starship.toml`. tmux: `~/.tmux.conf`. Neovim: `~/.config/nvim/init.lua`.
+- Shell: `~/.zshrc`. Prompt: `~/.config/starship.toml`. tmux: `~/.tmux.conf`. Neovim: `~/.config/nvim/init.lua`. RSCode: `~/.rscode/User/settings.json`.
 - Also `~/.zprofile`, git at `~/.config/git/` (one config, a commit email per folder through `includeIf`), mise at `~/.config/mise/config.toml`, ssh at `~/.ssh/config`.
 - Terminal is Apple's Terminal.app with a profile named "Tokyo Night" and the Maple Mono NF font. The profile is kept at `~/.workbench/macos/Tokyo Night.terminal`.
 - Every one of these is a symlink into `~/.workbench/home/`. Edit them in place and keep their existing structure and comments; that edits the repo. Verify a shell change with `zsh -ic exit` before reporting it done.

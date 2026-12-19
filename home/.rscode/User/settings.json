@@ -1,0 +1,65 @@
+// RSCode settings, linked from ~/.rscode/User/settings.json (bootstrap.sh home).
+// Code on the left, Claude on the right, everything else a key away:
+//   Cmd+B files   Cmd+J terminal   Cmd+Opt+B Claude panel   Cmd+Esc code <-> Claude
+//   Cmd+P open a file   Cmd+Shift+P commands   Cmd+Shift+F search   Ctrl+Shift+G git
+{
+  // Look
+  "workbench.colorTheme": "Tokyo Night",
+  "workbench.iconTheme": null,
+  "editor.fontFamily": "'Maple Mono NF', Menlo, monospace",
+  "editor.fontLigatures": true,
+  "editor.fontSize": 13,
+  "editor.lineHeight": 1.6,
+  "terminal.integrated.fontFamily": "'Maple Mono NF'",
+  "terminal.integrated.fontSize": 13,
+
+  // Layout
+  "workbench.startupEditor": "none",
+  "workbench.activityBar.location": "hidden",
+  "workbench.sideBar.location": "left",
+  "workbench.secondarySideBar.defaultVisibility": "visible",
+  "workbench.layoutControl.enabled": false,
+  "window.commandCenter": false,
+  "workbench.tips.enabled": false,
+  "workbench.editor.empty.hint": "hidden",
+  "workbench.editor.limit.enabled": true,
+  "workbench.editor.limit.value": 8,
+  "breadcrumbs.enabled": false,
+
+  // Editor
+  "editor.minimap.enabled": false,
+  "editor.stickyScroll.enabled": false,
+  "editor.overviewRulerBorder": false,
+  "editor.hideCursorInOverviewRuler": true,
+  "editor.renderLineHighlight": "line",
+  "editor.scrollBeyondLastLine": false,
+  "explorer.compactFolders": false,
+  "files.autoSave": "onFocusChange",
+
+  // Fast: no animation, and no watching or searching of build output
+  "workbench.reduceMotion": "on",
+  "editor.smoothScrolling": false,
+  "editor.accessibilitySupport": "off",   // "auto" if you use VoiceOver
+  "extensions.ignoreRecommendations": true,
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/node_modules/**": true,
+    "**/target/**": true,
+    "**/build/**": true,
+    "**/.dart_tool/**": true,
+    "**/.venv/**": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/target": true,
+    "**/build": true,
+    "**/.dart_tool": true,
+    "**/.venv": true
+  },
+
+  // Claude Code: instructions, skills, hooks and permissions come from ~/.claude
+  "claudeCode.newLook": true,
+  "claudeCode.preferredLocation": "sidebar",
+  "claudeCode.hideOnboarding": true,
+  "claudeCode.contextUsageThreshold": 0
+}

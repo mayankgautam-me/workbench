@@ -53,6 +53,9 @@ claude_links=(CLAUDE.md settings.json skills.txt versions.lock mods hooks
 # Files of the old ~/.claude repo (gitlab: claude-code-setup) that now live only in the workbench.
 old_repo_files=(.git .gitignore README.md LICENSE PLAN.md bootstrap.sh docs .claude/CLAUDE.md)
 
+# RSCode extensions, from Open VSX: installed by apps, looked at by check.
+rscode_extensions=(anthropic.claude-code enkia.tokyo-night)
+
 say() { print -r -- "$*"; }
 confirm() {
   local answer
@@ -159,6 +162,13 @@ step_apps() {
     [[ $c == kaset ]] && c=sozercan/repo/kaset
     brew list --cask "$c" >/dev/null 2>&1 || brew install --cask --adopt "$c" || say "  failed: $c"
   done
+  if command -v rscode >/dev/null; then
+    local installed
+    installed=$(rscode --list-extensions 2>/dev/null || true)
+    for c in $rscode_extensions; do
+      grep -qixF "$c" <<<"$installed" || rscode --install-extension "$c" || say "  failed: RSCode extension $c"
+    done
+  fi
   brew bundle install --no-upgrade --file "$repo/Brewfile" \
     || { say "  some entries failed; App Store apps need you signed in to the App Store"; return 1; }
 }
@@ -306,6 +316,12 @@ step_check() {
     [[ -n $out ]] && say "note: installed but not in the Brewfile (kept; nothing is uninstalled): $out"
   else
     issues+=("Homebrew is not installed")
+  fi
+  if command -v rscode >/dev/null; then
+    out=$(rscode --list-extensions 2>/dev/null || true)
+    for f in $rscode_extensions; do
+      grep -qixF "$f" <<<"$out" || issues+=("RSCode extension missing: $f (bootstrap.sh apps)")
+    done
   fi
   # Links
   [[ ${repo:A} == ${live:A} ]] || say "note: run from $(rel "$repo"); links and adapters are checked against $(rel "$live")"
