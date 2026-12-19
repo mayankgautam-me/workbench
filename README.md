@@ -140,7 +140,7 @@ Makefiles still handle project-specific secrets and CI keys.
 secrets repo, and a few apps. Everything a project needs beyond that comes from the project's
 own `make setup` ([project standard](shared/skills/project-standard/SKILL.md)). Nothing is
 uninstalled; `check` lists what is installed but not in the Brewfile. Kaset comes from its
-developer's `sozercan/repo` tap. The Claude app comes from Homebrew's own `claude` cask, and RSCode (a native VS Code) from `rscode`; `apps` also installs its three Open VSX extensions, Claude Code, Tokyo Night and Git Graph, and builds this repo's own, [`claude/rscode-panels`](claude/rscode-panels/README.md): the project map as an editor tab, the usage figures in the status bar (`bootstrap.sh rscode` does only that).
+developer's `sozercan/repo` tap. The Claude app comes from Homebrew's own `claude` cask, and RSCode (a native VS Code) from `rscode`; `apps` also installs its four Open VSX extensions, Claude Code, Tokyo Night, the Symbols file icons and Git Graph, and builds this repo's own, [`claude/rscode-panels`](claude/rscode-panels/README.md): the project map as an editor tab, the usage figures in the status bar (`bootstrap.sh rscode` does only that).
 
 **Dotfiles** (`home/`): zsh (`.zshrc`, `.zprofile`), tmux, starship, Neovim, RSCode (code left, Claude right, Tokyo Night in Maple Mono NF), mise's global
 runtimes, the ssh config (never keys), and git: one config with a commit email per folder,

@@ -5,7 +5,105 @@
 {
   // Look
   "workbench.colorTheme": "Tokyo Night",
-  "workbench.iconTheme": null,
+  "workbench.iconTheme": "symbols",
+  // Tokyo Night, flatter and easier to read. Only over that theme: another one keeps its own colours.
+  "workbench.colorCustomizations": {
+    "[Tokyo Night]": {
+      // One background, and no lines between panes
+      "sideBar.background": "#1a1b26",
+      "activityBar.background": "#1a1b26",
+      "activityBar.border": "#1a1b26",
+      "titleBar.activeBackground": "#1a1b26",
+      "titleBar.inactiveBackground": "#1a1b26",
+      "statusBar.background": "#1a1b26",
+      "statusBar.noFolderBackground": "#1a1b26",
+      "statusBar.debuggingBackground": "#1a1b26",
+      "panel.background": "#1a1b26",
+      "terminal.background": "#1a1b26",
+      "editorGroupHeader.tabsBackground": "#1a1b26",
+      "editorGroupHeader.noTabsBackground": "#1a1b26",
+      "tab.activeBackground": "#1a1b26",
+      "tab.inactiveBackground": "#1a1b26",
+      "sideBarSectionHeader.background": "#1a1b26",
+      "sideBar.border": "#1a1b26",
+      "titleBar.border": "#1a1b26",
+      "statusBar.border": "#1a1b26",
+      "panel.border": "#1a1b26",
+      "panelTitle.activeBorder": "#1a1b26",
+      "editorGroup.border": "#1a1b26",
+      "editorGroupHeader.tabsBorder": "#1a1b26",
+      "editorGroupHeader.border": "#1a1b26",
+      "tab.border": "#1a1b26",
+      "tab.lastPinnedBorder": "#1a1b26",
+      "sideBarSectionHeader.border": "#1a1b26",
+      "window.activeBorder": "#1a1b26",
+      "window.inactiveBorder": "#1a1b26",
+      "surface.border": "#1a1b26",
+
+      // What floats is a shade lighter
+      "editorWidget.background": "#1f2130",
+      "menu.background": "#1f2130",
+      "quickInput.background": "#1f2130",
+      "input.background": "#1f2130",
+      "dropdown.background": "#1f2130",
+      "dropdown.listBackground": "#1f2130",
+      "notifications.background": "#1f2130",
+      "editorHoverWidget.background": "#1f2130",
+      "editorSuggestWidget.background": "#1f2130",
+      "editorWidget.border": "#292c41",
+      "menu.border": "#292c41",
+      "menu.separatorBackground": "#292c41",
+      "input.border": "#292c41",
+
+      // Words: bright where you are, readable elsewhere
+      "tab.activeForeground": "#c0caf5",
+      "activityBar.foreground": "#c0caf5",
+      "panelTitle.activeForeground": "#c0caf5",
+      "list.activeSelectionForeground": "#c0caf5",
+      "list.focusForeground": "#c0caf5",
+      "list.hoverForeground": "#c0caf5",
+      "list.inactiveSelectionForeground": "#c0caf5",
+      "menu.selectionForeground": "#c0caf5",
+      "foreground": "#a9b1d6",
+      "sideBar.foreground": "#a9b1d6",
+      "sideBarSectionHeader.foreground": "#a9b1d6",
+      "statusBar.foreground": "#a9b1d6",
+      "statusBar.debuggingForeground": "#a9b1d6",
+      "terminal.foreground": "#a9b1d6",
+      "menu.foreground": "#a9b1d6",
+      "editorWidget.foreground": "#a9b1d6",
+      "dropdown.foreground": "#a9b1d6",
+      "descriptionForeground": "#8089b3",
+      "sideBarTitle.foreground": "#8089b3",
+      "tab.inactiveForeground": "#8089b3",
+      "tab.unfocusedInactiveForeground": "#8089b3",
+      "panelTitle.inactiveForeground": "#8089b3",
+      "titleBar.activeForeground": "#8089b3",
+      "titleBar.inactiveForeground": "#8089b3",
+      "input.placeholderForeground": "#8089b3",
+      "editorLineNumber.activeForeground": "#8089b3",
+      "activityBar.inactiveForeground": "#565f89",
+      "editorLineNumber.foreground": "#454b6b",
+      "gitDecoration.ignoredResourceForeground": "#565f89",
+
+      // Where you are, and changes in git
+      "tab.activeBorder": "#7aa2f7",
+      "focusBorder": "#7aa2f766",
+      "list.hoverBackground": "#212334",
+      "list.activeSelectionBackground": "#292c41",
+      "list.focusBackground": "#292c41",
+      "list.inactiveSelectionBackground": "#212334",
+      "editor.lineHighlightBackground": "#212334",
+      "statusBarItem.hoverBackground": "#292c41",
+      "gitDecoration.modifiedResourceForeground": "#7aa2f7",
+      "gitDecoration.addedResourceForeground": "#9ece6a",
+      "gitDecoration.untrackedResourceForeground": "#9ece6a",
+      "gitDecoration.deletedResourceForeground": "#f7768e"
+    }
+  },
+  "editor.tokenColorCustomizations": {
+    "[Tokyo Night]": { "comments": "#6b75a8" }
+  },
   "editor.fontFamily": "'Maple Mono NF', Menlo, monospace",
   "editor.fontLigatures": true,
   "editor.fontSize": 13,
@@ -15,7 +113,6 @@
 
   // Layout
   "workbench.startupEditor": "none",
-  "workbench.activityBar.location": "hidden",
   "workbench.sideBar.location": "left",
   "workbench.secondarySideBar.defaultVisibility": "visible",
   "workbench.layoutControl.enabled": false,
@@ -61,5 +158,7 @@
   "claudeCode.newLook": true,
   "claudeCode.preferredLocation": "sidebar",
   "claudeCode.hideOnboarding": true,
-  "claudeCode.contextUsageThreshold": 0
+  "claudeCode.contextUsageThreshold": 0,
+  "git.confirmSync": false,
+  "git.autofetch": true
 }
