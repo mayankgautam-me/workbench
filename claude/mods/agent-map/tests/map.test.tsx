@@ -72,7 +72,7 @@ test('the panel is the map alone: components with their tasks, and who is workin
   await $.tool.call({ tool: 'Edit', tool_use_id: 't5', file_path: '/p/PLAN.md' } as never)
   expect(JSON.stringify(await $.command.run({ command: 'map', args: 'check' } as never))).toContain('PLAN.md is sound')
 
-  for (const surface of ['terminal', 'desktop'] as const) {
+  for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ plugin: 'agent-map', surface, component: 'Pane', requestId: 'agent-map', props: PANE_PROPS })
     const drawn = JSON.stringify(await ui.drawn())
     // Task groups start folded: a line each with its count, none of the tasks' words.
@@ -94,6 +94,8 @@ test('the panel is the map alone: components with their tasks, and who is workin
     // The desktop draws the components as cards in one vector drawing; the terminal lists them.
     if (surface === 'desktop') expect(drawn).toContain('<svg xmlns')
     else expect(drawn).not.toContain('<svg xmlns')
+    // An editor's panel has cards too, made of boxes, with what each depends on in words.
+    if (surface === 'vscode') for (const piece of ['card-web', 'needs Web app', '"borderStyle":"round"']) expect(drawn).toContain(piece)
     await ui.unmount()
   }
 })

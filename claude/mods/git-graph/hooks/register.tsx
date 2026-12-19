@@ -7,10 +7,10 @@ import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import type { Detail, Pending, Repo, Target, Toast, View, Worktree } from '../types'
 import {
-  EXTRA_QUERIES, LOG_FORMAT, REF_FORMAT, UNCOMMITTED, actionsFor, explain, isRefusal, parseExtras, cellSvg, cellText, cellWidth, commandLine, fmtAgo, isRefName, laneColor, lanesOf, layout,
+  EXTRA_QUERIES, LOG_FORMAT, REF_FORMAT, UNCOMMITTED, actionsFor, explain, isRefusal, parseExtras, cellSvg, cellText, cellWidth, commandLine, laneCells, fmtAgo, isRefName, laneColor, lanesOf, layout,
   fitColumns, matches, nextColumns, pageEnd, pageStart, parseLog, parseNumstat, parseRefs, parseStashes, parseStatus, parseWorktrees, plain, STASH_FORMAT, targetName, touchesGit, withStashes, ROWS_BUDGET_MIN, TREE_BUDGET, rowsOf, scrollList, sizeOf,
 } from './core'
-import type { Action, Row } from './core'
+import type { Action, LaneCell, Row } from './core'
 
 const PANE = 'git-graph'
 const TITLE = 'Git graph'
@@ -39,7 +39,10 @@ const READ_AHEAD = 60
 // far down as the window stands and stays in place. Of the three ways tried, this was the
 // smoothest: a window that drifts with the wheel jerked more, and one that never moves got no
 // wheel at all.
+// An editor's panel scrolls by itself and tells the mod nothing of it, so the list is not pinned there.
 const PINNED_LIST = true
+// A commit's row in an editor, in lines of text: the graph's lines fill it, so rows join up.
+const EDITOR_ROW = 1.6
 const SCROLL_SLACK = 2
 const SCROLL_PARK = 1
 // Tokyo Night, as the other mods use it.
@@ -357,7 +360,11 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
+    // An editor's Claude panel may show a picture as its text alone (RSCode does), so the lanes
+    // are drawn there with thin boxes, and rows are told not to wrap, which they do by default.
+    const isEditor = e.surface === 'vscode'
+    const oneLine = isEditor ? 'nowrap' : undefined
+    const Svg = e.surface === 'terminal' || isEditor ? undefined : $.ui.resolve(e).Svg
     const Input = e.surface === 'mobile' ? undefined : $.ui.resolve(e).Input
     const Select = e.surface === 'mobile' ? undefined : $.ui.resolve(e).Select
     const r = await read($, repo)
@@ -577,7 +584,7 @@ export const register: Register = on => {
     const body = e.props.bodyColumns ?? 100
     const cols = fitColumns(v.columns, body, graphCells)
     const headings = (
-      <Box key="headings" width="100%" flexShrink={0}>
+      <Box key="headings" width="100%" flexShrink={0} flexWrap={oneLine}>
         <Box width={graphCells} flexShrink={0}><Text color={C.label}>{' '}</Text></Box>
         <Box flexGrow={1} flexShrink={1} minWidth={0} paddingLeft={GX}><Text color={C.label}>DESCRIPTION</Text></Box>
         {cols.author > 0 ? <Box width={cols.author} flexShrink={0} paddingLeft={GX}><Text color={C.label}>AUTHOR</Text></Box> : null}
@@ -585,6 +592,28 @@ export const register: Register = on => {
         {cols.commit > 0 ? <Box width={cols.commit} flexShrink={0} paddingLeft={GX}><Text color={C.label}>COMMIT</Text></Box> : null}
       </Box>
     )
+    // A lane's piece of one row: a line through it, or the commit's dot with what joins it.
+    const laneBox = (lane: LaneCell, i: number) => {
+      const LINE_W = 0.25, MID = 0.5, END = (EDITOR_ROW - MID) / 2
+      const upright = (color: string | null, height: number) => <Box width={LINE_W} height={height} backgroundColor={color ?? undefined} />
+      if (!lane.dot && !lane.left && !lane.right) {
+        return <Box key={`lane-${i}`} width={2} height={EDITOR_ROW} flexShrink={0} justifyContent="center">{lane.up ? upright(lane.up, EDITOR_ROW) : null}</Box>
+      }
+      const across = (color: string | null) => <Box flexGrow={1} flexShrink={1} minWidth={0} height={0.1} backgroundColor={color ?? undefined} />
+      return (
+        <Box key={`lane-${i}`} flexDirection="column" width={2} height={EDITOR_ROW} flexShrink={0} alignItems="center">
+          {upright(lane.up, END)}
+          <Box width="100%" height={MID} flexWrap="nowrap" alignItems="center">
+            {across(lane.left)}
+            {lane.dot
+              ? <Box width={1.1} height={MID} flexShrink={0} borderStyle="round" borderColor={lane.dot.color} backgroundColor={lane.dot.isHollow ? undefined : lane.dot.color} />
+              : <Box flexDirection="column" width={LINE_W} height={MID} flexShrink={0}>{upright(lane.up ?? (lane.down ? null : lane.left ?? lane.right), MID / 2)}{upright(lane.down, MID / 2)}</Box>}
+            {across(lane.right)}
+          </Box>
+          {upright(lane.down, END)}
+        </Box>
+      )
+    }
     const commitRow = (row: Row) => {
       const c = row.commit
       const isSel = sel === c.hash
@@ -592,12 +621,14 @@ export const register: Register = on => {
       const here = shownRefs.filter(x => x.hash === c.hash)
       const cell = Svg ? (
         <Svg source={cellSvg(row, lanes, { isHead, isSelected: isSel })} alt={c.hash === UNCOMMITTED ? 'working tree' : `commit ${c.hash.slice(0, 7)}`} width={cellWidth(lanes)} height={24} />
+      ) : isEditor ? (
+        <Box flexWrap="nowrap">{laneCells(row, lanes, { isHead }).map(laneBox)}</Box>
       ) : (
         <Text color={laneColor(row.color)}>{cellText(row, lanes)}</Text>
       )
       return (
         <Box key={`row:${c.hash}`} flexDirection="column" width="100%">
-          <Box width="100%" alignItems="center">
+          <Box width="100%" alignItems="center" flexWrap={oneLine} height={isEditor ? EDITOR_ROW : undefined}>
             <Box width={graphCells} flexShrink={0}>{finding ? <Text color={laneColor(row.color)}>● </Text> : cell}</Box>
             {here.map(x => (
               <Box key={`ref:${x.kind}:${x.name}`} flexShrink={0} paddingLeft={GX}>
@@ -614,7 +645,7 @@ export const register: Register = on => {
                 <Text color={C.green} bold>HEAD</Text>
               </Box>
             ) : null}
-            <Box flexGrow={1} flexShrink={1} minWidth={0} paddingLeft={GX}>
+            <Box flexGrow={1} flexShrink={1} minWidth={0} paddingLeft={GX} flexWrap={oneLine} overflow={isEditor ? 'hidden' : undefined}>
               <Button
                 key={`sel:${c.hash}`}
                 plain
@@ -657,7 +688,7 @@ export const register: Register = on => {
     // window starts at, and asks again whenever it is scrolled. Where it says neither, the
     // toast ends the panel instead.
     const shows = { offset: e.props.scroll?.offset ?? 0, bodyRows: e.props.scroll?.bodyRows ?? 0 }
-    const isToastPinned = shows.bodyRows > PIN_ROWS
+    const isToastPinned = !isEditor && shows.bodyRows > PIN_ROWS
     const toastBox = note && look ? (
       <Box key="toast" borderStyle="round" borderColor={look.color} backgroundColor={C.card} paddingX={GX} paddingY={e.surface === 'terminal' ? 0 : GY} flexShrink={1} minWidth={0} alignItems="flex-start">
         <Box flexShrink={0} paddingRight={GX}><Text color={look.color} bold>{look.mark}</Text></Box>
@@ -732,7 +763,7 @@ export const register: Register = on => {
     const selAt = rows.findIndex(row => row.commit.hash === sel)
     const selRows = selAt >= 0 ? Math.max(1, rowsOf(rowAt(selAt), body)) : 1
     const heightOf = (i: number) => (i === selAt ? selRows : 1)
-    const isPinned = PINNED_LIST && shows.bodyRows >= PIN_MIN
+    const isPinned = PINNED_LIST && !isEditor && shows.bodyRows >= PIN_MIN
     // The last rows do not scroll up out of sight: half a window of them stays.
     const last = Math.max(0, rows.length - Math.max(1, Math.floor(shows.bodyRows / 2)))
     // Past the end, as after a find that matches fewer: as far down as the list goes.
@@ -772,6 +803,7 @@ export const register: Register = on => {
     const shift = Math.max(0, Math.min(SCROLL_SLACK, shows.offset))
     const panel = (
       <Box flexDirection="column" width="100%" rowGap={GY} position="relative" height={isPinned ? shows.bodyRows : undefined} marginTop={isPinned && shift > 0 ? shift : undefined} flexShrink={isPinned ? 0 : undefined} minHeight={!isPinned && isToastPinned ? shows.bodyRows : undefined} overflow={isPinned ? 'hidden' : undefined}>
+        {isEditor && toastBox ? <Box key="toast-top" width="100%" justifyContent="center">{toastBox}</Box> : null}
         {fixed('top', toolbar)}
         {fixed('confirm', ask({ kind: 'repo' }))}
         {fixed('operation-bar', operation)}
@@ -791,7 +823,7 @@ export const register: Register = on => {
           </Box>
         ) : null}
         {paging}
-        {toastBox ? (isToastPinned ? (
+        {toastBox && !isEditor ? (isToastPinned ? (
           <Box key="toast-pin" position="absolute" top={Math.max(0, (isPinned ? 0 : shows.offset) + shows.bodyRows - PIN_ROWS)} left={0} width="100%" height={PIN_ROWS} flexDirection="column" justifyContent="flex-end" alignItems="center" paddingBottom={GY}>
             {toastBox}
           </Box>

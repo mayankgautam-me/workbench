@@ -30,6 +30,17 @@ test('the band draws gauges, reset times and cost on terminal and desktop', asyn
     expect(drawn).toContain(surface === 'desktop' ? 'width=\\"42\\" height=\\"4\\"' : '"flexGrow":42')
     await ui.unmount()
   }
+
+  // An editor's Claude panel shows a picture as its text alone: boxes there, two by two when folded and narrow.
+  const editor = await $.ui.mount({ plugin: 'status-band', surface: 'vscode', component: 'AbovePrompt', props: { ...(PROPS as object), bodyColumns: 56 } as never })
+  const open = JSON.stringify(await editor.drawn())
+  for (const piece of ['"width":"42%"', 'stripe-0', '42%', '$1.23']) expect(open).toContain(piece)
+  expect(open).not.toContain('"Svg"')
+  await editor.press({ key: 'compact' })
+  const folded = JSON.stringify(await editor.drawn())
+  for (const piece of ['"width":"40%"', '"width":"42%"', 'CTX', 'stripe-0']) expect(folded).toContain(piece)
+  expect(folded).not.toContain('"Svg"')
+  await editor.unmount()
 })
 
 test('subagents get a row: running with its tool, then done', async ($, on) => {

@@ -123,5 +123,6 @@ Then, in a project:
 ## Limits
 
 - The map is one drawing, so it cannot be clicked: task groups are unfolded from the row above it.
+- In an editor's Claude panel the cards are boxes in dependency order, with `needs …` in words instead of arrows.
 - In a terminal there is no drawing; the panel lists the components and tasks as text.
 - At most 250 tasks are read from one file.

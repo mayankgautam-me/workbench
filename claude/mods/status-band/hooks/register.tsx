@@ -358,6 +358,9 @@ export const register: Register = on => {
     // The engine's own answer draws nothing here and cannot sit inside a tree, so it is left out.
     const beneath = await next(e)
     const below = beneath.type === 'engine' ? null : beneath
+    // An editor's Claude panel: it wraps rows unless told not to, and may not draw pictures.
+    const isEditor = e.surface === 'vscode'
+    const oneLine = isEditor ? 'nowrap' : undefined
     const compact = (await read($, isCompact)) === true
     // One glyph, no frame: ▸ opens the full band, ▾ folds it to one line.
     const toggle = (
@@ -430,7 +433,14 @@ export const register: Register = on => {
     // stacked, also where a row wraps.
     const GUTTER = 2
     const ROW = 1
-    const colWidth = tier === 'narrow' ? '50%' : '25%'
+    // An editor's bar, in lines of text: how thick, and the air above and below it.
+    const THIN = 0.2
+    const AIR = 0.25
+    // An editor adds a box's padding to its width, so two halves do not fit on a line there: the
+    // pair starts narrower and grows to fill it.
+    const HALF = isEditor ? '40%' : '50%'
+    const grows = isEditor ? 1 : undefined
+    const colWidth = tier === 'narrow' ? HALF : '25%'
 
     const detail = (text: string, color: string = C.subtle) => (
       <Text color={color} wrap="truncate">
@@ -441,7 +451,9 @@ export const register: Register = on => {
     // The desktop app draws it as a 4px vector line stretched to the column's width (inside a
     // 10px strip, for a little air above and below). The terminal has no vector element, so
     // there it is a one-row block sized by the layout.
-    const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
+    // In an editor's Claude panel a picture may show as its text alone (RSCode does), so the bar
+    // is drawn there with thin boxes, and rows are told not to wrap, which they do there by default.
+    const Svg = e.surface === 'terminal' || isEditor ? undefined : $.ui.resolve(e).Svg
     const bar = (pct: number | null, accent: string) => {
       const used = pct === null ? 0 : Math.max(0, Math.min(100, pct))
       const color = gaugeColor(used, accent)
@@ -454,6 +466,13 @@ export const register: Register = on => {
         return (
           <Box width="100%">
             <Svg source={source} alt={pct === null ? 'no reading yet' : `${Math.round(used)}% used`} height={10} />
+          </Box>
+        )
+      }
+      if (isEditor) {
+        return (
+          <Box width="100%" height={THIN} marginY={AIR} backgroundColor={C.track}>
+            {used > 0 ? <Box width={`${Math.max(1, Math.round(used))}%`} height={THIN} backgroundColor={color} /> : null}
           </Box>
         )
       }
@@ -486,6 +505,15 @@ export const register: Register = on => {
           </Box>
         )
       }
+      if (isEditor) {
+        return (
+          <Box width="100%" height={THIN} marginY={AIR} flexWrap="nowrap" backgroundColor={C.track}>
+            {Array.from({ length: 24 }, (_, i) => (
+              <Box key={`stripe-${i}`} flexGrow={1} height={THIN} backgroundColor={color && i % 2 === 0 ? color : C.track} />
+            ))}
+          </Box>
+        )
+      }
       return (
         <Box width="100%" height={1}>
           {Array.from({ length: 24 }, (_, i) => (
@@ -496,7 +524,7 @@ export const register: Register = on => {
     }
     // HEADING ........ 42%
     const head = (title: string, value: string, color: string) => (
-      <Box width="100%" justifyContent="space-between">
+      <Box width="100%" justifyContent="space-between" flexWrap={oneLine}>
         <Text color={C.label} bold wrap="truncate">
           {title.toUpperCase()}
         </Text>
@@ -506,7 +534,7 @@ export const register: Register = on => {
       </Box>
     )
     const column = (key: string, top: JSX.Element, middle: JSX.Element, bottom: JSX.Element) => (
-      <Box key={key} flexDirection="column" width={colWidth} paddingRight={GUTTER}>
+      <Box key={key} flexDirection="column" width={colWidth} flexGrow={grows} paddingRight={GUTTER}>
         {top}
         {middle}
         {tier === 'narrow' ? null : bottom}
@@ -545,7 +573,7 @@ export const register: Register = on => {
       const mark = a.status === 'running' ? '●' : a.status === 'done' ? '✓' : '✗'
       const color = a.status === 'running' ? C.blue : a.status === 'done' ? C.green : C.red
       return (
-        <Box key={a.id} width="100%">
+        <Box key={a.id} width="100%" flexWrap={oneLine}>
           <Box width={tier === 'narrow' ? '40%' : '25%'} paddingRight={GUTTER}>
             <Text color={color}>{`${mark} `}</Text>
             <Text color={a.status === 'running' ? C.text : C.subtle} wrap="truncate">
@@ -587,7 +615,7 @@ export const register: Register = on => {
       const mark = t.status === 'running' ? '●' : t.status === 'done' ? '✓' : '✗'
       const color = t.status === 'running' ? C.blue : t.status === 'done' ? C.green : C.red
       return (
-        <Box key={t.id} width="100%">
+        <Box key={t.id} width="100%" flexWrap={oneLine}>
           <Box width="25%" paddingRight={GUTTER}>
             <Text color={color}>{`${mark} `}</Text>
             <Text color={t.status === 'running' ? C.text : C.subtle} wrap="truncate">
@@ -623,9 +651,12 @@ export const register: Register = on => {
       // tightest, each gauge only as wide as its text, wrapping onto a second row if it must,
       // with the agent and task counts left out while there is nothing to count.
       const fold: 'full' | 'short' | 'bare' | 'tight' = cells >= 120 ? 'full' : cells >= 84 ? 'short' : cells >= 60 ? 'bare' : 'tight'
-      const hasBars = fold === 'full' || fold === 'short'
+      // An editor's panel is usually docked and narrow: there the gauges stand two by two, so
+      // each keeps its bar instead of bunching up at the left without one.
+      const isPaired = isEditor && (fold === 'bare' || fold === 'tight')
+      const hasBars = fold === 'full' || fold === 'short' || isPaired
       const cell = (key: string, title: string, middle: JSX.Element, value: string, color: string) => (
-        <Box key={key} width={fold === 'tight' ? undefined : '25%'} flexShrink={fold === 'tight' ? 0 : undefined} paddingRight={GUTTER} alignItems="center">
+        <Box key={key} width={isPaired ? HALF : fold === 'tight' ? undefined : '25%'} flexShrink={fold === 'tight' && !isPaired ? 0 : undefined} flexGrow={grows} flexWrap={oneLine} paddingRight={GUTTER} alignItems="center">
           {/* The label and the figure keep their full width; the bar between them is what gives way. */}
           <Box flexShrink={0} paddingRight={hasBars ? GUTTER : 0}>
             <Text color={inkLabel} bold>
@@ -669,7 +700,7 @@ export const register: Register = on => {
         </Box>
       )
       const activity = fold === 'tight' && team.length === 0 && jobs.length === 0 ? null : (
-        <Box alignItems="center" flexShrink={0}>
+        <Box alignItems="center" flexShrink={0} flexWrap={oneLine}>
           {marks('agents', 'A', running, finished, failed)}
           {marks('tasks', 'T', jobsRunning, jobs.length - jobsRunning - jobsFailed, jobsFailed)}
         </Box>
@@ -677,11 +708,11 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" width="100%">
           {below}
-          <Box width="100%">
+          <Box width="100%" flexWrap={oneLine}>
             {mapIcon}
             {activity}
             {tint ? <Text color={tint.hex} bold>{'▌ '}</Text> : null}
-            <Box flexGrow={1} flexShrink={1} minWidth={0} flexWrap={fold === 'tight' ? 'wrap' : 'nowrap'} rowGap={ROW}>
+            <Box flexGrow={1} flexShrink={1} minWidth={0} flexWrap={fold === 'tight' || isPaired ? 'wrap' : 'nowrap'} rowGap={isPaired ? 0 : ROW}>
               {gaugeCell('context', 'CONTEXT', u.pct)}
               {gaugeCell('five_hour', '5-HOUR', limit('five_hour')?.pct ?? null)}
               {gaugeCell('seven_day', 'WEEKLY', limit('seven_day')?.pct ?? null)}
@@ -703,9 +734,9 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" width="100%">
         {below}
-        <Box width="100%">
+        <Box width="100%" flexWrap={oneLine}>
           {mapWord}
-          <Box flexGrow={1} flexWrap={tier === 'narrow' ? 'wrap' : 'nowrap'} rowGap={ROW}>
+          <Box flexGrow={1} flexShrink={isEditor ? 1 : undefined} minWidth={isEditor ? 0 : undefined} flexWrap={tier === 'narrow' ? 'wrap' : 'nowrap'} rowGap={isEditor ? 0.25 : ROW}>
           {gaugeColumn(
             'context',
             'Context',

@@ -50,7 +50,7 @@ test('the panel draws the repository as a graph, and an action runs only after a
   })
 
   expect(JSON.stringify(await $.command.run({ command: 'graph' } as never))).toContain('Git graph shown.')
-  for (const surface of ['terminal', 'desktop'] as const) {
+  for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ plugin: 'git-graph', surface, component: 'Pane', requestId: 'git-graph', props: PANE_PROPS })
     const drawn = JSON.stringify(await ui.drawn())
     for (const piece of ['Uncommitted changes (2)', 'Add the graph', 'Fix the parser', 'First commit', 'main', 'dev', 'origin/main', '◇ v1', 'aaaaaaa', 'stash@{0}: WIP on dev: try a cache', 'All branches', 'BRANCHES', 'SHOW', 'REMOTE', 'COLUMNS', 'FIND', '● ', 'remotes', 'Fetch', 'Normal'])
@@ -60,6 +60,8 @@ test('the panel draws the repository as a graph, and an action runs only after a
     for (const heading of ['DESCRIPTION', 'AUTHOR', 'COMMIT']) expect(drawn).toContain(heading)
     if (surface === 'desktop') expect(drawn).toContain('<svg xmlns')
     else expect(drawn).not.toContain('<svg xmlns')
+    // An editor's panel gets its lanes as boxes.
+    if (surface === 'vscode') expect(drawn).toContain('lane-0')
     await ui.unmount()
   }
 

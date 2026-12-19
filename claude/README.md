@@ -29,7 +29,7 @@ The canonical global instructions now live in [shared/AGENTS.md](../shared/AGENT
 
 ## Requirements
 
-- Claude Code with support for mods (plugins that ship a hooks module). Built and used on the macOS desktop app, 2.1.29x. The panels fall back to text in a terminal, but they have only been looked at in the desktop app.
+- Claude Code with support for mods (plugins that ship a hooks module). Built and used on the macOS desktop app, 2.1.29x. The panels fall back to text in a terminal, but they have only been looked at in the desktop app. In an editor's Claude panel (the `vscode` surface) they draw with boxes instead of pictures; looked at in RSCode, whose panel shows a picture only as its text.
 - `git` for the git graph. `jq` for the detection hook and the bootstrap script.
 - For the whole setup: macOS, zsh, Homebrew, Node (`npx`).
 

@@ -92,6 +92,7 @@ needs: [settings]
 - [x] The folded band follows its width too: short labels, then no bars, then figures that wrap instead of being cut {#band-folded-responsive}
 - [x] The same gap as the git graph and the map: two cells across, one row down, between the band's cells, rows and toggles, also where they wrap {#band-even-gaps}
 - [x] Toggle test passes again: its press mock returned `{}`, which the engine now refuses; the engine runs the press itself {#band-test-press}
+- [x] In an editor (RSCode): bars drawn with boxes, since its Claude panel shows a picture only as its text {#band-editor}
 
 ## Session tint {#session-tint}
 tech: hooks module, Tokyo Night palette
@@ -102,6 +103,7 @@ links: [status-band]
 - [x] /tint changes it {#tint-command}
 - [x] Its rule carries the map and git graph toggles {#tint-toggles}
 - [x] Git graph toggle at the right end of the rule {#tint-graph-right}
+- [x] In an editor (RSCode): the rule drawn with a box, not a picture {#tint-editor}
 
 ## Project map {#agent-map}
 tech: hooks module, one SVG drawing
@@ -160,6 +162,7 @@ links: [status-band, session-tint]
 - [x] Look at background tasks on the map in the running app, with a real background command: seen working {#map-background-verify}
 - [x] /map refresh: read PLAN.md and the project again and redraw the map, without showing or hiding it {#map-refresh}
 - [x] /map test passes again: its prompt.submit mock returned `{}`; it now returns the prompt as `{ text }` {#map-test-prompt}
+- [x] In an editor (RSCode): the map as native cards, since a picture is not drawn there {#map-editor}
 
 ## Git graph {#git-graph}
 tech: hooks module, one SVG cell per commit row
@@ -203,6 +206,7 @@ links: [status-band, session-tint]
 - [x] Both ways reach the list in 0.9.2, seen in the app; each tick redraws twice, which glitches {#graph-scroll-check}
 - [x] Three ways to get the wheel, `/graph scroll park|drift|edge`, to compare in one build {#graph-scroll-modes}
 - [x] Compared in the running app: park was smoothest, edge got no wheel; park kept as the only way and the probe removed in 0.11.0 {#graph-scroll-pick}
+- [x] In an editor (RSCode): lanes drawn with boxes or fixed-width text, since a picture is not drawn there {#graph-editor}
 
 ## Project standard {#project-standard}
 tech: skill, make fragments for GNU make 3.81+, bash, sops + age (Secure Enclave), GitHub reusable workflows (ci-templates)
@@ -399,6 +403,9 @@ needs: [bootstrap, instructions, settings]
 - [ ] Screenshots really go to the clipboard: set com.apple.screencapture `target` (the key screencaptureui reads), not only `target-screenshot`; set and applied, waits on you to confirm Cmd+Shift+4 then Cmd+V pastes {#workbench-screenshot-clipboard}
 - [x] Remove Delta and Zed from the repo: Brewfile casks, home/.config/zed, README, shared/AGENTS.md {#workbench-remove-delta-zed}
 - [x] On this Mac: uninstall Delta and Zed, move their data, Orca's leftover caches and preferences, and the projects' .delta folders to ~/.workbench-backup {#workbench-uninstall-delta-zed-orca}
+- [x] RSCode settings in home/.rscode/User/settings.json: code left, Claude docked right, Tokyo Night, Maple Mono NF, nothing else on screen {#workbench-rscode-settings}
+- [x] RSCode from bootstrap: the cask in the Brewfile, its two extensions installed by `apps` and looked at by `check`, README and docs {#workbench-rscode-bootstrap}
+- [x] See the RSCode layout in the real window {#workbench-rscode-verify}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 
 ## Shared execution {#shared-execution}
@@ -456,3 +463,4 @@ needs: [bootstrap, instructions, settings]
 - 2026-11-14: the Brewfile is the bare minimum; a project's tools come from its own `make setup`
 - 2026-12-14: Orca removed for good; Delta and Zed replace it
 - 2026-12-17: Delta and Zed removed as well; no agent app or editor besides the Claude app and Neovim is set up here
+- 2026-12-19: RSCode is the editor beside the Claude app: code left, Claude Code extension docked right, settings in home/.rscode

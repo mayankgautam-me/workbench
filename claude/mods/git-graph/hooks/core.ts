@@ -328,6 +328,42 @@ export const rowsOf = (node: unknown, columns: number): number => {
   return own + num('marginTop', 'marginY', 'margin') + num('marginBottom', 'marginY', 'margin')
 }
 
+/** One lane of a row, for a surface that draws the graph with boxes: which way its line runs from the row's middle, and in which colour. */
+export type LaneCell = {
+  up: string | null
+  down: string | null
+  left: string | null
+  right: string | null
+  /** The commit's own mark; null in the lanes beside it. */
+  dot: { color: string; isHollow: boolean } | null
+}
+
+/** A row as lanes of straight lines: a lane that ends or starts at this commit is joined to it across the row's middle. */
+export const laneCells = (row: Row, lanes: number, opt: { isHead?: boolean } = {}): LaneCell[] => {
+  const isUncommitted = row.commit.hash === UNCOMMITTED
+  const ink = (c: number) => (isUncommitted ? GREY : laneColor(c))
+  const cells: LaneCell[] = Array.from({ length: lanes }, (_, i) => {
+    const above = row.before[i], below = row.after[i]
+    return { up: above ? laneColor(above.color) : null, down: below ? (i === row.lane ? ink(below.color) : laneColor(below.color)) : null, left: null, right: null, dot: null }
+  })
+  const join = (to: number, color: string) => {
+    const [a, b] = to < row.lane ? [to, row.lane] : [row.lane, to]
+    for (let i = a; i <= b; i++) {
+      const cell = cells[i]
+      if (!cell) continue
+      if (i > a) cell.left ??= color
+      if (i < b) cell.right ??= color
+    }
+  }
+  for (const i of row.ins) if (i !== row.lane) join(i, laneColor(row.before[i]?.color ?? row.color))
+  row.outLanes.forEach((to, k) => {
+    if (to !== row.lane) join(to, ink(row.outs[k]?.color ?? row.color))
+  })
+  const own = cells[row.lane]
+  if (own) own.dot = { color: ink(row.color), isHollow: opt.isHead === true || isUncommitted || row.commit.stash !== undefined }
+  return cells
+}
+
 /** The same row for a terminal: a mark in the commit's lane and a bar in each lane passing by. */
 export const cellText = (row: Row, lanes: number) => {
   let out = ''

@@ -3,12 +3,15 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Area, AreaStat, MapAgent, MapTask, PlanTask } from '../types'
 import {
-  MAIN, UNPLANNED_AREA, commandArea, describeCall, heatOf, isEdit, isFileTool, lintPlan, matchesGlob, parsePlan, planReport, plural, relPath,
+  MAIN, UNPLANNED_AREA, commandArea, describeCall, heatOf, isEdit, isFileTool, lintPlan, matchesGlob, parsePlan, planReport, plural, rankAreas, relPath,
   rehomeAgent, rehomeUnplanned, resolveArea, shorten, toolPath, touchFile,
   TASKS_KEPT, fmtAgo, parseTaskNotification, syncTasks, taskStarted,
 } from './core'
 import type { ListedTask } from './core'
 import { C, HEAT, TASK_GROUPS, agentColor, drawMap } from './draw'
+
+// The least width of a card in an editor's panel, in cells.
+const EDITOR_CARD_CELLS = 42
 
 const PANE = 'agent-map'
 const TITLE = 'Project map'
@@ -544,7 +547,10 @@ export const register: Register = on => {
   // card listing its tasks; the terminal has no vector element and lists the same as rows.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
+    // An editor's Claude panel may show a picture as its text alone (RSCode does), so the cards
+    // are drawn there with boxes, in dependency order and without arrows.
+    const isEditor = e.surface === 'vscode'
+    const Svg = e.surface === 'terminal' || isEditor ? undefined : $.ui.resolve(e).Svg
     const map: Area[] = (await read($, areas)) ?? []
     const folds = (await read($, tasksView)) ?? TASKS_FOLDED
     const seen: Record<string, AreaStat> = (await read($, stats)) ?? {}
@@ -654,13 +660,72 @@ export const register: Register = on => {
       const ran = t.startedAt === null ? '' : fmtAgo((t.endedAt ?? now) - t.startedAt)
       const where = map.find(a => a.path === t.area)
       return (
-        <Box key={`bg-${t.id}`} width="100%">
+        <Box key={`bg-${t.id}`} width="100%" flexWrap={isEditor ? 'nowrap' : undefined}>
           <Box flexShrink={0} paddingRight={2}><Text color={TASK_COLOR[t.status]}>{`▢ ${t.kind}`}</Text></Box>
           <Box flexGrow={1} flexShrink={1} minWidth={0} paddingRight={2}><Text color={t.status === 'running' ? C.text : C.subtle} wrap="truncate">{t.what}</Text></Box>
           <Box flexShrink={0}><Text color={C.label}>{[t.status === 'running' ? ran : `${t.status}${ran ? ` after ${ran}` : ''}`, where ? `in ${where.title ?? where.path}` : ''].filter(Boolean).join(' · ')}</Text></Box>
         </Box>
       )
     })
+    if (isEditor) {
+      // As many cards side by side as the panel holds; cards of one row are equally tall.
+      const perRow = Math.max(1, Math.min(4, Math.floor(cells / EDITOR_CARD_CELLS)))
+      const rank = rankAreas(map)
+      const sorted = [...map].sort((a, b) => (rank.get(a.path) ?? 0) - (rank.get(b.path) ?? 0))
+      const card = (a: Area) => {
+        const here = team.filter(t => t.area === a.path && (t.status === 'running' || t.doing !== null))
+        const stat = seen[a.path]
+        const heat = heatOf(stat, here.length > 0)
+        const total = a.tasks?.total ?? 0
+        const share = total > 0 ? Math.round(((a.tasks?.done ?? 0) / total) * 100) : 0
+        const needs = (a.needs ?? []).map(id => map.find(x => x.path === id)?.title ?? id)
+        return (
+          <Box key={`card-${a.path}`} flexDirection="column" flexGrow={1} flexShrink={1} width={`${Math.floor(100 / perRow)}%`} minWidth={0} borderStyle="round" borderColor={heat === 'cold' ? C.track : HEAT[heat]} backgroundColor={C.card} paddingX={2} paddingY={0.5}>
+            <Box width="100%" flexWrap="nowrap" justifyContent="space-between" columnGap={2}>
+              <Box flexShrink={1} minWidth={0}><Text color={heat === 'cold' ? C.text : HEAT[heat]} bold wrap="truncate">{a.title ?? a.path}</Text></Box>
+              <Box flexShrink={0}><Text color={C.subtle}>{total > 0 ? `${a.tasks?.done ?? 0}/${total}` : a.files > 0 ? plural(a.files, 'file') : ''}</Text></Box>
+            </Box>
+            {total > 0 ? (
+              <Box width="100%" height={0.2} marginY={0.3} backgroundColor={C.track}>
+                {share > 0 ? <Box width={`${share}%`} height={0.2} backgroundColor={share === 100 ? C.green : C.blue} /> : null}
+              </Box>
+            ) : null}
+            {needs.length > 0 ? <Text color={C.label} wrap="truncate">{`needs ${needs.join(', ')}`}</Text> : null}
+            {TASK_GROUPS.flatMap(([state, label]) => {
+              const mine = (a.taskList ?? []).filter(t => t.state === state)
+              if (mine.length === 0) return []
+              const isShown = isUnfolded(a, state)
+              return [
+                <Text key={`group-${a.path}-${state}`} color={TASK[state][1]}>{`${label} · ${mine.length}`}</Text>,
+                ...(isShown
+                  ? mine.map((t, i) => (
+                      <Box key={`task-${a.path}-${state}-${i}`} width="100%" flexWrap="nowrap" columnGap={1}>
+                        <Box flexShrink={0}><Text color={TASK[t.state][1]}>{TASK[t.state][0]}</Text></Box>
+                        <Box flexShrink={1} minWidth={0}><Text color={t.state === 'done' ? C.label : t.state === 'working' ? C.text : C.subtle} wrap="wrap">{t.text}</Text></Box>
+                      </Box>
+                    ))
+                  : []),
+              ]
+            })}
+            {stat?.lastFile ? <Text color={heat === 'cold' ? C.label : HEAT[heat]} wrap="truncate">{stat.lastFile.split('/').pop() ?? ''}</Text> : null}
+            {here.map(t => (
+              <Text key={`here-${t.id}`} color={agentColor(team, t.id)} wrap="truncate">{`● ${shorten(t.name, 24)}${t.doing ? `  ${t.doing}` : ''}`}</Text>
+            ))}
+          </Box>
+        )
+      }
+      const cardRows: Area[][] = []
+      for (let i = 0; i < sorted.length; i += perRow) cardRows.push(sorted.slice(i, i + perRow))
+      return (
+        <Box flexDirection="column" width="100%" rowGap={0.5}>
+          {controls}
+          {taskRows}
+          {cardRows.map((row, i) => (
+            <Box key={`cards-${i}`} width="100%" flexWrap="nowrap" columnGap={1}>{row.map(card)}</Box>
+          ))}
+        </Box>
+      )
+    }
     return (
       <Box flexDirection="column" width="100%">
         {controls}

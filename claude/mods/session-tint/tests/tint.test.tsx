@@ -23,10 +23,12 @@ test('the session colour is drawn above the prompt, on prompts and the spinner, 
 
   const auto = PALETTE[autoName('abcdef12-3456')] as string
   const band = { plugin: 'session-tint', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 80 } as never } as const
-  for (const surface of ['terminal', 'desktop'] as const) {
+  for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...band, surface })
     const drawn = JSON.stringify(await ui.drawn())
     for (const piece of [auto, 'status band']) expect(drawn).toContain(piece)
+    // A picture on the desktop alone: an editor's panel may show one as its text.
+    expect(drawn.includes('"Svg"')).toBe(surface === 'desktop')
     // Only the line: no session id beside it.
     expect(drawn).not.toContain('abcdef12')
     await ui.unmount()

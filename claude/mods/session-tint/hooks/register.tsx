@@ -103,6 +103,9 @@ export const register: Register = on => {
           {'─'.repeat(Math.max(1, (e.props.bodyColumns || 80) - (hasMap ? 6 : 0) - (hasGraph ? 8 : 0)))}
         </Text>
       )
+    } else if (e.surface === 'vscode') {
+      // An editor's Claude panel may show a picture as its text alone (RSCode does): a thin box.
+      line = <Box width="100%" height={0.1} backgroundColor={t.hex} />
     } else {
       // A thin vector line stretched to the band's width.
       const { Svg } = $.ui.resolve(e)
@@ -113,7 +116,7 @@ export const register: Register = on => {
     }
     return (
       <Box flexDirection="column" width="100%">
-        <Box width="100%" alignItems="center">
+        <Box width="100%" alignItems="center" flexWrap={e.surface === 'vscode' ? 'nowrap' : undefined}>
           {hasMap ? (
             <Box key="map" flexShrink={0} paddingRight={1}>
               <Button
