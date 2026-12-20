@@ -465,7 +465,7 @@ else `https://<host><path>/`) without the service token must be stopped by Acces
 One `ok` or `fail` line each. `make doctor` checks, for every part with Access settings, `CF_TOKEN_PERMS` and the two
 `secrets.schema` rows.
 
-#### Laravel Cloud (1.17; provision, wipe and destroy 1.18)
+#### Laravel Cloud (1.17; provision, wipe and destroy 1.18; queue, scheduler, domains and email 1.19)
 
 The second place a cloud part can live, beside Cloudflare: a `laravel-go` part. `lc.sh` drives Laravel's own CLI
 (`cloud`) as `cf.sh` drives wrangler, with the project's one API token from the secrets. The commands show in
@@ -478,7 +478,7 @@ The second place a cloud part can live, beside Cloudflare: a `laravel-go` part. 
 | `make lc-status ENV=` | The environment, the commit it runs and the last deployment, per part. |
 | `make lc-secrets ENV=` | Sets the variables that `secrets.schema` marks `lc` in that environment, each value on stdin; `ROTATE=NAME` sets one. They are used from the next deploy. Other variables there are left alone. |
 | `make lc-backup ENV=` | A snapshot of the database cluster `<part>_CLOUD_DB_<env>`. It stays on Laravel Cloud, unlike `cf-backup`. |
-| `make lc-provision ENV=` | Looks up what the settings name, shows what is missing and asks you to type the environment; then creates it: the Postgres cluster `<part>_CLOUD_DB_<env>`, the private bucket `<part>_CLOUD_BUCKET_<env>`, the application and the environment, and attaches them. What exists is left alone. Production needs `CONFIRM=production` too. |
+| `make lc-provision ENV=` | Looks up what the settings name, shows what is missing and asks you to type the environment; then creates it: the Postgres cluster `<part>_CLOUD_DB_<env>`, the private bucket `<part>_CLOUD_BUCKET_<env>`, the application and the environment, and attaches them; then the queue, the scheduler, the domains and email. What exists is left alone. Production needs `CONFIRM=production` too. |
 | `make lc-wipe ENV=staging CONFIRM=staging` | Copies the database to this Mac, then runs `<part>_CLOUD_WIPE_CMD` (default `./app migrate:fresh --force`) on staging. Never production. Files in a bucket stay. |
 | `make lc-destroy ENV= CONFIRM=` | Copies the database to this Mac, then deletes the environment (the application when it is the only one), the cluster and the bucket. Always asks to type the project name, and never runs in CI. A bucket needs `BUCKET_UNBACKED=1`: its files are not copied. |
 
@@ -493,8 +493,23 @@ its deployment succeeded. Both refuse before they start when `<part>_URL_<env>` 
 lists them all. A cluster or bucket without a setting is not created. A new environment gets the branch, the deploy command and
 **push-to-deploy off** (on, a push goes live without the checks, and `lc.sh` warns); one that has been deployed keeps its
 settings. The environment a new application comes with is renamed to the one asked for. The repository must be on GitHub. It needs a terminal: what it creates costs money. If it stops halfway, run it again. Set in the dashboard when
-the app needs them: domain, queue, scheduler, cache, instance size. Only the application's root directory is on the machine at
+the app needs them: cache, WebSockets, instance size. Only the application's root directory is on the machine at
 deploy time, so the deploy command cannot call a script above it.
+
+Since 1.19 it also makes, for what the settings name and the environment does not have:
+
+| Setting | What it makes |
+|---|---|
+| `<part>_CLOUD_QUEUE_<env>` | A managed queue of that name (at most 39 characters; by convention `<project>-<env>-queue`), `_CLOUD_QUEUE_SIZE` (`mq.flex.256mb`), from none to `_CLOUD_QUEUE_MAX` (3) workers. Another queue already there stops it before it asks. |
+| `<part>_CLOUD_SCHEDULER_<env> := yes` | The scheduler, on in the app instance. Left out, it is not touched. |
+| `<part>_CLOUD_DOMAINS_<env>` | Its host names, the primary one first. `_CLOUD_DOMAINS_DNS` says how they are on Cloudflare: `dns_proxy` (default), `dns` or `none`. |
+| `<part>_CLOUD_MAIL_FROM_<env>` | Email through Resend from that address (`_CLOUD_MAIL_NAME`: the sender's name). |
+
+Domains take two runs: the first adds them and prints the DNS records to add; once Laravel Cloud has seen those, the next one
+makes the first domain the primary one, which is what `APP_URL` becomes. Until then every run prints the records again. No DNS
+record is made here, and a domain or queue taken out of the settings is not deleted. Resend is connected once per organisation
+in the dashboard, and its sending domain verified there; until then `lc-provision` says so and goes on without email. All of
+these belong to the environment, so `lc-destroy` deletes them with it; the DNS records stay.
 
 `lc-wipe` and `lc-destroy` first dump every database of the cluster with the Postgres client of the server's version, in Docker,
 read the dump back, and write it to `~/Backups/<project>/`, encrypted to the enrolled Macs and the recovery key. Without that copy
@@ -1194,7 +1209,7 @@ The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/
 `mayankgautam-me/ci-templates`), tagged `v1.12` (`v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.18`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.19`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1540,6 +1555,16 @@ the project's owner's, 5.1), `STD_CONFIG` (default `~/.config/project-standard`)
 Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) and the number in a project's `make/VERSION`, its managed
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
+
+- **1.19** (2026-12-20): `lc-provision` also makes the managed queue, the scheduler, the domains and email. `make/VERSION`, the
+  managed headers and the workflows' `@v1.19` say 1.19; `mayankgautam-me/ci-templates` gets the tag `v1.19` and keeps `v1.18` to
+  `v1.0`.
+  - Why: an environment it called ready could not run an app that needs any of them, and they were set by hand in the dashboard.
+  - New settings per part and `ENV`: `_CLOUD_QUEUE_`, `_CLOUD_SCHEDULER_`, `_CLOUD_DOMAINS_`, `_CLOUD_MAIL_FROM_` (4.5, Laravel Cloud).
+  - The queue is made through Laravel Cloud's API with curl: the `cloud` CLI 0.8.17 always sends worker options that a Laravel Go
+    environment refuses.
+  - Not exercised: attaching Resend.
+  - Update from 1.18: refresh the managed files and move the `uses:` lines to `@v1.19`. The workflows did not change.
 
 - **1.18** (2026-12-19): Laravel Cloud resources are created and deleted with make. `make/VERSION`, the managed headers and the
   workflows' `@v1.18` say 1.18; `mayankgautam-me/ci-templates` gets the tag `v1.18` and keeps `v1.17` to `v1.0`.

@@ -274,6 +274,10 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.18 to v1.19: re-copy the managed files and set every `uses:` line to `@v1.19`. Nothing else is required. New for
+   laravel-go: `lc-provision` also makes the queue, the scheduler, the domains and email. For what the user already made by
+   hand, put its names in `make/project.mk` (`<part>_CLOUD_QUEUE_<env>`, `_SCHEDULER_`, `_DOMAINS_`, `_MAIL_FROM_`): it is found
+   and left alone.
    From v1.17 to v1.18: re-copy the managed files and set every `uses:` line to `@v1.18`. Nothing else is required. New for
    laravel-go: `lc-provision`, `lc-wipe` and `lc-destroy`; name its database cluster and bucket `<project>-<env>` (or
    `<project>-<env>-...`), or the last two refuse. Never run them, or type their answers, for the user.

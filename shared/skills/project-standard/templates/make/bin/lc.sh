@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # lc.sh: the Laravel Cloud engine, as cf.sh is for Cloudflare (since 1.17). It drives Laravel's own CLI, `cloud`
 # (npm @laravel/cloud-cli, pinned in mise.toml), and everything that talks to Laravel Cloud runs under
@@ -15,7 +15,8 @@
 #   rollback                                says how: Laravel Cloud has none through its API
 #   secrets [--rotate NAME]                 set the variables secrets.schema marks for lc; deploy to use them
 #   backup --database CLUSTER               a snapshot of the database cluster, kept on Laravel Cloud
-#   provision                               create what is missing, after showing it and asking (1.18)
+#   provision                               create what is missing, after showing it and asking (1.18; queue, scheduler,
+#                                           domains and email 1.19)
 #   wipe                                    staging only: copy the database here, then rebuild it empty (1.18)
 #   destroy [--bucket-unbacked]             copy the database here, then delete what ENV has there (1.18)
 #
@@ -68,6 +69,14 @@ OPT_BUILD_CMD=""
 OPT_DEPLOY_CMD=""
 OPT_START_CMD=""
 OPT_WIPE_CMD=""
+OPT_QUEUE=""
+OPT_QUEUE_SIZE="mq.flex.256mb"
+OPT_QUEUE_MAX="3"
+OPT_SCHEDULER=""
+OPT_DOMAINS=""
+OPT_DOMAINS_DNS="dns_proxy"
+OPT_MAIL_FROM=""
+OPT_MAIL_NAME=""
 CUR_SUB=""
 ORIG_ARGS=()
 # set by find_target
@@ -78,7 +87,8 @@ parse_args() {
     case "$1" in
       --project | --env | --part | --app | --cloud-env | --staging-env | --database | --rotate | --part-dir | --region | \
         --branch | --db-type | --db-version | --db-preset | --bucket | --bucket-disk | --bucket-jurisdiction | --build-cmd | \
-        --deploy-cmd | --start-cmd | --wipe-cmd)
+        --deploy-cmd | --start-cmd | --wipe-cmd | --queue | --queue-size | --queue-max | --scheduler | --domains | \
+        --domains-dns | --mail-from | --mail-name)
         [ $# -ge 2 ] || die "$1 needs a value"
         case "$1" in
           --project) PROJECT="$2" ;;
@@ -102,6 +112,14 @@ parse_args() {
           --deploy-cmd) OPT_DEPLOY_CMD="$2" ;;
           --start-cmd) OPT_START_CMD="$2" ;;
           --wipe-cmd) OPT_WIPE_CMD="$2" ;;
+          --queue) OPT_QUEUE="$2" ;;
+          --queue-size) OPT_QUEUE_SIZE="$2" ;;
+          --queue-max) OPT_QUEUE_MAX="$2" ;;
+          --scheduler) OPT_SCHEDULER="$2" ;;
+          --domains) OPT_DOMAINS="$2" ;;
+          --domains-dns) OPT_DOMAINS_DNS="$2" ;;
+          --mail-from) OPT_MAIL_FROM="$2" ;;
+          --mail-name) OPT_MAIL_NAME="$2" ;;
         esac
         shift 2 ;;
       --bucket-unbacked) OPT_BUCKET_UNBACKED=1; shift ;;
@@ -496,6 +514,8 @@ cmd_backup() {
 
 # set by look: what Laravel Cloud has of this part and ENV, each an object as one JSON line, or empty
 HAVE_APP="" HAVE_ENV="" HAVE_DB="" HAVE_BUCKET=""
+# and of that environment, for provision: its instances and its domains, one JSON line each (1.19)
+HAVE_INSTANCES="" HAVE_DOMAINS=""
 # the databases of the cluster, one JSON line each, and the names of the application's other environments
 DB_SCHEMAS="" OTHER_ENVS=""
 
@@ -522,7 +542,7 @@ all_of() {
 read_environment() { # ID
   local out
   out="$(lc_json "reading the environment $1" environment:get "$1" \
-    --fields=id,name,branch,url,usesPushToDeploy,currentDeploymentId,databaseSchemaId,bucketIds)" || exit 1
+    --fields=id,name,branch,url,usesPushToDeploy,currentDeploymentId,databaseSchemaId,bucketIds,primaryDomainId,resend)" || exit 1
   printf '%s' "$out" | rows | jq -c .
 }
 
@@ -617,13 +637,14 @@ origin_repo() {
   printf '%s' "$url"
 }
 
-# change WHAT ARGS...   environment:update, again while Laravel Cloud says the database or the environment is still busy.
-change() {
+# settled WHAT COMMAND...   COMMAND, again while Laravel Cloud says the database or the environment is still busy. What it
+# prints shows only when it fails.
+settled() {
   local what="$1" n=0 err rc
   shift
   while :; do
     rc=0
-    err="$(lc environment:update "$ENV_ID" "$@" --force --json 2>&1 >/dev/null)" || rc=$?
+    err="$("$@" 2>&1)" || rc=$?
     [ "$rc" != 0 ] || return 0
     n=$((n + 1))
     if [ "$n" -ge "$WAIT_TRIES" ] || ! has_match "$err" -iE 'wait a few seconds|please wait|already being updated|try again shortly'; then
@@ -633,6 +654,101 @@ change() {
     [ "$n" != 1 ] || log_info "waiting for Laravel Cloud to finish creating"
     sleep "$WAIT"
   done
+}
+
+change() { # WHAT ARGS...   environment:update
+  local what="$1"
+  shift
+  settled "$what" lc environment:update "$ENV_ID" "$@" --force --json
+}
+
+# --- queue, scheduler, domains and email (1.19) ---
+
+# check_extras   the settings themselves, before anything is asked or created.
+check_extras() {
+  local d
+  case "$OPT_DOMAINS" in *[!a-z0-9.\ -]*) die "${OPT_PART}_CLOUD_DOMAINS_$OPT_ENV := $OPT_DOMAINS: host names in small letters, with spaces between them" ;; esac
+  OPT_MAIL_FROM="$(printf '%s' "$OPT_MAIL_FROM" | tr '[:upper:]' '[:lower:]')"
+  if [ -n "$OPT_QUEUE" ]; then
+    case "$OPT_QUEUE" in -* | *[!A-Za-z0-9_-]*) die "${OPT_PART}_CLOUD_QUEUE_$OPT_ENV := $OPT_QUEUE: only letters, digits, - and _" ;; esac
+    [ "${#OPT_QUEUE}" -le 39 ] || die "${OPT_PART}_CLOUD_QUEUE_$OPT_ENV := $OPT_QUEUE is longer than 39 characters"
+    case "$OPT_QUEUE_MAX" in '' | 0* | *[!0-9]*) die "${OPT_PART}_CLOUD_QUEUE_MAX := $OPT_QUEUE_MAX is not a number of workers" ;; esac
+    case "$OPT_QUEUE_SIZE" in '' | *[!a-z0-9.-]*) die "${OPT_PART}_CLOUD_QUEUE_SIZE := $OPT_QUEUE_SIZE is not a size (cloud instance:sizes)" ;; esac
+    need_cmd curl
+  fi
+  case "$OPT_SCHEDULER" in '' | yes) ;; *) die "${OPT_PART}_CLOUD_SCHEDULER_$OPT_ENV := $OPT_SCHEDULER: yes, or leave it out" ;; esac
+  case "$OPT_DOMAINS_DNS" in dns_proxy | dns | none) ;; *) die "${OPT_PART}_CLOUD_DOMAINS_DNS := $OPT_DOMAINS_DNS: dns_proxy, dns or none" ;; esac
+  for d in $OPT_DOMAINS; do
+    case "$d" in
+      -* | .* | *. | *..* | *[!a-z0-9.-]*) die "${OPT_PART}_CLOUD_DOMAINS_$OPT_ENV: \"$d\" is not a host name in small letters" ;;
+      *.*) ;;
+      *) die "${OPT_PART}_CLOUD_DOMAINS_$OPT_ENV: \"$d\" is not a full host name" ;;
+    esac
+  done
+  if [ -n "$OPT_MAIL_FROM" ]; then
+    case "$OPT_MAIL_FROM" in
+      -* | @* | *@ | *@*@* | *[!A-Za-z0-9@._+-]*) die "${OPT_PART}_CLOUD_MAIL_FROM_$OPT_ENV := $OPT_MAIL_FROM is not an email address" ;;
+      *@*.*) ;;
+      *) die "${OPT_PART}_CLOUD_MAIL_FROM_$OPT_ENV := $OPT_MAIL_FROM is not an email address" ;;
+    esac
+  fi
+}
+
+read_instances() {
+  HAVE_INSTANCES="$(all_of "listing the instances of $OPT_CLOUD_ENV" instance:list "$ENV_ID" --fields=id,name,type,usesScheduler)" || exit 1
+}
+
+read_domains() {
+  HAVE_DOMAINS="$(all_of "listing the domains of $OPT_CLOUD_ENV" domain:list "$ENV_ID" \
+    --fields=id,name,hostnameStatus,sslStatus,originStatus,dnsRecords)" || exit 1
+}
+
+# domain_of NAME   that domain of the environment as one JSON line, or nothing.
+domain_of() { [ -z "$HAVE_DOMAINS" ] || printf '%s\n' "$HAVE_DOMAINS" | jq -c --arg n "$1" 'select(.name == $n)'; }
+
+# connected DOMAIN_JSON   its DNS records are there and its certificate is made.
+connected() {
+  [ -n "$1" ] && printf '%s' "$1" | jq -e '[.hostnameStatus, .sslStatus, .originStatus] | all(. == "verified")' >/dev/null
+}
+
+# print_dns   the DNS records of every domain of the settings that is not connected yet.
+print_dns() {
+  local d one recs out=""
+  for d in $OPT_DOMAINS; do
+    one="$(domain_of "$d")"
+    if [ -z "$one" ] || connected "$one"; then continue; fi
+    recs="$(printf '%s' "$one" | jq -r '[.dnsRecords // {} | .. | objects | select(has("type") and has("name") and has("value"))]
+      | unique[] | "  \(.type)  \(.name)  ->  \(.value)"')"
+    if [ -z "$recs" ]; then
+      log_warn "$d is not connected yet and Laravel Cloud lists no DNS records for it: look at it in the dashboard"
+      continue
+    fi
+    out="$out$recs
+"
+  done
+  [ -n "$out" ] || return 0
+  printf 'DNS records to add where the domains are managed:\n%s' "$out" >&2
+  if [ "$OPT_DOMAINS_DNS" = dns_proxy ]; then
+    log_info "on Cloudflare: the _acme-challenge records DNS only, the hosts themselves proxied"
+  fi
+  log_info "then run make $OPT_PART-provision ENV=$OPT_ENV again: it makes ${OPT_DOMAINS%% *} the primary domain once it is connected"
+}
+
+# create_queue   the managed queue and its workers, through the API itself: cloud-cli 0.8.17 always sends worker options
+# (tries, timeout) that Laravel Cloud refuses for a Laravel Go environment. curl gets the token on stdin, never as an argument.
+create_queue() {
+  local body out
+  body="$(jq -nc --arg n "$OPT_QUEUE" --arg s "$OPT_QUEUE_SIZE" --argjson m "$OPT_QUEUE_MAX" '{name: $n, type: "managed_queue", size: $s,
+    scaling_type: "custom", min_replicas: 0, max_replicas: $m,
+    background_processes: [{type: "worker", processes: 1, config: {connection: "cloud", queue: $n}}]}')"
+  out="$(printf 'header = "Authorization: Bearer %s"\n' "$LARAVEL_CLOUD_TOKEN" |
+    curl -q -sS -m 60 -K - -X POST "https://cloud.laravel.com/api/environments/$ENV_ID/instances" \
+      -H 'Accept: application/json' -H 'Content-Type: application/json' --data "$body" -w '\n%{http_code}')" || return 1
+  case "${out##*$'\n'}" in 2??) return 0 ;; esac
+  printf '%s' "${out%$'\n'*}" | jq -r '.message // .error // empty,
+    (.errors // {} | to_entries[] | "  \(.key): \(.value | if type == "array" then join(" ") else tostring end)")' 2>/dev/null || true
+  echo "HTTP ${out##*$'\n'}"
+  return 1
 }
 
 # wait_available ID   until the database cluster can be used.
@@ -674,7 +790,9 @@ cmd_provision() {
   fi
   begin
   local plan="" region repo="" out id fresh=0 db_id="" bucket_id="" key="" attached="" want_db=0 want_bucket=0 new_app=0
+  local want_queue=0 want_scheduler=0 new_domains="" primary="" want_mail=0 mail_note="" d
   local args=()
+  check_extras
   look
   region="$(field "$HAVE_APP" .region)"
   if [ -n "$region" ] && [ -n "$OPT_REGION" ] && [ "$region" != "$OPT_REGION" ]; then
@@ -732,8 +850,60 @@ cmd_provision() {
       die "$OPT_CLOUD_ENV already has another bucket: attach $OPT_BUCKET in the dashboard, or take it out of make/project.mk"
     fi
   fi
-  if [ "$fresh$want_db$want_bucket" = 000 ] && [ -z "$plan" ]; then
+  if [ -n "$ENV_ID" ] && [ -n "$OPT_QUEUE$OPT_SCHEDULER" ]; then read_instances; fi
+  if [ -n "$ENV_ID" ] && [ -n "$OPT_DOMAINS" ]; then read_domains; fi
+  if [ -n "$OPT_SCHEDULER" ] && [ "$(printf '%s' "$HAVE_INSTANCES" | jq -s 'any(.[]; .type == "app" and .usesScheduler == true)')" != true ]; then
+    want_scheduler=1
+    plan="$plan  scheduler         on, in the app instance of $OPT_CLOUD_ENV
+"
+  fi
+  if [ -n "$OPT_QUEUE" ]; then
+    out="$(printf '%s' "$HAVE_INSTANCES" | jq -r 'select(.type == "managed_queue") | .name' | tr '\n' ' ')"
+    if [ -z "$out" ]; then
+      want_queue=1
+      plan="$plan  queue             $OPT_QUEUE  ($OPT_QUEUE_SIZE, 0 to $OPT_QUEUE_MAX workers)
+"
+    else
+      case " $out" in
+        *" $OPT_QUEUE "*) ;;
+        *) die "$OPT_CLOUD_ENV already has another queue (${out% }): set ${OPT_PART}_CLOUD_QUEUE_$OPT_ENV to it, or delete it first" ;;
+      esac
+    fi
+  fi
+  for d in $OPT_DOMAINS; do
+    [ -z "$(domain_of "$d")" ] || continue
+    case " $new_domains " in *" $d "*) continue ;; esac
+    new_domains="$new_domains $d"
+    plan="$plan  domain            $d  (its DNS records are shown at the end)
+"
+  done
+  if [ -n "$OPT_DOMAINS" ]; then
+    d="${OPT_DOMAINS%% *}"
+    id="$(field "$(domain_of "$d")" .id)"
+    if [ -z "$(field "$HAVE_ENV" .primaryDomainId)" ]; then
+      if connected "$(domain_of "$d")"; then
+        primary="$id"
+        plan="$plan  primary domain    $d
+"
+      fi
+    elif [ "$(field "$HAVE_ENV" .primaryDomainId)" != "$id" ]; then
+      log_warn "$OPT_CLOUD_ENV has another primary domain than $d: change it in the dashboard if that is not meant"
+    fi
+  fi
+  if [ -n "$OPT_MAIL_FROM" ] && [ -z "$(field "$HAVE_ENV" .resend)" ]; then
+    out="$(all_of "listing the sending domains of Resend" resend:domains --fields=id,name,status)" || exit 1
+    if [ "$(printf '%s' "$out" | jq -s --arg n "${OPT_MAIL_FROM#*@}" 'any(.[]; .name == $n and .status == "verified")')" = true ]; then
+      want_mail=1
+      plan="$plan  email             Resend, from $OPT_MAIL_FROM
+"
+    else
+      mail_note="email is not set up: ${OPT_MAIL_FROM#*@} is not a verified sending domain of Resend yet. Connect Resend in the dashboard, verify the domain, then run this again"
+    fi
+  fi
+  if [ -z "$plan" ]; then
     log_ok "everything is there for $OPT_APP / $OPT_CLOUD_ENV; nothing to create"
+    [ -z "$mail_note" ] || log_warn "$mail_note"
+    print_dns
     warn_auto_of "$HAVE_ENV"
     return 0
   fi
@@ -808,9 +978,40 @@ cmd_provision() {
     change "attaching the bucket" --bucket-keys="$key:$OPT_BUCKET_DISK:default"
     log_ok "attached $OPT_BUCKET to $OPT_CLOUD_ENV"
   fi
+  if [ "$want_scheduler" = 1 ]; then
+    read_instances
+    id="$(printf '%s' "$HAVE_INSTANCES" | jq -r -s '[.[] | select(.type == "app")][0].id // empty')"
+    [ -n "$id" ] || die "$OPT_CLOUD_ENV has no app instance yet: run make $OPT_PART-provision ENV=$OPT_ENV again in a minute"
+    settled "turning the scheduler on" lc instance:update "$id" --uses-scheduler=true --force --json
+    log_ok "turned the scheduler on in $OPT_CLOUD_ENV"
+  fi
+  if [ "$want_queue" = 1 ]; then
+    settled "creating the queue $OPT_QUEUE" create_queue
+    log_ok "created the queue $OPT_QUEUE"
+  fi
+  for d in $new_domains; do
+    settled "adding the domain $d" lc domain:create "$ENV_ID" --name="$d" --www-redirect=none --wildcard-enabled=false \
+      --cloudflare-strategy="$OPT_DOMAINS_DNS" --allow-downtime=false --json
+    log_ok "added the domain $d"
+  done
+  if [ -n "$primary" ]; then
+    settled "setting the primary domain" lc environment:primary-domain "$ENV_ID" --domain="$primary" --json
+    log_ok "made ${OPT_DOMAINS%% *} the primary domain"
+  fi
+  if [ "$want_mail" = 1 ]; then
+    args=(--from-address="$OPT_MAIL_FROM")
+    [ -z "$OPT_MAIL_NAME" ] || args+=(--from-name="$OPT_MAIL_NAME")
+    settled "attaching Resend" lc resend:attach "$ENV_ID" "${args[@]}" --json
+    log_ok "attached Resend to $OPT_CLOUD_ENV, sending from $OPT_MAIL_FROM"
+  fi
   log_ok "$OPT_APP / $OPT_CLOUD_ENV is ready"
+  [ -z "$mail_note" ] || log_warn "$mail_note"
+  if [ -n "$OPT_DOMAINS" ]; then
+    read_domains
+    print_dns
+  fi
   log_info "next: make $OPT_PART-secrets ENV=$OPT_ENV, then make $OPT_PART-deploy ENV=$OPT_ENV"
-  log_info "not done here, set them in the dashboard when the app needs them: domain, queue, scheduler, cache, instance size"
+  log_info "not done here, set them in the dashboard when the app needs them: cache, WebSockets, instance size"
 }
 
 warn_auto_of() { # ENV_JSON
@@ -976,7 +1177,7 @@ cmd_destroy() {
   log_info "caches, WebSocket clusters and DNS records are not touched: delete them where they are"
 }
 
-usage() { sed -n '4,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '4,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 main() {
   CUR_SUB="${1:-}"

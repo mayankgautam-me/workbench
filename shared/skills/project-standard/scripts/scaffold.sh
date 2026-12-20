@@ -33,7 +33,7 @@
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.18
+readonly STD_VERSION=1.19
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
@@ -318,6 +318,12 @@ kind_settings() {
       echo "# ${p}_CLOUD_DB_production := $PROJECT-production"
       is_prod_only "$p" || echo "# ${p}_CLOUD_BUCKET_staging := $PROJECT-staging-files"
       echo "# ${p}_CLOUD_BUCKET_production := $PROJECT-production-files"
+      echo "# and, when it needs them: a managed queue, the scheduler, its host names (the primary one first), email through Resend"
+      is_prod_only "$p" || echo "# ${p}_CLOUD_QUEUE_staging := $PROJECT-staging-queue"
+      echo "# ${p}_CLOUD_QUEUE_production := $PROJECT-production-queue"
+      echo "# ${p}_CLOUD_SCHEDULER_production := yes"
+      echo "# ${p}_CLOUD_DOMAINS_production := app.example.com www.example.com"
+      echo "# ${p}_CLOUD_MAIL_FROM_production := hello@example.com"
       echo "# its public URL per environment: smoke checks it after every deploy"
       is_prod_only "$p" || echo "# ${p}_URL_staging := https://staging.example.com"
       echo "# ${p}_URL_production := https://example.com"
@@ -619,11 +625,14 @@ readme_build() {
       echo "Laravel Cloud builds it from the repository. Once per \`ENV\`:"
       echo
       echo "1. make an API token in the organisation's settings there, then \`make lc-login\`"
-      echo "2. set \`${p}_CLOUD_REGION\`, and \`${p}_CLOUD_DB_<env>\` and \`${p}_CLOUD_BUCKET_<env>\` when it needs them, in"
-      echo "   \`make/project.mk\`"
+      echo "2. set \`${p}_CLOUD_REGION\` in \`make/project.mk\`, and what it needs of \`${p}_CLOUD_DB_<env>\`,"
+      echo "   \`_CLOUD_BUCKET_<env>\`, \`_CLOUD_QUEUE_<env>\`, \`_CLOUD_SCHEDULER_<env>\`, \`_CLOUD_DOMAINS_<env>\` and"
+      echo "   \`_CLOUD_MAIL_FROM_<env>\`"
       echo "3. \`make $p-provision ENV=<env>\` shows what is missing, asks, and creates it: the database, the bucket, the"
-      echo "   application and the environment, with push-to-deploy off (the workflows deploy, after the checks)"
-      echo "4. in the dashboard, what else it needs: domain, queue, scheduler, cache, instance size"
+      echo "   application and the environment, with push-to-deploy off (the workflows deploy, after the checks), then the"
+      echo "   queue, the scheduler, the domains and email"
+      echo "4. add the DNS records it prints, then run it again: it makes the first domain the primary one"
+      echo "5. in the dashboard, what else it needs: cache, WebSockets, instance size"
       echo
       echo "Only \`$d\` is there when the deploy command \`./app migrate --force\` runs, so it cannot call a script above it."
       ;;

@@ -1,6 +1,6 @@
-# project-standard ci-templates v1.18: js (a JavaScript package or front end that runs through its own package.json scripts;
+# project-standard ci-templates v1.19: js (a JavaScript package or front end that runs through its own package.json scripts;
 # npm, pnpm or Bun from mise.toml). Its GitHub Release has the CHANGELOG notes only.
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/js.yml@v1.18.
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/js.yml@v1.19.
 
 on:
   workflow_call:

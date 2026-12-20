@@ -1,4 +1,4 @@
-# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind laravel-go: a Laravel Go application (go.mod requires go.laravel.com) with its services in Docker for development and
 # tests, deployed to Laravel Cloud (since 1.17). A plain Go service or CLI is the kind go.
@@ -28,6 +28,13 @@
 #   <name>_CLOUD_BUCKET_DISK, _CLOUD_BUCKET_JURISDICTION                 (default: private, default; or eu, us)
 #   <name>_CLOUD_DEPLOY     the deploy command of a new environment      (default: ./app migrate --force)
 #   <name>_CLOUD_BUILD, _CLOUD_START  its build and start commands       (default: what Laravel Cloud detects)
+#   <name>_CLOUD_QUEUE_<env>  a managed queue, such as <project>-<env>-queue (1.19; default: none; at most 39 characters)
+#   <name>_CLOUD_QUEUE_SIZE, _CLOUD_QUEUE_MAX  its size and most workers (default: mq.flex.256mb, 3; it scales down to none)
+#   <name>_CLOUD_SCHEDULER_<env>  yes turns the scheduler on             (1.19; default: left as it is)
+#   <name>_CLOUD_DOMAINS_<env>  its host names, the primary one first    (1.19; default: none)
+#   <name>_CLOUD_DOMAINS_DNS  how they are on Cloudflare                 (default: dns_proxy; or dns, none)
+#   <name>_CLOUD_MAIL_FROM_<env>  the sender address, through Resend     (1.19; default: none; its domain verified there first)
+#   <name>_CLOUD_MAIL_NAME  the sender's name                            (default: the application's)
 #   <name>_CLOUD_WIPE_CMD   what rebuilds the database of staging        (default: ./app migrate:fresh --force)
 #   <name>_CI_PATHS         more folders whose change runs its CI job    (read by scaffold.sh)
 #
@@ -65,6 +72,9 @@ $(1)_CLOUD_DB_PRESET_staging ?= dev
 $(1)_CLOUD_DB_PRESET_production ?= prod
 $(1)_CLOUD_BUCKET_DISK ?= private
 $(1)_CLOUD_BUCKET_JURISDICTION ?= default
+$(1)_CLOUD_QUEUE_SIZE ?= mq.flex.256mb
+$(1)_CLOUD_QUEUE_MAX ?= 3
+$(1)_CLOUD_DOMAINS_DNS ?= dns_proxy
 $(1)_CLOUD_DEPLOY ?= ./app migrate --force
 $(1)_CLOUD_WIPE_CMD ?= ./app migrate:fresh --force
 $(1)_SEC := $(CURDIR)/$(STD_BIN)/secrets.sh
@@ -196,9 +206,9 @@ $(call std_extra,$(1),backup,laravel-cloud,Take a snapshot of the database clust
 $(1)-backup:
 	@$$($(1)_LC) backup $$($(1)_LC_ARGS) --database "$$($(1)_CLOUD_DB_$$(ENV))"
 
-$(call std_extra,$(1),provision,laravel-cloud,Create what ENV is missing on Laravel Cloud after showing it and asking: database; bucket; application; environment)
+$(call std_extra,$(1),provision,laravel-cloud,Create what ENV is missing on Laravel Cloud after showing it and asking: database; bucket; application; environment; queue; scheduler; domains; email)
 $(1)-provision:
-	@$$(call std_production_guard) && $$($(1)_LC) provision $$($(1)_LC_ARGS) $$($(1)_LC_DATA) --part-dir "$(2)" --region "$$($(1)_CLOUD_REGION)" --branch "$$($(1)_CLOUD_BRANCH_$$(ENV))" --db-type "$$($(1)_CLOUD_DB_TYPE)" --db-version "$$($(1)_CLOUD_DB_VERSION)" --db-preset "$$($(1)_CLOUD_DB_PRESET_$$(ENV))" --bucket-disk "$$($(1)_CLOUD_BUCKET_DISK)" --bucket-jurisdiction "$$($(1)_CLOUD_BUCKET_JURISDICTION)" --build-cmd $$(call std_sq,$$($(1)_CLOUD_BUILD)) --deploy-cmd $$(call std_sq,$$($(1)_CLOUD_DEPLOY)) --start-cmd $$(call std_sq,$$($(1)_CLOUD_START))
+	@$$(call std_production_guard) && $$($(1)_LC) provision $$($(1)_LC_ARGS) $$($(1)_LC_DATA) --part-dir "$(2)" --region $$(call std_sq,$$($(1)_CLOUD_REGION)) --branch $$(call std_sq,$$($(1)_CLOUD_BRANCH_$$(ENV))) --db-type $$(call std_sq,$$($(1)_CLOUD_DB_TYPE)) --db-version $$(call std_sq,$$($(1)_CLOUD_DB_VERSION)) --db-preset $$(call std_sq,$$($(1)_CLOUD_DB_PRESET_$$(ENV))) --bucket-disk $$(call std_sq,$$($(1)_CLOUD_BUCKET_DISK)) --bucket-jurisdiction $$(call std_sq,$$($(1)_CLOUD_BUCKET_JURISDICTION)) --build-cmd $$(call std_sq,$$($(1)_CLOUD_BUILD)) --deploy-cmd $$(call std_sq,$$($(1)_CLOUD_DEPLOY)) --start-cmd $$(call std_sq,$$($(1)_CLOUD_START)) --queue $$(call std_sq,$$($(1)_CLOUD_QUEUE_$$(ENV))) --queue-size $$(call std_sq,$$($(1)_CLOUD_QUEUE_SIZE)) --queue-max $$(call std_sq,$$($(1)_CLOUD_QUEUE_MAX)) --scheduler $$(call std_sq,$$($(1)_CLOUD_SCHEDULER_$$(ENV))) --domains $$(call std_sq,$$(strip $$($(1)_CLOUD_DOMAINS_$$(ENV)))) --domains-dns $$(call std_sq,$$($(1)_CLOUD_DOMAINS_DNS)) --mail-from $$(call std_sq,$$($(1)_CLOUD_MAIL_FROM_$$(ENV))) --mail-name $$(call std_sq,$$($(1)_CLOUD_MAIL_NAME))
 
 $(call std_extra,$(1),wipe,laravel-cloud,Staging only: copy the database to this Mac then rebuild it empty (needs CONFIRM=staging))
 $(1)-wipe:

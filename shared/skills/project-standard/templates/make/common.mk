@@ -1,4 +1,4 @@
-# project-standard v1.18 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # The stage commands, the same in every project. GNU make 3.81 compatible (macOS /usr/bin/make):
 # no .ONESHELL, .SHELLFLAGS, $(file), .RECIPEPREFIX, undefine, != or ::=.
@@ -545,7 +545,7 @@ $(call std_h,laravel-cloud,lc-logout,Remove the token from staging and productio
 $(call std_h,laravel-cloud,lc-whoami,Try the stored token and list the applications it reaches)
 $(call std_h,laravel-cloud,lc-status,The services locally or the environment of ENV on Laravel Cloud: branch; URL; the commit it runs)
 $(call std_h,laravel-cloud,lc-secrets,Set the variables secrets.schema marks for lc in ENV (ROTATE=NAME for one new value); deploy to use them)
-$(call std_h,laravel-cloud,lc-provision,Show what ENV is missing on Laravel Cloud then ask and create it (database; bucket; application; environment))
+$(call std_h,laravel-cloud,lc-provision,Show what ENV is missing on Laravel Cloud then ask and create it (database; bucket; application; environment; queue; scheduler; domains; email))
 $(call std_h,laravel-cloud,lc-backup,Snapshot the database cluster of ENV (kept on Laravel Cloud; object storage is not in it))
 $(call std_h,laravel-cloud,lc-wipe,Staging only: copy the database to this Mac; then rebuild it empty (needs CONFIRM=staging))
 $(call std_h,laravel-cloud,lc-destroy,Copy the database to this Mac; then delete what ENV has there (needs CONFIRM=<env>; a bucket needs BUCKET_UNBACKED=1))

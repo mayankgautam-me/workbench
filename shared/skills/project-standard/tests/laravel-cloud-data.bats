@@ -67,6 +67,17 @@ case "$sub" in
   bucket:list) jq -c . "$A/buckets.json" ;;
   bucket:create) edit buckets --arg n "$(opt name)" '. + [{id: "fls_new", name: $n}]'; echo '{"id":"fls_new"}' ;;
   bucket:delete) edit buckets --arg i "$1" 'map(select(.id != $i))'; echo '"ok"' ;;
+  instance:list) jq -c . "$A/instances.json" ;;
+  instance:update) edit instances --arg i "$1" 'map(if .id == $i then .usesScheduler = true else . end)'; echo '{}' ;;
+  domain:list) jq -c . "$A/domains.json" ;;
+  domain:create)
+    edit domains --arg n "$(opt name)" '. + [{id: ("dom_" + $n), name: $n, hostnameStatus: "pending", sslStatus: "pending", originStatus: "pending",
+      dnsRecords: {ssl: [{type: "CNAME", name: ("_acme-challenge." + $n), value: ($n + ".dcv.example.test")}], origin: null,
+        origin_cname: {type: "CNAME", name: $n, value: "to.example.test"}, dcv: {type: "CNAME", name: ("_acme-challenge." + $n), value: ($n + ".dcv.example.test")}}}]'
+    echo '{}' ;;
+  environment:primary-domain) edit envs --arg i "$1" --arg d "$(opt domain)" 'map(if .id == $i then .primaryDomainId = $d else . end)'; echo '{}' ;;
+  resend:domains) jq -c . "$A/resend.json" ;;
+  resend:attach) edit envs --arg i "$1" 'map(if .id == $i then .resend = {id: "r1"} else . end)'; echo '{}' ;;
   bucket-key:list) echo '[{"id":"key_ro","name":"ro","permission":"read_only"},{"id":"key_rw","name":"rw","permission":"read_write"}]' ;;
   command:run)
     # a line per status, then the finished command, as the real CLI; it exits 1 when the command failed
@@ -82,7 +93,8 @@ STUB
 # mkaccount: an empty Laravel Cloud account and a project with one laravel-go part
 mkaccount() {
   mkdir -p "$A"
-  for f in apps envs clusters buckets; do echo '[]' >"$A/$f.json"; done
+  for f in apps envs clusters buckets domains resend; do echo '[]' >"$A/$f.json"; done
+  echo '[{"id":"inst_1","name":"App","type":"app","usesScheduler":false}]' >"$A/instances.json"
   echo '{"id":"cmd_1","status":"command.success","output":"done"}' >"$A/command.json"
   mkproject "$P" "PROJECT := demo
 PARTS := app:laravel-go:cloud/app
@@ -268,6 +280,183 @@ MK
   [ "$status" -eq 0 ]
   calls | grep -F "[--build-command=echo 'a b' && touch pwned; go build -o app .]"
   [ ! -e pwned ] && [ ! -e cloud/app/pwned ]
+}
+
+# --- provision: queue, scheduler, domains and email (1.19) -------------------------------------------
+
+# extras: the settings, and a curl that plays the API: it keeps its arguments and what it reads on stdin, and adds the queue
+extras() {
+  cat >>make/project.mk <<'MK'
+app_CLOUD_QUEUE_staging := demo-staging-queue
+app_CLOUD_SCHEDULER_staging := yes
+app_CLOUD_DOMAINS_staging := app.example.test admin.example.test
+app_CLOUD_MAIL_FROM_staging := hello@example.test
+app_CLOUD_MAIL_NAME := Demo's app
+MK
+  stub_cmd curl 'for a in "$@"; do printf "[%s]" "$a"; done >>"$STUB_LOG/curl.argv"
+cat >>"$STUB_LOG/curl.stdin"
+if [ -s "$STUB_LOG/acct/curl.fails" ]; then sed -n 1p "$STUB_LOG/acct/curl.fails"; sed -i.bak 1d "$STUB_LOG/acct/curl.fails"; printf "422"; exit 0; fi
+jq -c ". + [{id: \"q1\", name: \"demo-staging-queue\", type: \"managed_queue\"}]" "$STUB_LOG/acct/instances.json" >"$STUB_LOG/acct/tmp"
+mv "$STUB_LOG/acct/tmp" "$STUB_LOG/acct/instances.json"
+printf "{}\n201"'
+}
+verify_domains() {
+  jq -c 'map(.hostnameStatus = "verified" | .sslStatus = "verified" | .originStatus = "verified" | .dnsRecords = {})' "$A/domains.json" >"$A/tmp"
+  mv "$A/tmp" "$A/domains.json"
+}
+
+@test "provision: without the new settings nothing about queues, instances, domains or email is even read" {
+  full
+  run make app-provision ENV=staging
+  [ "$status" -eq 0 ]
+  no_call '^(instance|domain|resend):'
+}
+
+@test "provision: an empty account also gets the queue, the scheduler, the domains with their DNS records, and email when its domain is verified" {
+  extras
+  echo '[{"id":"r","name":"example.test","status":"verified"}]' >"$A/resend.json"
+  run tty_run staging make app-provision ENV=staging
+  echo "$output"; calls; cat "$STUB_LOG/curl.argv"
+  [ "$status" -eq 0 ]
+  has_call '^instance:update \[inst_1\] \[--uses-scheduler=true\] \[--force\]'
+  has_call '^domain:create \[env_default\] \[--name=app.example.test\] .*\[--cloudflare-strategy=dns_proxy\] \[--allow-downtime=false\]'
+  has_call '^domain:create \[env_default\] \[--name=admin.example.test\]'
+  has_call "^resend:attach \\[env_default\\] \\[--from-address=hello@example.test\\] \\[--from-name=Demo's app\\]"
+  grep -Fq '/api/environments/env_default/instances' "$STUB_LOG/curl.argv"
+  grep -Fq '"name":"demo-staging-queue","type":"managed_queue","size":"mq.flex.256mb","scaling_type":"custom","min_replicas":0,"max_replicas":3' "$STUB_LOG/curl.argv"
+  # no worker options, and the token on stdin only
+  run grep -E 'tries|timeout|backoff|Bearer|tok' "$STUB_LOG/curl.argv"
+  [ "$status" -ne 0 ]
+  grep -Fxq 'header = "Authorization: Bearer tok"' "$STUB_LOG/curl.stdin"
+  # not connected yet, so not the primary one
+  no_call '^environment:primary-domain'
+}
+
+@test "provision: each DNS record is printed once, again on the next run, and then the first domain becomes the primary one" {
+  full
+  extras
+  run tty_run staging make app-provision ENV=staging
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -c 'CNAME  _acme-challenge.app.example.test  ->  app.example.test.dcv.example.test')" -eq 1 ]
+  [[ "$output" == *"CNAME  admin.example.test  ->  to.example.test"* ]] || false
+  [[ "$output" == *"example.test is not a verified sending domain"* ]] || false
+  no_call '^resend:attach'
+  # nothing is missing now: no question, no change, the records again
+  : >"$STUB_LOG/cloud.calls"
+  run make app-provision ENV=staging
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing to create"* && "$output" == *"_acme-challenge.admin.example.test"* ]] || false
+  no_change
+  no_call '^environment:primary-domain'
+  [ "$(grep -c POST "$STUB_LOG/curl.argv")" -eq 1 ]
+  # connected: one thing to do
+  verify_domains
+  run tty_run staging make app-provision ENV=staging
+  echo "$output"
+  [ "$status" -eq 0 ]
+  has_call '^environment:primary-domain \[env_s\] \[--domain=dom_app.example.test\]'
+  no_change
+  [[ "$output" != *"DNS records"* ]] || false
+  # and then nothing
+  : >"$STUB_LOG/cloud.calls"
+  run make app-provision ENV=staging
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing to create"* ]] || false
+  no_call '^environment:primary-domain'
+}
+
+@test "provision: only what is missing of them is made" {
+  full
+  extras
+  echo '[{"id":"inst_1","name":"App","type":"app","usesScheduler":true},{"id":"q1","name":"demo-staging-queue","type":"managed_queue"}]' >"$A/instances.json"
+  echo '[{"id":"dom_1","name":"app.example.test","hostnameStatus":"verified","sslStatus":"verified","originStatus":"pending"}]' >"$A/domains.json"
+  set_env env_s '.resend = {"id":"r1"}'
+  run tty_run staging make app-provision ENV=staging
+  echo "$output"; calls
+  [ "$status" -eq 0 ]
+  [ "$(calls | grep -cE ':(create|update|attach|primary-domain)')" -eq 1 ]
+  has_call '^domain:create \[env_s\] \[--name=admin.example.test\]'
+  [ ! -e "$STUB_LOG/curl.argv" ]
+}
+
+@test "provision: a primary domain someone chose is left alone, with a warning" {
+  full
+  extras
+  echo '[{"id":"dom_1","name":"app.example.test","hostnameStatus":"verified","sslStatus":"verified","originStatus":"verified"},{"id":"dom_2","name":"admin.example.test"}]' >"$A/domains.json"
+  set_env env_s '.primaryDomainId = "dom_2"'
+  run make app-provision ENV=staging app_CLOUD_QUEUE_staging= app_CLOUD_SCHEDULER_staging= app_CLOUD_MAIL_FROM_staging=
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"another primary domain than app.example.test"* ]] || false
+  no_call '^environment:primary-domain'
+}
+
+@test "provision: the queue is tried again while the environment is busy; a refusal says why and stops" {
+  full
+  extras
+  echo '{"message":"Please wait a few seconds"}' >"$A/curl.fails"
+  run tty_run staging make app-provision ENV=staging app_CLOUD_DOMAINS_staging= app_CLOUD_MAIL_FROM_staging=
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(grep -o POST "$STUB_LOG/curl.argv" | grep -c .)" -eq 2 ]
+  echo '[{"id":"inst_1","name":"App","type":"app","usesScheduler":true}]' >"$A/instances.json"
+  echo '{"message":"Your plan has no more queues","errors":{"size":["is not valid"]}}' >"$A/curl.fails"
+  run tty_run staging make app-provision ENV=staging
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no more queues"* && "$output" == *"size: is not valid"* && "$output" == *"creating the queue demo-staging-queue failed"* ]] || false
+  [[ "$output" != *"Bearer"* ]] || false
+  no_call '^domain:create'
+}
+
+@test "provision: nothing in the new settings runs here" {
+  full
+  extras
+  cat >>make/project.mk <<'MK'
+app_CLOUD_DOMAINS_staging := $$(touch pwned).example.test
+app_CLOUD_MAIL_FROM_staging := `touch pwned`@example.test
+app_CLOUD_REGION := $$(touch pwned)
+MK
+  run tty_run staging make app-provision ENV=staging
+  [ "$status" -ne 0 ]
+  run tty_run staging make app-provision ENV=staging app_CLOUD_DOMAINS_staging=
+  [ "$status" -ne 0 ]
+  run tty_run staging make app-provision ENV=staging app_CLOUD_DOMAINS_staging= app_CLOUD_MAIL_FROM_staging=
+  [ "$status" -ne 0 ]
+  [ ! -e pwned ]
+  no_change
+}
+
+@test "provision: a domain that waits without records is said, with no empty list; the sender's domain is compared in small letters" {
+  full
+  extras
+  echo '[{"id":"dom_1","name":"app.example.test","hostnameStatus":"pending","dnsRecords":{}}]' >"$A/domains.json"
+  echo '[{"id":"r","name":"example.test","status":"verified"}]' >"$A/resend.json"
+  run tty_run staging make app-provision ENV=staging app_CLOUD_DOMAINS_staging=app.example.test app_CLOUD_MAIL_FROM_staging=Hello@Example.test
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"app.example.test is not connected yet"* && "$output" != *"DNS records to add"* ]] || false
+  has_call '^resend:attach \[env_s\] \[--from-address=hello@example.test\]'
+}
+
+@test "provision: wrong values and another queue are refused before asking" {
+  full
+  extras
+  for o in app_CLOUD_QUEUE_staging=a.b "app_CLOUD_QUEUE_staging=$(printf 'q%.0s' {1..40})" app_CLOUD_QUEUE_MAX=many app_CLOUD_QUEUE_SIZE= "app_CLOUD_DOMAINS_staging=*" app_CLOUD_SCHEDULER_staging=on \
+    app_CLOUD_DOMAINS_staging=https://a.example.test app_CLOUD_DOMAINS_staging=localhost app_CLOUD_DOMAINS_DNS=x app_CLOUD_MAIL_FROM_staging=example.test; do
+    run tty_run staging make app-provision ENV=staging "$o"
+    echo "$o: $output"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"app_CLOUD_"* ]] || false
+  done
+  echo '[{"id":"q9","name":"other","type":"managed_queue"}]' >"$A/instances.json"
+  run tty_run staging make app-provision ENV=staging
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"already has another queue (other)"* ]] || false
+  no_change
+  [ ! -e "$STUB_LOG/curl.argv" ]
 }
 
 # --- wipe -------------------------------------------------------------------------------------------

@@ -548,11 +548,10 @@ no_token_in() {
   [[ "$output" == *"needs ENV=staging or ENV=production"* ]] || false
   LC_ENV=prod run lcs deploy
   [ "$status" -ne 0 ]
-  rm "$STUBS/cloud"
-  run lcs deploy
+  # a name that is nowhere: the real CLI may be installed on this machine
+  STD_CLOUD_CLI=no-such-cloud run lcs deploy
   [ "$status" -ne 0 ]
   [[ "$output" == *"is not installed"* ]] || false
-  stub_cloud
   run env LC_SH_INNER=1 bash make/bin/lc.sh deploy --project demo --env staging --part app --app demo --cloud-env staging
   [ "$status" -ne 0 ]
   [[ "$output" == *"no Laravel Cloud token stored for staging: make lc-login"* ]] || false
@@ -1093,7 +1092,7 @@ import sys, yaml
 checks = yaml.safe_load(open(sys.argv[1]))
 release = yaml.safe_load(open(sys.argv[2]))
 job = checks["jobs"]["app"]
-assert job["uses"].endswith("/laravel-go.yml@v1.18"), job["uses"]
+assert job["uses"].endswith("/laravel-go.yml@v1.19"), job["uses"]
 w = job["with"]
 assert w["production_only"] is False
 assert "github.ref == 'refs/heads/main'" in w["deploy_staging"] and "push" in w["deploy_staging"]

@@ -395,7 +395,11 @@ needs: [instructions, detect, bootstrap]
 - [x] 1.18: lc-wipe (staging only) and lc-destroy, each after a verified encrypted copy of the database on this Mac {#std-118-destroy}
 - [x] 1.18: make targets, help, scaffold, docs, version 1.18 {#std-118-docs}
 - [x] 1.18: bats tests and an independent review; full suite {#std-118-verify}
-- [ ] Publish ci-templates v1.18 (waits for your go) {#std-118-publish}
+- [x] Publish ci-templates v1.18 {#std-118-publish}
+- [x] 1.19: lc-provision adds the queue, the scheduler, the domains (with their DNS records) and email, only what is missing {#std-119-provision}
+- [x] 1.19: settings in the kind, help, scaffold, docs, version 1.19 {#std-119-docs}
+- [x] 1.19: bats tests and an independent review; full suite {#std-119-verify}
+- [x] Commit, push and publish ci-templates v1.19 {#std-119-publish}
 
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks

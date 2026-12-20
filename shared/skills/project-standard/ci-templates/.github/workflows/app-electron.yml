@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.18: app-electron (an Electron app; Linux, Windows and macOS installers on its GitHub Release).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-electron.yml@v1.18.
+# project-standard ci-templates v1.19: app-electron (an Electron app; Linux, Windows and macOS installers on its GitHub Release).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-electron.yml@v1.19.
 
 on:
   workflow_call:
