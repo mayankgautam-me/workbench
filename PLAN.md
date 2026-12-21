@@ -402,7 +402,7 @@ needs: [instructions, detect, bootstrap]
 - [x] Commit, push and publish ci-templates v1.19 {#std-119-publish}
 - [x] 1.20: a firmware part makes its release files from a production build only (release-assets and github-release refuse another ENV; NOBUILD checks the stamped ENV; a build for another ENV is made from scratch; workflows pass ENV=production) {#std-120-release-env}
 - [x] 1.20: docs, version 1.20, bats tests {#std-120-verify}
-- [~] Commit, push and publish ci-templates v1.20 {#std-120-publish}
+- [x] Commit, push and publish ci-templates v1.20 {#std-120-publish}
 
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks
