@@ -47,6 +47,7 @@ cask "codex"   # Codex CLI
 cask "rscode"   # RSCode, a native VS Code; its settings are home/.rscode/User/settings.json
 cask "sozercan/repo/kaset"
 cask "segger-jlink"
+cask "orbstack"   # Docker and Linux machines; adds its lines to home/.zprofile and home/.ssh/config
 cask "domzilla-caffeine"   # Caffeine by Dominic Rodemer (net.domzilla.caffeine)
 
 # App Store (signed in to the App Store first)

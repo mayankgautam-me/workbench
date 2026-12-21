@@ -6,7 +6,8 @@
   // Look
   "workbench.colorTheme": "Vesper",
   "workbench.iconTheme": "symbols",
-  // Vesper, with each panel a bordered card: black behind them shows the gaps, whose width (4px) is RSCode's own.
+  // Vesper, the panels outlined on a black backdrop. window.density.layout "compact" (below) sets them flush;
+  // without it RSCode leaves a 4px gap between them.
   "workbench.colorCustomizations": {
     "[Vesper]": {
       "modernUI.shellBackground": "#000000",
@@ -78,5 +79,6 @@
   "claudeCode.contextUsageThreshold": 0,
   "git.confirmSync": false,
   "git.autofetch": true,
-  "workbench.activityBar.location": "bottom"
+  "workbench.activityBar.location": "top",
+  "window.density.layout": "compact"
 }

@@ -440,6 +440,7 @@ needs: [bootstrap, instructions, settings]
 - [x] RSCode from bootstrap: the cask in the Brewfile, its two extensions installed by `apps` and looked at by `check`, README and docs {#workbench-rscode-bootstrap}
 - [x] See the RSCode layout in the real window {#workbench-rscode-verify}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
+- [x] OrbStack from the Brewfile with its shell and ssh lines; no global Go; RSCode compact layout kept {#workbench-orbstack}
 
 ## Shared execution {#shared-execution}
 tech: Python, JSON, Markdown
