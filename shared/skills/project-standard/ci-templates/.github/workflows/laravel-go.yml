@@ -1,7 +1,7 @@
-# project-standard ci-templates v1.19: laravel-go (a Laravel Go application on Laravel Cloud; a push to main deploys staging, the
+# project-standard ci-templates v1.20: laravel-go (a Laravel Go application on Laravel Cloud; a push to main deploys staging, the
 # part's tag deploys production, then makes its GitHub Release with the CHANGELOG notes only). Laravel Cloud builds from the
 # repository: the job starts that deployment, waits for it and checks its commit.
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/laravel-go.yml@v1.19.
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/laravel-go.yml@v1.20.
 
 on:
   workflow_call:

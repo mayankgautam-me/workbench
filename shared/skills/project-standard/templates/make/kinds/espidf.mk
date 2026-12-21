@@ -1,4 +1,4 @@
-# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind espidf: an ESP-IDF firmware part (idf.py, one build per chip target).
 #
@@ -7,6 +7,10 @@
 # projects. Every target has its own build dir and sdkconfig, so the images of two boards can never
 # overwrite each other. Flash encryption and secure boot are checked against the chip's eFuses before
 # anything is written; eFuse burns are extras that need CONFIRM=fuse.
+
+# Its GitHub Release files are a build for production only: release-assets and github-release refuse any other ENV
+# (1.20, std_release_env in common.mk).
+STD_RELEASE_ENV_espidf := production
 
 # --- shared firmware helpers --------------------------------------------------------------------
 # The same block is in every firmware kind (zephyr, espidf, pio, arm-gcc, circuitpython); the first
@@ -170,12 +174,14 @@ std_fw_env_say = [ -z "$$envdefs" ] || say "$(1): defines for ENV=$(ENV): $$(pri
 # $(call std_fw_env_old,build-dir): $$old (the defines its stamp records, empty without one) and $$oldenv (its ENV).
 std_fw_env_old = old=; oldenv=; if [ -f "$(1)/std-env" ]; then old=$$(tail -n +2 "$(1)/std-env"); oldenv=$$(sed -n '1s/^env=//p' "$(1)/std-env"); fi;
 # $(call std_fw_env_fresh,part,build-dir,wipe), after std_fw_env_sh and std_fw_lock, before a build: when the build in
-# build-dir was made with other defines, or the folder holds files but no stamp (a cache in it may hold any defines),
-# runs the shell command wipe, so it is made again. Then forgets the images it recorded: until the new build stamps
-# them, a check refuses the folder (a build that fails or is stopped leaves none it would pass).
+# build-dir was made with other defines, or for another ENV (1.20: a cache in it may keep that ENV's settings, such as
+# a debug overlay a project adds for local), or the folder holds files but no stamp (a cache in it may hold any
+# defines), runs the shell command wipe, so it is made again. Then forgets the images it recorded: until the new build
+# stamps them, a check refuses the folder (a build that fails or is stopped leaves none it would pass).
 std_fw_env_fresh = $(call std_fw_env_old,$(2)) std_files=$$(ls -A "$(2)" 2>/dev/null || true); \
-  if [ "$$old" != "$$envdefs" ] || { [ -n "$$std_files" ] && [ ! -f "$(2)/std-env" ]; }; then \
-    if [ -f "$(2)/std-env" ]; then say "$(1): the build in $(2) was made for ENV=$${oldenv:-unknown}, ENV=$(ENV) has other defines: building it again from scratch"; \
+  if [ "$$old" != "$$envdefs" ] || { [ -f "$(2)/std-env" ] && [ "$$oldenv" != "$(ENV)" ]; } || { [ -n "$$std_files" ] && [ ! -f "$(2)/std-env" ]; }; then \
+    if [ -f "$(2)/std-env" ] && [ "$$old" != "$$envdefs" ]; then say "$(1): the build in $(2) was made for ENV=$${oldenv:-unknown}, ENV=$(ENV) has other defines: building it again from scratch"; \
+    elif [ -f "$(2)/std-env" ]; then say "$(1): the build in $(2) was made for ENV=$${oldenv:-unknown}, not ENV=$(ENV): building it again from scratch"; \
     elif [ -n "$$std_files" ]; then say "$(1): the build in $(2) has no ENV stamp (std-env): building it again from scratch"; fi; $(3); fi; \
   rm -f "$(2)/std-env.sha256";
 # Defines std_sha FILE: its sha256 (sha256sum, else shasum).
@@ -189,7 +195,9 @@ std_fw_env_stamp = mkdir -p "$(1)"; $(std_fw_sha_fn) std_dir="$(1)"; : > "$$std_
   printf 'env=%s\n%s\n' "$(ENV)" "$$envdefs" > "$$std_dir/std-env"; mv "$$std_dir/std-env.sha256.tmp" "$$std_dir/std-env.sha256";
 # $(call std_fw_env_check,part,build-dir[,image]): right before a flash or an upload, after std_fw_lock on build-dir (in
 # the same shell as the flash or upload, so no build can change the folder in between). Refuses a build made with other
-# defines than ENV's, and one whose recorded images are not the files there now (another build replaced them). With
+# defines than ENV's, one made for another ENV (1.20: the ENV its stamp names, so a local build is never shipped as a
+# production one even when the two have the same defines), and one whose recorded images are not the files there now
+# (another build replaced them). With
 # image (a file of the build, relative to build-dir or absolute), the build must have recorded it: a build from before
 # 1.12, or one that failed or still runs, has no record and is refused. Sets $$image_sha to the image's sha256, which
 # std_fw_release compares with what it uploads. A project's own OTA or upload target calls it the same way (SKILL.md).
@@ -197,6 +205,7 @@ std_fw_env_check = $(call std_fw_env_sh,$(1)) $(call std_fw_env_old,$(2)) \
   [ "$$old" = "$$envdefs" ] || die "the build in $(2) was made for ENV=$${oldenv:-unknown}, and $(1)_ENV_DEFINES_$(ENV) differs: build it again with ENV=$(ENV) (without NOBUILD=1)"; \
   $(std_fw_sha_fn) std_dir="$(2)"; std_rec="$$std_dir/std-env.sha256"; image_sha=; \
   $(if $(3),[ -f "$$std_rec" ] || die "the build in $(2) has no record of its images (std-env.sha256; a build from before 1.12 or one that failed or is still running): build it again with ENV=$(ENV) (without NOBUILD=1)";) \
+  [ "$$oldenv" = "$(ENV)" ] || die "the build in $(2) was made for ENV=$${oldenv:-unknown}, not ENV=$(ENV): build it again with ENV=$(ENV) (without NOBUILD=1)"; \
   if [ -f "$$std_rec" ]; then while read -r std_h std_p; do [ -n "$$std_p" ] || continue; \
     case "$$std_p" in /*) std_f="$$std_p";; *) std_f="$$std_dir/$$std_p";; esac; \
     [ -f "$$std_f" ] || die "$$std_f is gone since the build that recorded it: build it again with ENV=$(ENV)"; \
@@ -240,6 +249,13 @@ std_fw_lock = $(STD_FW_LOCK_FN) std_fw_lock_take "$(1)" "$(2) ENV=$(ENV)";
 # (std_fw_lock: no build can replace the image until the upload is done), then std_fw_env_check with image: the build
 # was made for ENV's defines and image is the file it recorded. Sets $$image_sha (its sha256).
 std_fw_image_check = $(call std_fw_lock,$(2),make $(or $(MAKECMDGOALS),$(1) upload)) $(call std_fw_env_check,$(1),$(2),$(3))
+# $(call std_fw_assets_check,part,build-dir) (1.20): in a kind's release-assets helper, before it copies a file: the
+# same check for what a GitHub Release gets. build-dir's lock for the rest of the shell, a record of its images (a
+# finished build), then std_fw_env_check: the build was made for ENV (std_release lets only production through) and
+# its images are the ones it recorded.
+std_fw_assets_check = $(call std_fw_lock,$(2),make $(1)-release-assets) \
+  [ -f "$(2)/std-env.sha256" ] || die "the build in $(2) has no record of its images (std-env.sha256; a build from before 1.12 or one that failed or is still running): build it again with ENV=$(ENV) (without NOBUILD=1)"; \
+  $(call std_fw_env_check,$(1),$(2))
 
 endif
 
@@ -387,7 +403,7 @@ espidf_release = $(STD_FW_SH) $(call espidf_need_build,$(1)) $(call std_fw_lock,
 # GitHub Release assets of the build: the (signed) app image, bootloader.bin, partition-table.bin, flash_args with
 # its paths made flat (so it works in the release folder), the elf and map, and factory-<target>.bin: one image
 # merged from flash_args with esptool merge_bin, where esptool is on PATH (the ESP-IDF image in CI).
-espidf_release_assets = $(STD_FW_SH) $(call espidf_need_build,$(1)) $(call espidf_app_bin,$(1)) $(call std_rel_begin,$(1),espidf,$(2)) \
+espidf_release_assets = $(STD_FW_SH) $(call espidf_need_build,$(1)) $(call std_fw_assets_check,$(1),$$b) $(call espidf_app_bin,$(1)) $(call std_rel_begin,$(1),espidf,$(2)) \
   need "$$b/$$app"; need "$$b/bootloader/bootloader.bin"; need "$$b/partition_table/partition-table.bin"; \
   [ -f "$$b/flash_args" ] || die "no $$b/flash_args: run make $(1)-build"; \
   sed -E 's|[^ ]*/([^/ ]+)|\1|g' "$$b/flash_args" > "$$out/flash_args"; printf '  asset flash_args\n'; \

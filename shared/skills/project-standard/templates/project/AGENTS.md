@@ -63,4 +63,5 @@ Each part releases on its own, from its tag `<part>-v<version>`:
 4. The tag's release workflow creates the GitHub Release `<part> <version>` (release files, notes). The store bundles and mapping files are kept as workflow artifacts.
    Publishing to a device, a store or production stays a manual job in that workflow, with `CONFIRM`.
 
-`make <part>-release-assets` shows locally what the Release will contain, in `<dir>/release/<version>/` (ignored).
+`make <part>-release-assets` shows locally what the Release will contain, in `<dir>/release/<version>/` (ignored). A
+firmware part packages a production build only: add `ENV=production` (to `<part>-github-release FORCE=1` too).

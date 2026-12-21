@@ -274,6 +274,19 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.19 to v1.20: re-copy the managed files and set every `uses:` line to `@v1.20`. The firmware workflows now pass
+   `ENV=production` to `<part>-github-release`. A firmware part (zephyr, espidf, pio, arm-gcc, circuitpython, silabs) makes
+   its GitHub Release files from a production build only: `<part>-release-assets` and `<part>-github-release` refuse any
+   other `ENV`, before they build, so from a Mac run `make <part>-github-release ENV=production FORCE=1` and
+   `make <part>-release-assets ENV=production`. A flash, release or package of an existing build (`NOBUILD=1`) now also
+   refuses a build whose stamp (`std-env`, first line) names another `ENV`, even with the same defines, and a build for
+   another `ENV` is made again from scratch (expect one full rebuild when switching `ENV`). What a project must change: a
+   target in `make/local.mk` that packages or uploads firmware release files (it calls `<part>-release-assets`,
+   `<part>-github-release` or `<part>-release`, or copies a build into a Release or a bucket) passes `ENV=production`
+   and builds for it, never on the default `ENV=local`; a release script or a note in the project's docs that says
+   `make <part>-github-release FORCE=1` gets `ENV=production`. A project's own upload target that calls
+   `std_fw_image_check` gets the `ENV` name check with no change. Then check that the part's last published image was
+   not a local build: its `<build dir>/std-env` (or the CI log) says `env=production`.
    From v1.18 to v1.19: re-copy the managed files and set every `uses:` line to `@v1.19`. Nothing else is required. New for
    laravel-go: `lc-provision` also makes the queue, the scheduler, the domains and email. For what the user already made by
    hand, put its names in `make/project.mk` (`<part>_CLOUD_QUEUE_<env>`, `_SCHEDULER_`, `_DOMAINS_`, `_MAIL_FROM_`): it is found
@@ -471,7 +484,8 @@ mention that when the list holds one. `make setup` puts back what a teardown rem
   job runs `<part>-github-release`: the release files (`<part>-release-assets`, into `<dir>/release/<version>/` with
   `SHA256SUMS`) are attached to the GitHub Release `<part> <version>` with the CHANGELOG notes. Publishing to the OTA
   bucket, a store or production stays a manual `confirm` run of `release.yml` (`confirm` = `production`). From a Mac,
-  `make <part>-github-release FORCE=1` (gh) makes a Release. Since v8 an app part's release is per platform: the Linux and
+  `make <part>-github-release FORCE=1` (gh) makes a Release; a firmware part's needs `ENV=production` too (1.20: its
+  release files are a production build only, `ENV=local` and `ENV=staging` are refused). Since v8 an app part's release is per platform: the Linux and
   Windows jobs of the tag add their files, and the Mac adds macos, ios and android with `PLATFORM=<x> FORCE=1`
   (`reference/standard.md` 4.12). Each platform writes its own `SHA256SUMS-<platform>`, and a Release created twice at once
   is updated, not refused.

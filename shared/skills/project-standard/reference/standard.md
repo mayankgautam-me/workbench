@@ -675,17 +675,37 @@ endforeach()
 
 **Which env a build is for.** Every build writes `std-env` into its build folder: `env=<ENV>`, then its defines one
 per line (`<dir>/build/<board>/std-env` for zephyr, silabs and espidf's `<dir>/build/<target>`, `<dir>/.pio/build/<env>/std-env`
-for pio, the output folder for arm-gcc). A build whose stamp records other defines than `ENV`'s is made again from
-scratch first (the build folder removed; an arm-gcc Makefile's `clean` target), since CMake caches and plain
-makefiles would keep the old ones. A flash or release with `NOBUILD=1` (no build first) refuses a build whose
-defines differ from `ENV`'s: `the build in <dir> was made for ENV=staging, and <part>_ENV_DEFINES_production
-differs: build it again with ENV=production`. Only the defines are compared: two envs with the same defines (or
-none) share a build. A build without a stamp (from before 1.8) counts as one without defines when it is checked, and
-a build folder that holds files but no stamp is made again from scratch before a build (1.12). In CI, the build job
-builds with `ENV=production` when the run releases (`run_release` on a tag, or `confirm` `production`) and with
-`ENV=local` otherwise, so the publish job's `NOBUILD=1` release ships a production build; the stamp travels in the
-build artifact (it is not a dot file, which `upload-artifact` would leave out). The GitHub Release files
-(`release-assets`) are the build's files whatever `ENV` says.
+for pio, the output folder for arm-gcc). A build whose stamp records other defines than `ENV`'s, or (1.20) another
+`ENV`, is made again from scratch first (the build folder removed; an arm-gcc Makefile's `clean` target), since CMake
+caches and plain makefiles would keep the old ones: a project that adds a file for one env only (a `debug.conf` with a
+UART console for `local` in `make/project.mk`) must not find it still in the cache of the next env's build. pio is
+the exception: PlatformIO rebuilds what changed flags touch, and its folder is not wiped. A flash or release with
+`NOBUILD=1` (no build first) refuses a build whose defines differ from `ENV`'s: `the build in <dir> was made for
+ENV=staging, and <part>_ENV_DEFINES_production differs: build it again with ENV=production`; and since 1.20 one whose
+stamp names another `ENV`, even with the same defines (or none): `the build in <dir> was made for ENV=local, not
+ENV=production: build it again with ENV=production (without NOBUILD=1)`. Before 1.20 only the defines were compared,
+and a local build with a debug console, whose defines were the same as production's (none), was released and uploaded
+to the OTA bucket as production's. A build without a stamp (from before 1.8) counts as one without defines and with no
+`ENV` when it is checked, so it is refused, and a build folder that holds files but no stamp is made again from scratch
+before a build (1.12). In CI, the build job builds with `ENV=production` when the run releases (`run_release` on a tag,
+or `confirm` `production`) and with `ENV=local` otherwise, so the release job's `make <part>-github-release
+ENV=production NOBUILD=1` and the publish job's `NOBUILD=1` release ship a production build; the stamp travels in the
+build artifact (it is not a dot file, which `upload-artifact` would leave out).
+
+**Release files are a production build (1.20).** A firmware part's GitHub Release files are what ships: the factory
+image, the OTA image and the symbols of one version. `<part>-release-assets` and `<part>-github-release` take only
+`ENV=production` (`STD_RELEASE_ENV_<kind>` in each firmware kind, checked by `std_release_env` in `common.mk`) and refuse
+any other before they build or package anything: `error <part>: its release files are a build for ENV=production and
+this is ENV=local (ENV is local unless given: a development build): run make <part>-release-assets ENV=production`.
+Staging is refused too: a staging image goes to the staging OTA store with `make <part>-release ENV=staging`, never
+into the version's GitHub Release. Then, before copying a file, release-assets checks the build as a release does
+(`std_fw_assets_check`: the folder's lock, a record of its images, the stamp's `ENV` and defines, every recorded image
+unchanged). circuitpython takes `ENV=production` too; its build has no stamp, so nothing more is checked. From a Mac:
+
+```sh
+make <part>-github-release ENV=production FORCE=1    # builds for production, packages, makes the Release
+make <part>-release-assets ENV=production NOBUILD=1  # packages an existing production build
+```
 
 **One run per build folder, the image checked before it is used (1.12).** Two runs for different envs in one build
 folder at once (`make <part>-release ENV=staging` and `ENV=production` in two terminals) once shipped staging's image
@@ -703,7 +723,7 @@ as production's: the staging run rebuilt the folder while the production run bui
   `firmware.bin`/`.hex`/`.uf2`/`.elf`; arm-gcc: the elf and bin; silabs: `.hex`, `.out`, `.rps`, `-signed.rps`). A
   build removes it first and writes it last, so a build that fails or still runs has none.
 - A flash and a release check, under the lock and right before they use the folder, that the build was made for
-  `ENV`'s defines and that every recorded image is still the file there (`<image> is not the image the build for
+  `ENV` and its defines (the `ENV` name since 1.20) and that every recorded image is still the file there (`<image> is not the image the build for
   ENV=staging made (another build changed it)`); a release also needs the image it uploads to be recorded (a build
   from before 1.12 is refused: build it again), and the upload compares the file's sha256 with the record once more.
 
@@ -717,7 +737,7 @@ that uploads, before the upload:
 ```
 
 It takes the folder's lock for the rest of that shell (no build can replace the image until the upload is done; a
-`trap ... EXIT` set after it must call `std_fw_unlock`), refuses a build made for another env's defines, a changed
+`trap ... EXIT` set after it must call `std_fw_unlock`), refuses a build made for another env or its defines, a changed
 image and a build with no record of the image, and sets `$$image_sha` to the image's sha256. The image is a path in
 the build folder (or relative to it); `<part>_BUILD` is the folder for espidf (`<dir>/build/<target>`), zephyr and
 silabs; pio's is `<dir>/.pio/build/<env>`, arm-gcc's `<part>_OUT`. The build target stays a prerequisite (a separate
@@ -882,8 +902,8 @@ Release.
 | Command | Does |
 |---|---|
 | `<part>-bump LEVEL=\|VERSION=` | (A board: no `LEVEL` is the next revision; `VERSION=B` sets a letter.) Sets the version in the kind's own source (below), moves the Unreleased notes under `## [<version>] - <date>` and leaves a fresh empty Unreleased (Added, Changed, Fixed), commits only those files (`<part>: release <version>`) and makes the annotated tag `<part>-v<version>`. Prints the push command; never pushes. Refuses an empty Unreleased (`FORCE=1` releases without notes) and an existing tag; `VERSION=` the version the source already has releases it when it has no tag yet (since 1.14: a board's `B` written by hand). Root `make bump PART=<part>` (needs `PART` when several parts have it). |
-| `<part>-release-assets` | Builds (unless `NOBUILD=1`), then collects the release files into `<dir>/release/<version>/` with `SHA256SUMS`. `<dir>/release/` is in `.gitignore`. cloud-worker and web-pages have no release files: it says so and builds nothing. |
-| `<part>-github-release` | Release assets, then creates the GitHub Release `<part> <version>` with the CHANGELOG section as its notes and the files attached (or updates it when it exists: safe to re-run); cloud-worker and web-pages: the notes only (`release.sh create --notes-only`). Runs in the release job of the tag `<part>-v<version>` (`release.yml`) and does nothing on another part's tag; it refuses a tag that does not match the version, a run without a tag, and a Mac unless `FORCE=1` is on the command line. No `CONFIRM`: it publishes to the project's own repository, not to production. |
+| `<part>-release-assets` | Builds (unless `NOBUILD=1`), then collects the release files into `<dir>/release/<version>/` with `SHA256SUMS`. `<dir>/release/` is in `.gitignore`. cloud-worker and web-pages have no release files: it says so and builds nothing. A firmware part needs `ENV=production` and refuses any other, and checks the build it packages (1.20, 4.9). |
+| `<part>-github-release` | Release assets, then creates the GitHub Release `<part> <version>` with the CHANGELOG section as its notes and the files attached (or updates it when it exists: safe to re-run); cloud-worker and web-pages: the notes only (`release.sh create --notes-only`). Runs in the release job of the tag `<part>-v<version>` (`release.yml`) and does nothing on another part's tag; it refuses a tag that does not match the version, a run without a tag, and a Mac unless `FORCE=1` is on the command line; a firmware part refuses any `ENV` but `production` (1.20, 4.9: `make <part>-github-release ENV=production FORCE=1` from a Mac). No `CONFIRM`: it publishes to the project's own repository, not to production. |
 
 LEVEL keeps the number of components: `1.4.2` patch is `1.4.3`, minor `1.5.0`, major `2.0.0`; `1.2` minor is `1.3`;
 a board revision `2` is `3` and `B` is `C` whatever the level (or none); patch on a pre-release `1.5.0-rc1` releases
@@ -1209,7 +1229,7 @@ The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/
 `mayankgautam-me/ci-templates`), tagged `v1.12` (`v1.11`, `v1.10`, `v1.9`, `v1.8`, `v1.7`, `v1.6`, `v1.5`, `v1.4`, `v1.3`, `v1.2`, `v1.1` and `v1.0` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.19`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.20`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1555,6 +1575,23 @@ the project's owner's, 5.1), `STD_CONFIG` (default `~/.config/project-standard`)
 Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) and the number in a project's `make/VERSION`, its managed
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
+
+- **1.20** (2026-12-21): a firmware release can no longer package a development build. `make/VERSION`, the managed
+  headers and the workflows' `@v1.20` say 1.20; `mayankgautam-me/ci-templates` gets the tag `v1.20` and keeps `v1.19` to
+  `v1.0`.
+  - Why: `make <part>-github-release FORCE=1` run from a Mac without `ENV` built and packaged with the default
+    `ENV=local`, for which the project's `make/project.mk` added a `debug.conf` (UART console, printk); the GitHub
+    Release, and then the OTA bucket through `make <part>-release ENV=production NOBUILD=1` from the same build folder,
+    got the debug image. The `NOBUILD=1` check compared only the defines, and local and production had none.
+  - `<part>-release-assets` and `<part>-github-release` of a firmware part (zephyr, espidf, pio, arm-gcc, circuitpython,
+    silabs) take only `ENV=production`, before they build (`STD_RELEASE_ENV_<kind>`, `std_release_env`); release-assets
+    then checks the build it packages (`std_fw_assets_check`). Other kinds are unchanged (4.9, 4.12).
+  - A flash, release or package of an existing build, and a project's `std_fw_image_check`, refuse a build whose stamp
+    names another `ENV`, even with the same defines; a build for another `ENV` is made again from scratch (not pio).
+  - The firmware workflows run `make <part>-github-release ENV=production NOBUILD=1`.
+  - Update from 1.19: refresh the managed files and move the `uses:` lines to `@v1.20`. A target in `make/local.mk` that
+    packages or uploads firmware release files passes `ENV=production`; from a Mac, `make <part>-github-release
+    ENV=production FORCE=1`.
 
 - **1.19** (2026-12-20): `lc-provision` also makes the managed queue, the scheduler, the domains and email. `make/VERSION`, the
   managed headers and the workflows' `@v1.19` say 1.19; `mayankgautam-me/ci-templates` gets the tag `v1.19` and keeps `v1.18` to

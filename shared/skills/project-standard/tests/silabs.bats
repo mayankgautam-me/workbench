@@ -301,7 +301,11 @@ firmware_PROBE_ID := 440123456'
 
 @test "silabs release-assets: hex, out, rps and map in release/<ver> with SHA256SUMS" {
   slproject
+  # 1.20: a production build only
   run make firmware-release-assets
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"error firmware: its release files are a build for ENV=production and this is ENV=local"* ]] || false
+  run make firmware-release-assets ENV=production
   [ "$status" -eq 0 ]
   for f in app.hex app.out app.rps app.map SHA256SUMS; do [ -f "firmware/release/1.2.0/$f" ] || { echo "missing $f"; false; }; done
   grep -q 'app.hex' firmware/release/1.2.0/SHA256SUMS
@@ -489,7 +493,7 @@ firmware_PROBE_ID := 440123456'
 @test "silabs 1.3: without a post_build the build makes no .rps and needs no Commander; release says the .slcp lines" {
   SL_NO_POSTBUILD=1 slproject
   rm -f "$STUBS/commander"
-  run make firmware-build SILABS_COMMANDER_PATHS=
+  run make firmware-build ENV=staging SILABS_COMMANDER_PATHS=
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"no post_build in app.slcp: no .rps"* ]] || false

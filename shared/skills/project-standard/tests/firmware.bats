@@ -93,15 +93,15 @@ zephyr_built() {
   mkdir -p "$B"
   echo hex >"$B/merged.hex"
   echo zip >"$B/dfu_application.zip"
-  fw_stamp "$B" merged.hex dfu_application.zip
+  FW_ENV="${1:-local}" fw_stamp "$B" merged.hex dfu_application.zip
 }
 
-# fw_stamp DIR FILE...: what a 1.12 build leaves in DIR for images the test made by hand: std-env (ENV local, no
-# defines) unless there is one, and std-env.sha256 with the sha256 of each FILE (relative to DIR)
+# fw_stamp DIR FILE...: what a 1.12 build leaves in DIR for images the test made by hand: std-env (ENV $FW_ENV, default
+# local, no defines) unless there is one, and std-env.sha256 with the sha256 of each FILE (relative to DIR)
 fw_stamp() {
   local d="$1" f
   shift
-  [ -f "$d/std-env" ] || printf 'env=local\n\n' >"$d/std-env"
+  [ -f "$d/std-env" ] || printf 'env=%s\n\n' "${FW_ENV:-local}" >"$d/std-env"
   : >"$d/std-env.sha256"
   for f in "$@"; do printf '%s  %s\n' "$(shasum -a 256 "$d/$f" | cut -d' ' -f1)" "$f" >>"$d/std-env.sha256"; done
 }
@@ -373,7 +373,7 @@ zephyr_image() {
 
 @test "release uploads <ver>/ and latest/ under secrets.sh exec, stable/ with PROMOTE=1" {
   zephyr_proj
-  zephyr_built
+  zephyr_built staging
   run make firmware-release ENV=staging NOBUILD=1 PROMOTE=1
   [ "$status" -eq 0 ]
   grep -q '^exec --env staging -- bash -c' "$STUB_LOG/secrets.calls"
@@ -386,7 +386,7 @@ zephyr_image() {
 
 @test "in a tag pipeline release acts only on its own <part>-v* tag" {
   zephyr_proj
-  zephyr_built
+  zephyr_built staging
   CI_COMMIT_TAG=hardware-v3 run make firmware-release ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$output" == *"not a firmware release"* ]]
@@ -398,7 +398,7 @@ zephyr_image() {
 
 @test "release with ENV=production CONFIRM=production goes through" {
   zephyr_proj
-  zephyr_built
+  zephyr_built production
   run make firmware-release ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$(argv npx)" == *"demo/firmware/production/1.4.2/dfu_application.zip"* ]]
@@ -430,7 +430,7 @@ OTA_BUCKET :='
 
 @test "a part's own <part>_OTA_BUCKET publishes it without the project's OTA_BUCKET, and help lists it" {
   zephyr_proj
-  zephyr_built
+  zephyr_built staging
   printf 'OTA_BUCKET :=\nfirmware_OTA_BUCKET := own-bucket\n' >>make/project.mk
   run make firmware-release ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
@@ -517,6 +517,7 @@ esp_proj() {
 @test "espidf flash refuses an encrypted part on a fresh chip without FIRST=1" {
   esp_proj 'esp_FLASH_ENCRYPTION := 1'
   mkdir -p esp/build/esp32c6
+  fw_stamp esp/build/esp32c6
   stub_cmd python 'echo "SPI_BOOT_CRYPT_CNT (BLOCK0)   Enables flash encryption = Disable (0b000) R/W"; echo "KEY_PURPOSE_0 (BLOCK0)  = USER (0) R/W"'
   : >"$PORTS_DIR/cu.usbmodem1"
   run make esp-flash NOBUILD=1
@@ -531,6 +532,7 @@ esp_proj() {
 @test "espidf flash refuses FIRST=1 on a half burned chip and uses encrypted-flash once encryption is on" {
   esp_proj 'esp_FLASH_ENCRYPTION := 1'
   mkdir -p esp/build/esp32c6
+  fw_stamp esp/build/esp32c6
   : >"$PORTS_DIR/cu.usbmodem1"
   stub_cmd python 'echo "SPI_BOOT_CRYPT_CNT (BLOCK0) = Disable (0b000) R/W"; echo "KEY_PURPOSE_1 (BLOCK0) = XTS_AES_128_KEY (4) R/-"'
   run make esp-flash NOBUILD=1 FIRST=1
@@ -1184,9 +1186,75 @@ fw_ENV_DEFINES_staging := N=1'
   [ "$status" -ne 0 ]
   [[ "$output" == *"has no record of its images (std-env.sha256; a build from before 1.12"* ]] || false
   [ ! -f "$STUB_LOG/npx.argv" ]
+  # 1.20: the stamp's ENV must be the one released
   fw_stamp "$B" dfu_application.zip
   run make firmware-release ENV=staging NOBUILD=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"was made for ENV=local, not ENV=staging"* ]] || false
+  rm -f "$B/std-env"
+  FW_ENV=staging fw_stamp "$B" dfu_application.zip
+  run make firmware-release ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
+}
+
+@test "1.20: NOBUILD release, flash and std_fw_image_check refuse a build stamped for another ENV, even with the same (no) defines" {
+  zephyr_proj
+  # a local build: no defines, like production's (the shape of a debug build shipped as production)
+  zephyr_built
+  cat >make/local.mk <<'EOF'
+.PHONY: firmware-ota
+firmware-ota:
+	@$(STD_FW_SH) $(call std_fw_image_check,firmware,$(firmware_BUILD),$(firmware_BUILD)/dfu_application.zip) echo "$(ENV) $$image_sha" >>"$$STUB_LOG/ota.log"
+EOF
+  run make firmware-release ENV=production CONFIRM=production NOBUILD=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the build in $B was made for ENV=local, not ENV=production: build it again with ENV=production (without NOBUILD=1)"* ]] || false
+  run make firmware-release ENV=staging NOBUILD=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"was made for ENV=local, not ENV=staging"* ]] || false
+  [ ! -f "$STUB_LOG/npx.argv" ]
+  [ ! -f "$STUB_LOG/secrets.calls" ]
+  run make firmware-ota ENV=production NOBUILD=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"was made for ENV=local, not ENV=production"* ]] || false
+  [ ! -f "$STUB_LOG/ota.log" ]
+  run make firmware-flash ENV=production NOBUILD=1
+  [ "$status" -ne 0 ]
+  [ ! -f "$STUB_LOG/probe-rs.argv" ]
+  # flashing the local build with ENV=local (the default) still works
+  run make firmware-flash NOBUILD=1
+  [ "$status" -eq 0 ]
+  [[ "$(argv probe-rs)" == *"$B/merged.hex"* ]] || false
+  rm -f "$STUB_LOG/probe-rs.argv"
+  run make firmware-flash ENV=local NOBUILD=1
+  [ "$status" -eq 0 ]
+  [[ "$(argv probe-rs)" == *"$B/merged.hex"* ]] || false
+  # a production build goes to production
+  rm -f "$B/std-env"
+  FW_ENV=production fw_stamp "$B" merged.hex dfu_application.zip
+  run make firmware-release ENV=production CONFIRM=production NOBUILD=1
+  [ "$status" -eq 0 ]
+  [[ "$(argv npx)" == *"demo/firmware/production/1.4.2/dfu_application.zip"* ]] || false
+  run make firmware-ota ENV=production NOBUILD=1
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB_LOG/ota.log")" = "production $(shasum -a 256 "$B/dfu_application.zip" | cut -d' ' -f1)" ]
+}
+
+@test "1.20 zephyr: a build for another ENV is made again from scratch, even with the same (no) defines" {
+  zephyr_proj
+  B="$P/firmware/build/nrf9151dk_nrf9151_ns"
+  run make firmware-build
+  [ "$status" -eq 0 ]
+  [ "$(head -n 1 "$B/std-env")" = env=local ]
+  : >"$B/marker"
+  run make firmware-build
+  [ "$status" -eq 0 ]
+  [ -f "$B/marker" ]
+  run make firmware-build ENV=production
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the build in $B was made for ENV=local, not ENV=production: building it again from scratch"* ]] || false
+  [ ! -e "$B/marker" ]
+  [ "$(head -n 1 "$B/std-env")" = env=production ]
 }
 
 @test "1.8: a malformed ENV_DEFINES setting stops the build" {

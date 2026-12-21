@@ -1,4 +1,4 @@
-# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind js: a JavaScript or TypeScript package that runs through the scripts of its own package.json (since 1.17): a web front
 # end another part serves, an admin site, a component library, a shared package. A site that Cloudflare serves is web-pages, a

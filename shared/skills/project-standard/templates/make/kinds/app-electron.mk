@@ -1,4 +1,4 @@
-# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind app-electron: an Electron desktop app, packaged by electron-builder or Electron Forge through the scripts of its own
 # package.json (since 1.17).

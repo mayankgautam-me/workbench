@@ -391,6 +391,16 @@ mkassets() {
   bash make/bin/release.sh sums --dir "$1" >/dev/null 2>&1
 }
 
+# rel_stamp ENV DIR FILE...: the stamp a firmware build for ENV leaves in DIR (std-env with no defines, and
+# std-env.sha256 of each FILE, relative to DIR), for build outputs a test made by hand (1.12; checked by release-assets 1.20)
+rel_stamp() {
+  local e="$1" d="$2" x
+  shift 2
+  printf 'env=%s\n\n' "$e" >"$d/std-env"
+  : >"$d/std-env.sha256"
+  for x in "$@"; do printf '%s  %s\n' "$( { sha256sum "$d/$x" 2>/dev/null || shasum -a 256 "$d/$x"; } | cut -d' ' -f1)" "$x" >>"$d/std-env.sha256"; done
+}
+
 # a CHANGELOG with notes for fw, and fw bumped to 1.2.0 (the tag fw-v1.2.0 exists; nothing is pushed)
 fw_release() {
   changelog fw
@@ -556,6 +566,12 @@ fw_release() {
   echo x >cpy/build/firmware.uf2
   echo 'print(1)' >cpy/src/code.py
   echo x >cpy/src/lib/mod.py
+  # 1.20: the firmware builds are stamped for production (circuitpython stamps nothing)
+  rel_stamp production fw/build/nrf_x dfu_application.zip merged.hex
+  rel_stamp production esp/build/esp32c6 esp.bin bootloader/bootloader.bin partition_table/partition-table.bin
+  rel_stamp production pio/.pio/build/rev3 firmware.bin firmware.elf
+  rel_stamp production pio/.pio/build/rev4 firmware.hex firmware.elf
+  rel_stamp production arm/build app.elf app.bin
   # python: the current version only
   mkdir -p svc/py/dist
   for f in py-0.9.0-py3-none-any.whl py-0.9.0.tar.gz py-0.8.0.tar.gz; do echo x >"svc/py/dist/$f"; done
@@ -591,23 +607,24 @@ fw_release() {
   git add -A && git commit -qm outputs
 
   # part dir version expected-files
+  # REL_ENV=production for a firmware part (1.20: its release files are a production build only)
   check() {
-    run make "$1-release-assets" NOBUILD=1
+    run make "$1-release-assets" NOBUILD=1 ${REL_ENV:+ENV=$REL_ENV}
     if [ "$status" -ne 0 ]; then echo "$1: $output" >&2; return 1; fi
     local got
     got="$(cd "$2/release/$3" && LC_ALL=C ls | tr '\n' ' ')"
     if [ "$got" != "$4" ]; then echo "$1: got [$got] want [$4]" >&2; return 1; fi
     (cd "$2/release/$3" && { sha256sum -c SHA256SUMS 2>/dev/null || shasum -a 256 -c SHA256SUMS; }) >/dev/null
   }
-  check fw fw 1.4.2 "SHA256SUMS dfu_application.zip merged.hex zephyr.elf zephyr.map zephyr.signed.bin zephyr.signed.hex "
-  check esp esp 1.0.0 "SHA256SUMS bootloader.bin esp.bin esp.elf esp.map factory-esp32c6.bin flash_args partition-table.bin "
+  REL_ENV=production check fw fw 1.4.2 "SHA256SUMS dfu_application.zip merged.hex zephyr.elf zephyr.map zephyr.signed.bin zephyr.signed.hex "
+  REL_ENV=production check esp esp 1.0.0 "SHA256SUMS bootloader.bin esp.bin esp.elf esp.map factory-esp32c6.bin flash_args partition-table.bin "
   [ "$(cat esp/release/1.0.0/flash_args)" = "--flash_mode dio --flash_size 4MB
 0x0 bootloader.bin
 0x8000 partition-table.bin
 0x10000 esp.bin" ]
-  check pio pio 2.0.0 "SHA256SUMS rev3-firmware.bin rev3-firmware.elf rev4-firmware.elf rev4-firmware.hex "
-  check arm arm 1.0.0 "SHA256SUMS app.bin app.elf app.hex app.map "
-  check cpy cpy 1.0.0 "SHA256SUMS cpy-1.0.0-code.zip feather-firmware.uf2 "
+  REL_ENV=production check pio pio 2.0.0 "SHA256SUMS rev3-firmware.bin rev3-firmware.elf rev4-firmware.elf rev4-firmware.hex "
+  REL_ENV=production check arm arm 1.0.0 "SHA256SUMS app.bin app.elf app.hex app.map "
+  REL_ENV=production check cpy cpy 1.0.0 "SHA256SUMS cpy-1.0.0-code.zip feather-firmware.uf2 "
   unzip -l cpy/release/1.0.0/cpy-1.0.0-code.zip | grep -q 'lib/mod.py'
   check py svc/py 0.9.0 "SHA256SUMS py-0.9.0-py3-none-any.whl py-0.9.0.tar.gz "
   # cloud-worker and web-pages release what they deploy: no files (and no build, NOBUILD or not)
@@ -627,7 +644,7 @@ fw_release() {
   check go svc/go 1.2 "SHA256SUMS go-1.2-darwin-arm64 go-1.2-linux-amd64 "
   # a missing required output fails and names it
   rm fw/build/nrf_x/fw/zephyr/zephyr.elf
-  run make fw-release-assets NOBUILD=1
+  run make fw-release-assets NOBUILD=1 ENV=production
   [ "$status" -ne 0 ]
   [[ "$output" == *"zephyr.elf not found"* ]]
 }
@@ -639,9 +656,108 @@ fw_release() {
   printf 'build:\n\tmkdir -p build && echo x >build/app.elf && echo x >build/app.bin\n' >arm/Makefile
   stub_cmd arm-none-eabi-gcc 'exit 0'
   stub_cmd arm-none-eabi-objcopy 'echo hex >"${@: -1}"'
+  # a firmware part: without ENV (local) it refuses before it builds (1.20)
   run make arm-release-assets
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"error arm: its release files are a build for ENV=production and this is ENV=local"* ]] || false
+  [[ "$output" == *"run make arm-release-assets ENV=production"* ]] || false
+  [ ! -e arm/build/app.elf ]
+  run make arm-release-assets ENV=production
   [ "$status" -eq 0 ]
   [ -f arm/release/1.0.0/app.bin ]
+  [ "$(head -n 1 arm/build/std-env)" = env=production ]
+}
+
+# --- 1.20: a firmware release is a production build ---------------------------------------------------------------
+
+# zephyr_rel ENV: the fw part (zephyr) started, with a build for ENV (stamped) in fw/build/nrf_x
+zephyr_rel() {
+  for d in fw; do : >"$d/CMakeLists.txt"; done
+  local b=fw/build/nrf_x
+  mkdir -p "$b/fw/zephyr"
+  for f in dfu_application.zip merged.hex; do echo x >"$b/$f"; done
+  for f in zephyr.signed.bin zephyr.signed.hex zephyr.elf zephyr.map; do echo x >"$b/fw/zephyr/$f"; done
+  rel_stamp "$1" "$b" dfu_application.zip merged.hex
+}
+
+@test "1.20: release-assets of a firmware part refuses ENV=local and ENV=staging before it builds; other kinds do not" {
+  allproject
+  mkversions
+  zephyr_rel production
+  stub_recorder west
+  for e in '' ENV=local ENV=staging; do
+    run make fw-release-assets $e
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"error fw: its release files are a build for ENV=production and this is ENV="* ]] || false
+    [[ "$output" == *"run make fw-release-assets ENV=production"* ]] || false
+  done
+  [ ! -f "$STUB_LOG/west.argv" ]
+  [ ! -e fw/release ]
+  # every firmware kind has the setting; no other kind does
+  for k in zephyr espidf pio arm-gcc circuitpython silabs; do
+    grep -qx "STD_RELEASE_ENV_$k := production" "$STD_TEMPLATES/kinds/$k.mk" || { echo "$k"; false; }
+  done
+  [ "$(grep -l '^STD_RELEASE_ENV_' "$STD_TEMPLATES"/kinds/*.mk | wc -l | tr -d ' ')" = 6 ]
+  # a go part releases with the default ENV, as before
+  mkdir -p svc/go/dist
+  echo x >svc/go/dist/go-1.2-linux-amd64
+  run make go-release-assets NOBUILD=1
+  [ "$status" -eq 0 ]
+  [ -f svc/go/release/1.2/go-1.2-linux-amd64 ]
+}
+
+@test "1.20: release-assets ENV=production NOBUILD=1 refuses a local build even with the same (no) defines; a production build passes" {
+  allproject
+  mkversions
+  zephyr_rel local
+  run make fw-release-assets ENV=production NOBUILD=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"fw/build/nrf_x was made for ENV=local, not ENV=production: build it again with ENV=production (without NOBUILD=1)"* ]] || false
+  [ ! -e fw/release/1.4.2 ]
+  # no record of its images (a build that failed or still runs): refused
+  rel_stamp production fw/build/nrf_x dfu_application.zip merged.hex
+  mv fw/build/nrf_x/std-env.sha256 "$R/sums"
+  run make fw-release-assets ENV=production NOBUILD=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"has no record of its images"* ]] || false
+  mv "$R/sums" fw/build/nrf_x/std-env.sha256
+  # an image another build replaced: refused
+  echo y >fw/build/nrf_x/merged.hex
+  run make fw-release-assets ENV=production NOBUILD=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"is not the image the build for ENV=production made"* ]] || false
+  rel_stamp production fw/build/nrf_x dfu_application.zip merged.hex
+  run make fw-release-assets ENV=production NOBUILD=1
+  [ "$status" -eq 0 ]
+  [ -f fw/release/1.4.2/dfu_application.zip ]
+}
+
+@test "1.20: github-release of a firmware part refuses ENV=local after the gate and makes no Release; ENV=production does" {
+  allproject
+  mkversions
+  run make fw-bump VERSION=1.4.2
+  [ "$status" -eq 0 ]
+  zephyr_rel local
+  run make fw-github-release NOBUILD=1 FORCE=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"error fw: its release files are a build for ENV=production and this is ENV=local"* ]] || false
+  [[ "$output" == *"run make fw-github-release ENV=production"* ]] || false
+  [ ! -f "$STUB_LOG/gh.argv" ]
+  [ ! -e fw/release ]
+  # in CI, another part's tag still does nothing, whatever ENV
+  GITHUB_ACTIONS=true GITHUB_REF_TYPE=tag GITHUB_REF_NAME=go-v1.2 run make fw-github-release NOBUILD=1
+  [ "$status" -eq 0 ]
+  [ ! -f "$STUB_LOG/gh.argv" ]
+  # ENV=production on the local build: the build check refuses it, nothing is sent
+  run make fw-github-release ENV=production NOBUILD=1 FORCE=1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"was made for ENV=local, not ENV=production"* ]] || false
+  [ ! -f "$STUB_LOG/gh.argv" ]
+  # a production build goes through
+  rel_stamp production fw/build/nrf_x dfu_application.zip merged.hex
+  run make fw-github-release ENV=production NOBUILD=1 FORCE=1
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$(argv gh)" == *"fw/release/1.4.2/dfu_application.zip"* ]] || false
 }
 
 # --- v8: app kinds per PLATFORM, shared Releases -------------------------------------------------------------------

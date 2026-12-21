@@ -1065,7 +1065,7 @@ scaffold_mk() {
   d="$R/new"
   scaffold "$d" --part desk:app-electron
   [ -f "$d/.github/workflows/release.yml" ]
-  grep -q 'app-electron.yml@v1.19' "$d/.github/workflows/release.yml"
+  grep -q 'app-electron.yml@v1.20' "$d/.github/workflows/release.yml"
   ! grep -q 'confirm: production' "$d/.github/workflows/release.yml"
   ! grep -q 'store:' "$d/.github/workflows/release.yml"
 }
@@ -1095,7 +1095,7 @@ scaffold_mk() {
   sa_setup
   d="$R/new"
   scaffold "$d" --part web:js
-  grep -q 'js.yml@v1.19' "$d/.github/workflows/checks.yml"
+  grep -q 'js.yml@v1.20' "$d/.github/workflows/checks.yml"
   ! grep -q 'SECRETS_DEPLOY_KEY' "$d/.github/workflows/checks.yml"
   ! grep -q 'deploy_staging' "$d/.github/workflows/checks.yml"
   ! grep -q 'confirm: production' "$d/.github/workflows/release.yml"
@@ -1151,7 +1151,7 @@ scaffold_mk() {
   sa_setup
   d="$R/new"
   scaffold "$d" --part web:js --part desk:app-electron
-  sed -i.bak '1s/v1\.19/v1.16/' "$d/make/kinds/js.mk"
+  sed -i.bak '1s/v1\.20/v1.16/' "$d/make/kinds/js.mk"
   rm -f "$d/make/kinds/js.mk.bak"
   run "$STD_SKILL_DIR/scripts/audit.sh" "$d"
   [ "$status" -eq 1 ]

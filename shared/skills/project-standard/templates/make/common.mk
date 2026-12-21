@@ -1,4 +1,4 @@
-# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # The stage commands, the same in every project. GNU make 3.81 compatible (macOS /usr/bin/make):
 # no .ONESHELL, .SHELLFLAGS, $(file), .RECIPEPREFIX, undefine, != or ::=.
@@ -359,12 +359,21 @@ std_sq = '$(subst ','\'',$(1))'
 #                          create or update the GitHub Release (its files; the unlinked store bundles stay in the build
 #                          folder for the workflow to upload as artifacts). No CONFIRM: it publishes to the project's
 #                          own repo, not to production. From a Mac it also updates the latest Release.
+#                          Both need ENV=production for a firmware part (1.20, STD_RELEASE_ENV_<kind> below).
 #   <part>-release-latest  (since v20) copy the part's published Release (VERSION= or the current version) into the
 #                          Release "latest", which holds the newest files of every part and carries GitHub's Latest
 #                          badge; the release workflow's latest job runs it after the part's jobs
 # FORCE counts only from the command line.
 std_force = $(if $(and $(filter command line,$(origin FORCE)),$(filter 1,$(FORCE))),--force)
 STD_BUMP_ARGS = $(if $(LEVEL),--level "$(LEVEL)") $(if $(filter command line,$(origin VERSION)),--version "$(VERSION)") $(std_force)
+# A kind whose release files are a build for an ENV (the firmware kinds) sets STD_RELEASE_ENV_<kind> to the ENVs it may
+# make them from: production (1.20). Its release-assets and github-release then refuse any other ENV before they build
+# or package anything, so a development build (ENV=local, the default, which a project may give a debug console) never
+# reaches a GitHub Release. A kind that does not set it (apps, boards, cloud) releases with any ENV, as before.
+# $(call std_release_env,part,kind,target): that refusal as shell text, nothing for a kind without the setting. The case
+# patterns carry both parentheses, for make's parser.
+std_release_env = $(if $(strip $(STD_RELEASE_ENV_$(2))),case "$(ENV)" in ($(subst $(space),|,$(strip $(STD_RELEASE_ENV_$(2))))) ;; \
+  (*) printf 'error %s: its release files are a build for ENV=%s and this is ENV=%s (ENV is local unless given: a development build): run make %s ENV=%s\n' "$(1)" "$(subst $(space), or ,$(strip $(STD_RELEASE_ENV_$(2))))" "$(ENV)" "$(1)-$(3)" "$(firstword $(STD_RELEASE_ENV_$(2)))" >&2; exit 1;; esac;)
 
 # Shell text for an assets helper (expanded when the recipe runs; `$$` for the shell, no `#`):
 # std_rel_begin part,kind,dir sets ver and out (an empty <dir>/release/<ver>) and defines
@@ -390,12 +399,13 @@ std_rel_end_plat = $(STD_RELEASE_ABS) sums --dir "$$out" --platform "$$plat"
 # The release workflow's release: gate (exit 3: another part's tag, nothing to do), assets, then the GitHub Release.
 # The unlinked files (*.aab, *-mapping.txt) stay in the build folder; release.sh create names each one on its
 # "unlinked:" line, and release.yml uploads them with actions/upload-artifact (retention 7 days).
-# A kind with no assets helper (the 4th argument empty) makes a Release with the notes only.
+# A kind with no assets helper (the 4th argument empty) makes a Release with the notes only. A firmware kind's ENV is
+# checked after the gate (another part's tag still does nothing) and before release-assets (std_release_env).
 std_github_release = set -euo pipefail; \
   ver=$$($(STD_RELEASE) version --part $(1) --kind $(2) --part-dir $(3)); \
   rc=0; $(STD_RELEASE) gate --part $(1) --version "$$ver" $(std_force) || rc=$$?; \
   if [ "$$rc" -eq 3 ]; then exit 0; elif [ "$$rc" -ne 0 ]; then exit "$$rc"; fi; \
-  $(if $(4),$(MAKE) --no-print-directory $(1)-release-assets;) \
+  $(if $(4),$(call std_release_env,$(1),$(2),github-release) $(MAKE) --no-print-directory $(1)-release-assets;) \
   $(STD_RELEASE) create --part $(1) --kind $(2) --project "$(PROJECT)" --version "$$ver" \
     $(if $(4),--dir "$(3)/release/$$ver",--notes-only) --part-dir $(3) --build-note-file "$(3)/release/$$ver.build-note"
 
@@ -409,7 +419,7 @@ $(call std_extra,$(1),release-latest,release,Copy the files of the $(1) Release 
 $(1)-bump:
 	@$$(STD_RELEASE) bump --part $(1) --kind $(2) --part-dir $(3) $$(STD_BUMP_ARGS)
 $(1)-release-assets:
-	@$(if $(4),$$(call std_refuse_unstarted,$(1),$(3),release) set -euo pipefail; $$(if $$(NOBUILD),,$(if $(5),$(MAKE) --no-print-directory $(addprefix $(1)-,$(5));)) $$(call $(4),$(1),$(3)),echo "$(1): no release files: its GitHub Release carries the CHANGELOG notes only")
+	@$(if $(4),$$(call std_refuse_unstarted,$(1),$(3),release) set -euo pipefail; $$(call std_release_env,$(1),$(2),release-assets) $$(if $$(NOBUILD),,$(if $(5),$(MAKE) --no-print-directory $(addprefix $(1)-,$(5));)) $$(call $(4),$(1),$(3)),echo "$(1): no release files: its GitHub Release carries the CHANGELOG notes only")
 $(1)-github-release:
 	@$$(call std_github_release,$(1),$(2),$(3),$(4))
 $(1)-release-latest:

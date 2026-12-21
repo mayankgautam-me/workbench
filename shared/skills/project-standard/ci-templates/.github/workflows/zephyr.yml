@@ -1,7 +1,8 @@
-# project-standard ci-templates v1.19: zephyr (Zephyr / nRF Connect SDK firmware, west, sysbuild, MCUboot).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.19.
+# project-standard ci-templates v1.20: zephyr (Zephyr / nRF Connect SDK firmware, west, sysbuild, MCUboot).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.20.
 # build: ENV=production when the run releases (run_release, or confirm production), else local, so the image has that
-# ENV's <part>_ENV_DEFINES (1.8); a release or publish of a build made for other defines (its std-env stamp) refuses.
+# ENV's <part>_ENV_DEFINES (1.8); a release or publish of a build made for other defines, or for another ENV (1.20),
+# refuses (its std-env stamp). github-release runs with ENV=production: it refuses any other ENV (1.20).
 #
 # check: MCUboot's development key, no secrets. build: signs with the MCUboot key from the secrets repo.
 # release (run_release, tags): the build's signed image, NOBUILD=1, no rebuild and no key.
@@ -412,7 +413,7 @@ jobs:
       - name: Make the GitHub Release files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: make "$PART-github-release" NOBUILD=1
+        run: make "$PART-github-release" ENV=production NOBUILD=1
 
   publish:
     if: ${{ inputs.confirm == 'production' && !failure() && !cancelled() }}

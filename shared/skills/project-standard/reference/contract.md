@@ -178,7 +178,12 @@ shell words: what a shell, shlex and CMake's `UNIX_COMMAND` split back into whol
 list); the value reaches the shell as one single-quoted word (`'` escaped by `subst`), and the quote escaping is done by
 awk `split`, not `gsub`, whose backslash handling differs between BSD awk and gawk. Every compile of a kind runs
 `std_fw_env_fresh` before (wipe the build folder when its `std-env` stamp records other defines) and
-`std_fw_env_stamp` after; flash and release run `std_fw_env_check` (refuse a build made for other defines).
+`std_fw_env_stamp` after; flash and release run `std_fw_env_check` (refuse a build made for other defines and, since
+1.20, one whose stamp names another `ENV`: `$$oldenv` against `$(ENV)`, after the record check, so a local build is never
+shipped as production when the two have the same defines). `std_fw_env_fresh` also wipes a build whose stamp names
+another `ENV` (1.20). `std_fw_assets_check,part,build-dir` (1.20) is what a kind's release-assets helper calls before
+`std_rel_begin`: the folder's lock, a `std-env.sha256` record required, then `std_fw_env_check` without an image
+(circuitpython, which stamps nothing, does not call it; pio calls it for each env's folder).
 
 Help groups, in this order: `setup`, `dev`, `test`, `cloudflare`, `laravel-cloud`, `secrets`, `deploy`, `ci`,
 `firmware`, `hardware`, `app`, `release`, `project` (local.mk). A part's targets go in its group by
@@ -466,6 +471,12 @@ when the helper builds itself). The assets helper is shell text expanded when th
 emptied; defines `put FILE [NAME]`, `need`, `opt`, `zipdir DIR NAME`) and ends with `$(std_rel_end)` (writes
 `SHA256SUMS`). `<dir>/release/` is in the project's `.gitignore` per part (scaffold) and the audit warns about
 tracked files in it. `FORCE` and `VERSION` count only from the command line (`$(origin ...)`).
+A kind whose release files are a build for an `ENV` sets `STD_RELEASE_ENV_<kind> := production` at the top of its file,
+outside the template (1.20; every firmware kind does). `std_release_env,part,kind,target` turns it into a `case` that
+refuses any other `ENV` (exit 1, before the pre-steps); release-assets runs it after `std_refuse_unstarted`, and
+`std_github_release` after the gate (another part's tag still exits 0) and before release-assets. A kind without the
+setting gets nothing, so app, board, cloud and package kinds release with any `ENV`. Text inside `$(if ...)` has no
+comma and balanced parentheses (`case` patterns written `(production)`, `(*)`).
 
 ```
 release.sh version --part P --kind K [--part-dir D]     the version from the kind's source (error when none)

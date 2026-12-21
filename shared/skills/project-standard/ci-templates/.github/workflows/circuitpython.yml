@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.19: circuitpython (CircuitPython image; the build runs on the runner's Docker, no DinD).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/circuitpython.yml@v1.19.
+# project-standard ci-templates v1.20: circuitpython (CircuitPython image; the build runs on the runner's Docker, no DinD).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/circuitpython.yml@v1.20.
 
 on:
   workflow_call:
@@ -229,7 +229,7 @@ jobs:
       - name: Make the GitHub Release files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: make "$PART-github-release" NOBUILD=1
+        run: make "$PART-github-release" ENV=production NOBUILD=1
 
   publish:
     if: ${{ inputs.confirm == 'production' && !failure() && !cancelled() }}

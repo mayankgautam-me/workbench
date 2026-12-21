@@ -43,8 +43,8 @@ version source and the release files of each kind):
 | Target | What it does |
 |---|---|
 | bump `LEVEL=patch\\|minor\\|major` or `VERSION=x.y.z` | Sets the version in the kind's own source, moves the CHANGELOG's Unreleased notes under it, commits those files and tags `<part>-v<version>` (annotated); prints the push command, never pushes. An empty Unreleased refuses (`FORCE=1` goes on). Root `make bump PART=<part>` |
-| release-assets *extra* | Builds (unless `NOBUILD=1`), then copies the kind's release files into `<dir>/release/<version>/` with `SHA256SUMS` (`release.sh`); app kinds build the files of `PLATFORM` (default: this machine) and write `SHA256SUMS-<platform>` (since v8, `standard.md` 4.12) |
-| github-release | In the release job of the tag `<part>-v<version>` (`release.yml`): release-assets, then create or update the GitHub Release `<part> <version>` with the CHANGELOG section and every file attached (`gh`). Nothing on another part's tag; refuses outside a tag run unless `FORCE=1` on a Mac. No `CONFIRM` |
+| release-assets *extra* | Builds (unless `NOBUILD=1`), then copies the kind's release files into `<dir>/release/<version>/` with `SHA256SUMS` (`release.sh`); app kinds build the files of `PLATFORM` (default: this machine) and write `SHA256SUMS-<platform>` (since v8, `standard.md` 4.12). A firmware part needs `ENV=production` (any other is refused, 1.20) and checks the build it packages (`standard.md` 4.9) |
+| github-release | In the release job of the tag `<part>-v<version>` (`release.yml`): release-assets, then create or update the GitHub Release `<part> <version>` with the CHANGELOG section and every file attached (`gh`). Nothing on another part's tag; refuses outside a tag run unless `FORCE=1` on a Mac. A firmware part needs `ENV=production` (1.20; the workflows pass it). No `CONFIRM` |
 
 
 ## Firmware
@@ -55,8 +55,11 @@ Per-environment defines (1.8), every kind that compiles C (zephyr, espidf, pio, 
 defines). Each kind's way in: espidf idf.py `-D STD_ENV_DEFINES=<list>` plus the `CMakeLists.txt` block, pio
 `PLATFORMIO_BUILD_FLAGS`, zephyr `<APP>_EXTRA_CPPFLAGS` (`EXTRA_CPPFLAGS` without sysbuild), arm-gcc `CFLAGS` /
 `CXXFLAGS` (CMake) or `STD_ENV_CFLAGS` (its Makefile adds `CFLAGS += $(STD_ENV_CFLAGS)`), silabs appended to `CC` /
-`CXX`. The build writes `std-env` (the env and its defines) into its build folder: a build for other defines is
-made again from scratch, and `flash` / `release` with `NOBUILD=1` refuse one (`standard.md` 4.9).
+`CXX`. The build writes `std-env` (the env and its defines) into its build folder: a build for other defines, or
+for another env (1.20; pio excepted), is made again from scratch, and `flash` / `release` / `release-assets` with
+`NOBUILD=1` refuse one, by its defines or by the env its stamp names (1.20: a local build is never shipped as
+production, even with the same defines; `standard.md` 4.9). A firmware part's `release-assets` and `github-release`
+take only `ENV=production` (1.20).
 
 One run per build folder (1.12): build, flash and release hold a lock on the build folder (a second run waits
 `STD_FW_LOCK_WAIT=10` seconds, then stops naming the other run's pid; the lock of a run that was killed is taken

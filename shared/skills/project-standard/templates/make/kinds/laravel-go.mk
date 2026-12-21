@@ -1,4 +1,4 @@
-# project-standard v1.19 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind laravel-go: a Laravel Go application (go.mod requires go.laravel.com) with its services in Docker for development and
 # tests, deployed to Laravel Cloud (since 1.17). A plain Go service or CLI is the kind go.

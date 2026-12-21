@@ -1092,7 +1092,7 @@ import sys, yaml
 checks = yaml.safe_load(open(sys.argv[1]))
 release = yaml.safe_load(open(sys.argv[2]))
 job = checks["jobs"]["app"]
-assert job["uses"].endswith("/laravel-go.yml@v1.19"), job["uses"]
+assert job["uses"].endswith("/laravel-go.yml@v1.20"), job["uses"]
 w = job["with"]
 assert w["production_only"] is False
 assert "github.ref == 'refs/heads/main'" in w["deploy_staging"] and "push" in w["deploy_staging"]
