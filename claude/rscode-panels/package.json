@@ -2,7 +2,7 @@
   "name": "claude-panels",
   "displayName": "Claude Panels",
   "description": "The Claude Code mods' project map as an RSCode editor tab, their usage figures in its status bar, and a button for a new Claude session in a tab.",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "publisher": "workbench",
   "license": "MIT",
   "private": true,
@@ -37,8 +37,7 @@
       {
         "command": "workbenchPanels.newClaudeSession",
         "title": "New Claude Session",
-        "category": "Claude",
-        "icon": "media/claude-new.svg"
+        "category": "Claude"
       }
     ],
     "keybindings": [
@@ -47,14 +46,6 @@
         "key": "ctrl+k shift+m",
         "mac": "cmd+k shift+m"
       }
-    ],
-    "menus": {
-      "editor/title": [
-        {
-          "command": "workbenchPanels.newClaudeSession",
-          "group": "navigation@-100"
-        }
-      ]
-    }
+    ]
   }
 }

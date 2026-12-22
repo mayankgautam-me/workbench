@@ -1,4 +1,4 @@
-// A new Claude Code session as an editor tab: a button in the tab bar and one in the status bar.
+// A new Claude Code session as an editor tab, from a button in the status bar.
 // Claude Code's own command does the work; without that extension the buttons say so.
 
 import * as vscode from 'vscode'

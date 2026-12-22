@@ -58,3 +58,13 @@ test('the plan\'s areas, with their files, and the drawing made from them', () =
   expect(drawn.source).not.toContain('style=')
   expect(drawn.cards.map(c => c.path).sort()).toEqual(['(unplanned)', 'api', 'web'])
 })
+
+test('Claude Code\'s tab-bar button leaves its manifest, and nothing else does', () => {
+  const { withoutTitleButton } = require('../src/core/claudeManifest.ts')
+  const menu = [{ command: 'claude-vscode.acceptProposedDiff', when: 'x' }, { command: 'claude-vscode.editor.openLast', when: '!config.claudeCode.useTerminal', group: 'navigation' }]
+  const out = JSON.parse(withoutTitleButton(JSON.stringify({ name: 'claude-code', contributes: { menus: { 'editor/title': menu, 'view/title': [{ command: 'claude-vscode.editor.openLast' }] } } })))
+  expect(out.contributes.menus['editor/title']).toEqual([menu[0]])
+  expect(out.contributes.menus['view/title']).toHaveLength(1)
+  expect(withoutTitleButton(JSON.stringify(out))).toBeNull()
+  expect(withoutTitleButton('{"contributes":{}}')).toBeNull()
+})
