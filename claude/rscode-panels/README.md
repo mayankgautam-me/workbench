@@ -9,8 +9,12 @@ places of their own in the editor. A mod can draw only inside Claude's panel, wh
   the folder has a `PLAN.md` with components. Press a card to unfold its tasks, twice to open it
   in `PLAN.md`. With a Claude session running it shows who is working where.
 - **Status bar**, at the right: `CTX`, `5H`, `WEEK` and the session's cost, amber from 70% and red
-  from 90%, and `A 2  T 1` while agents or background tasks run. Hover for the details; right-click
-  the bar to hide any of them. Without a session only the two plan limits stay, as last read.
+  from 90%, and `A 2  T 1` while agents or background tasks run. Hovering any of them shows one
+  card: a bar and the numbers for context, each plan limit with when it resets, the cost, the last
+  turn, and the agents and tasks running. Right-click the bar to hide any of them. Without a session only the two plan limits stay, as last read.
+- **Status bar layout**: at the left the branch │ problems │ `+ Claude` and `Map` │ other extensions;
+  at the right the session colour │ the figures and cost │ everything else. The dim bars are items of
+  their own, hidden like any other; the positions are `PLACE` in `src/core/status.ts`.
 - **New Claude session**, a tab: `+ Claude` at the left of the status bar opens Claude Code's `Open in New Tab`. Each press is
   one more session, among the file tabs. Claude Code's own ✳ button at the right of the tab bar is taken out
   of its manifest when RSCode starts (RSCode cannot hide toolbar buttons); after a Claude update that

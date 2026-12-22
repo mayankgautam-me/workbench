@@ -224,6 +224,9 @@ needs: [agent-map, git-graph, status-band]
 - [x] Claude in editor tabs among the files, not the secondary side bar; a button for a new session in the status bar {#rscode-claude-tabs}
 - [x] Claude Code's own ✳ editor-title button taken out of its manifest by rscode-panels at start, again after each Claude update {#rscode-hide-claude-title}
 - [ ] Empty windows open a Projects tab: recent folders and the clone folder's repos, filter as you type, Enter opens; RSCode's own recents are not open to extensions; built, tested and drawn in WebKit, waits on a look in RSCode {#rscode-projects}
+- [x] Status bar laid out: left branch │ problems │ + Claude, Map │ other extensions; right session colour │ usage and cost │ others, with dim separators {#rscode-statusbar}
+- [x] Hovering any Claude figure in the status bar shows one detailed usage card: context, 5-hour and weekly limits with bars and reset times, cost, last turn, agents and tasks {#rscode-usage-hover}
+- [x] The usage card opens on click instead of hover: a list at the top with each figure, its bar and details; tried, and put back to the hover card on request {#rscode-usage-click}
 - [x] RSCode settings reworked: grouped, explained, saner editing, files and git defaults {#rscode-config}
 
 ## Project standard {#project-standard}

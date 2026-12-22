@@ -44,6 +44,7 @@ mock.module('vscode', () => ({
   ViewColumn: { Active: -1 }, StatusBarAlignment: { Left: 1, Right: 2 },
   RelativePattern: class { constructor(readonly baseUri: Uri, readonly pattern: string) {} },
   MarkdownString: class { constructor(readonly value: string) {} },
+  ThemeColor: class { constructor(readonly id: string) {} },
   commands: {
     executeCommand: (id: string) => { ran.push(id); return Promise.resolve() },
     getCommands: () => Promise.resolve(known),
@@ -104,13 +105,15 @@ test('the status bar: the button, and the live session\'s figures', async () => 
   const bar = new StatusBar(store)
   bar.update()
   const on = () => items.filter(i => i.isShown).map(i => i.text)
-  expect(on()).toEqual(['$(project) Map'])
+  // The three bars at the left always show; the right's only with figures, and not after a colour that is not there.
+  expect(on()).toEqual(['$(project) Map', '│', '│', '│'])
   writeFileSync(join(base, 'data', 's.band.json'), JSON.stringify({ v: 1, sessionId: 's', root, at: Date.now(), tint: null, usage: { pct: 93, tokens: 1, window: 2, usd: 1.5, limits: [] }, last: null, agents: [], tasks: [] }))
   store.scan()
   bar.update()
-  expect(on()).toEqual(['CTX 93%', '$1.50', '$(project) Map'])
+  expect(on()).toEqual(['CTX 93%', '$1.50', '$(project) Map', '│', '│', '│', '│'])
   bar.update(Date.now() + 61_000)
-  expect(on()).toEqual(['$(project) Map'])
+  expect(on()).toEqual(['$(project) Map', '│', '│', '│'])
+  bar.dispose()
 })
 
 test('the new Claude session button: a status bar item, and Claude Code\'s own command', async () => {

@@ -3,6 +3,8 @@
 
 import * as vscode from 'vscode'
 
+import { PLACE } from '../core/status.ts'
+
 export const NEW_SESSION = 'workbenchPanels.newClaudeSession'
 const CLAUDE_COMMAND = 'claude-vscode.editor.open'
 
@@ -17,8 +19,8 @@ export class ClaudeButton implements vscode.Disposable {
 
   constructor() {
     this.command = vscode.commands.registerCommand(NEW_SESSION, newSession)
-    // Just after the project map's button (9999).
-    this.item = vscode.window.createStatusBarItem('workbenchPanels.newClaude', vscode.StatusBarAlignment.Left, 9998)
+    // After the problems, just before the project map's button.
+    this.item = vscode.window.createStatusBarItem('workbenchPanels.newClaude', vscode.StatusBarAlignment.Left, PLACE.newClaude)
     Object.assign(this.item, { name: 'Claude: New Session', text: '$(add) Claude', command: NEW_SESSION, tooltip: 'Open a new Claude Code session in a tab (Cmd+Shift+Esc)' })
     this.item.show()
   }

@@ -14,7 +14,11 @@ test('the figures, their colours and their tooltips', () => {
   const items = statusItems(session({}), null, NOW)
   expect(items.map(i => [i.id, i.text, i.color])).toEqual([['session', '$(circle-filled)', '#73daca'], ['context', 'CTX 8%', null], ['fiveHour', '5H 72%', AMBER], ['week', 'WEEK 91%', RED], ['cost', '$0.42', null]])
   expect(items[1]?.tooltip).toContain('16k of 200k tokens')
-  expect(items[1]?.tooltip).toContain('last turn 1m15s, 3 tools, 1 edit')
+  expect(items[1]?.tooltip).toContain('Last turn 1m15s, 3 tools, 1 edit')
+  // One card for all of them, the figures lined up in a block with a bar each.
+  expect(new Set(items.map(i => i.tooltip)).size).toBe(1)
+  expect(items[1]?.tooltip).toContain('Weekly limit   ▰▰▰▰▰▰▰▰▰▱     91%   reset time unknown')
+  expect(items[1]?.tooltip).toContain('Session cost                $0.42')
   expect(items[2]?.tooltip).toContain('resets in 2h 14m')
 })
 
