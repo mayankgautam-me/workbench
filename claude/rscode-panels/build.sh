@@ -7,7 +7,10 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd -- "$here"
 
 bun=$(command -v bun || true)
-[[ -n $bun ]] || bun=/Applications/RSCode.app/Contents/MacOS/bun
+# RSCode 1.151.0.4 moved its bun from MacOS/ to Resources/.
+for b in /Applications/RSCode.app/Contents/Resources/bun /Applications/RSCode.app/Contents/MacOS/bun; do
+  [[ -n $bun ]] || { [[ -x $b ]] && bun=$b; }
+done
 [[ -x $bun ]] || { echo "build.sh: bun not found (PATH, or RSCode in /Applications)" >&2; exit 1; }
 
 rm -rf dist

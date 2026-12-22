@@ -1,16 +1,25 @@
 {
   "name": "claude-panels",
   "displayName": "Claude Panels",
-  "description": "The Claude Code mods' project map as an RSCode editor tab, and their usage figures in its status bar.",
-  "version": "0.2.1",
+  "description": "The Claude Code mods' project map as an RSCode editor tab, their usage figures in its status bar, and a button for a new Claude session in a tab.",
+  "version": "0.3.0",
   "publisher": "workbench",
   "license": "MIT",
   "private": true,
-  "engines": { "vscode": "^1.94.0" },
-  "categories": ["Other"],
+  "engines": {
+    "vscode": "^1.94.0"
+  },
+  "categories": [
+    "Other"
+  ],
   "main": "./dist/extension.js",
-  "extensionKind": ["workspace"],
-  "activationEvents": ["onStartupFinished", "onWebviewPanel:workbenchPanels.map"],
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:workbenchPanels.map"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
@@ -20,10 +29,32 @@
   },
   "contributes": {
     "commands": [
-      { "command": "workbenchPanels.openMap", "title": "Open Project Map", "category": "Claude" }
+      {
+        "command": "workbenchPanels.openMap",
+        "title": "Open Project Map",
+        "category": "Claude"
+      },
+      {
+        "command": "workbenchPanels.newClaudeSession",
+        "title": "New Claude Session",
+        "category": "Claude",
+        "icon": "media/claude-new.svg"
+      }
     ],
     "keybindings": [
-      { "command": "workbenchPanels.openMap", "key": "ctrl+k shift+m", "mac": "cmd+k shift+m" }
-    ]
+      {
+        "command": "workbenchPanels.openMap",
+        "key": "ctrl+k shift+m",
+        "mac": "cmd+k shift+m"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "workbenchPanels.newClaudeSession",
+          "group": "navigation@-100"
+        }
+      ]
+    }
   }
 }

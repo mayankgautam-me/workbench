@@ -1,26 +1,41 @@
 // RSCode settings, linked from ~/.rscode/User/settings.json (bootstrap.sh home).
-// Code on the left, Claude on the right, everything else a key away:
-//   Cmd+B files   Cmd+J terminal   Cmd+Opt+B Claude panel   Cmd+Esc code <-> Claude
+// Files on the left; code and Claude sessions share the editor as tabs; everything else a key away:
+//   Cmd+B files   Cmd+J terminal   Cmd+Shift+Esc new Claude tab   Cmd+Esc code <-> Claude
 //   Cmd+P open a file   Cmd+Shift+P commands   Cmd+Shift+F search   Ctrl+Shift+G git
+//   Cmd+\ split the editor (a session beside code)   Cmd+K Shift+M project map
 {
-  // Look
-  "workbench.colorTheme": "Vesper",
+  // ── Look: follows macOS light and dark ──────────────────────────────────────────────────
+  "window.autoDetectColorScheme": true,
+  "workbench.preferredDarkColorTheme": "GitHub Dark Default",
+  "workbench.preferredLightColorTheme": "GitHub Light Default",
+  "workbench.colorTheme": "GitHub Dark Default",
   "workbench.iconTheme": "symbols",
-  // Vesper, the panels outlined on a black backdrop. window.density.layout "compact" (below) sets them flush;
-  // without it RSCode leaves a 4px gap between them.
+  // Each panel an outlined card on a backdrop a shade darker than it.
   "workbench.colorCustomizations": {
-    "[Vesper]": {
-      "modernUI.shellBackground": "#000000",
-      "modernUI.inactiveShellBackground": "#000000",
-      "titleBar.activeBackground": "#000000",
-      "titleBar.inactiveBackground": "#000000",
-      "statusBar.background": "#000000",
-      "surface.border": "#343434"
+    "[GitHub Dark Default]": {
+      "modernUI.shellBackground": "#010409",
+      "modernUI.inactiveShellBackground": "#010409",
+      "titleBar.activeBackground": "#010409",
+      "titleBar.inactiveBackground": "#010409",
+      "statusBar.background": "#010409",
+      "activityBar.background": "#0d1117",
+      "sideBar.background": "#0d1117",
+      "editorGroupHeader.tabsBackground": "#0d1117",
+      "tab.inactiveBackground": "#0d1117",
+      "surface.border": "#3d444d"
+    },
+    "[GitHub Light Default]": {
+      "modernUI.shellBackground": "#eff2f5",
+      "modernUI.inactiveShellBackground": "#eff2f5",
+      "titleBar.activeBackground": "#eff2f5",
+      "titleBar.inactiveBackground": "#eff2f5",
+      "statusBar.background": "#eff2f5",
+      "activityBar.background": "#ffffff",
+      "sideBar.background": "#ffffff",
+      "editorGroupHeader.tabsBackground": "#ffffff",
+      "tab.inactiveBackground": "#ffffff",
+      "surface.border": "#d1d9e0"
     }
-  },
-  // Vesper's comments are see-through grey, which RSCode draws at full strength.
-  "editor.tokenColorCustomizations": {
-    "[Vesper]": { "comments": "#6b6b6b" }
   },
   "editor.fontFamily": "'Maple Mono NF', Menlo, monospace",
   "editor.fontLigatures": true,
@@ -28,30 +43,60 @@
   "editor.lineHeight": 1.6,
   "terminal.integrated.fontFamily": "'Maple Mono NF'",
   "terminal.integrated.fontSize": 13,
+  "terminal.integrated.lineHeight": 1.2,
 
-  // Layout
-  "workbench.startupEditor": "none",
+  // ── Layout ──────────────────────────────────────────────────────────────────────────────
+  "window.density.layout": "compact",          // panels flush; remove for a 4px gap between them
+  "workbench.activityBar.location": "top",
   "workbench.sideBar.location": "left",
-  "workbench.secondarySideBar.defaultVisibility": "visible",
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "workbench.startupEditor": "none",
   "workbench.layoutControl.enabled": false,
   "window.commandCenter": false,
   "workbench.tips.enabled": false,
   "workbench.editor.empty.hint": "hidden",
   "workbench.editor.limit.enabled": true,
-  "workbench.editor.limit.value": 8,
+  "workbench.editor.limit.value": 10,
+  "workbench.editor.limit.excludeDirty": true,  // never close a tab with unsaved changes
+  "workbench.editor.highlightModifiedTabs": true,
+  "workbench.editor.revealIfOpen": true,         // Cmd+P to an open file goes to its tab
+  "window.restoreWindows": "all",
   "breadcrumbs.enabled": false,
 
-  // Editor
+  // ── Editing ─────────────────────────────────────────────────────────────────────────────
   "editor.minimap.enabled": false,
   "editor.stickyScroll.enabled": false,
   "editor.overviewRulerBorder": false,
   "editor.hideCursorInOverviewRuler": true,
   "editor.renderLineHighlight": "line",
   "editor.scrollBeyondLastLine": false,
-  "explorer.compactFolders": false,
-  "files.autoSave": "onFocusChange",
+  "editor.cursorBlinking": "solid",
+  "editor.guides.bracketPairs": "active",
+  "editor.renderWhitespace": "trailing",
+  "editor.linkedEditing": true,                  // rename an HTML or JSX tag's pair with it
+  "editor.wordWrap": "off",
+  "diffEditor.ignoreTrimWhitespace": false,
+  "diffEditor.renderSideBySide": true,
 
-  // Fast: no animation, and no watching or searching of build output
+  // ── Files ───────────────────────────────────────────────────────────────────────────────
+  "files.autoSave": "onFocusChange",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+  "files.trimFinalNewlines": true,
+  "[markdown]": { "editor.wordWrap": "on", "files.trimTrailingWhitespace": false },  // two spaces are a line break
+  "files.exclude": { "**/.DS_Store": true },
+  "explorer.compactFolders": false,
+  "explorer.confirmDragAndDrop": false,
+  "explorer.autoReveal": true,
+
+  // ── Git ─────────────────────────────────────────────────────────────────────────────────
+  "git.autofetch": true,
+  "git.confirmSync": false,
+  "git.openRepositoryInParentFolders": "always",
+  "git.pruneOnFetch": true,
+  "scm.diffDecorationsGutterWidth": 2,
+
+  // ── Fast: no animation, and no watching or searching of build output ───────────────────
   "workbench.reduceMotion": "on",
   "editor.smoothScrolling": false,
   "editor.accessibilitySupport": "off",   // "auto" if you use VoiceOver
@@ -61,6 +106,7 @@
     "**/node_modules/**": true,
     "**/target/**": true,
     "**/build/**": true,
+    "**/dist/**": true,
     "**/.dart_tool/**": true,
     "**/.venv/**": true
   },
@@ -68,17 +114,20 @@
     "**/node_modules": true,
     "**/target": true,
     "**/build": true,
+    "**/dist": true,
     "**/.dart_tool": true,
-    "**/.venv": true
+    "**/.venv": true,
+    "**/*.lock": true
   },
 
-  // Claude Code: instructions, skills, hooks and permissions come from ~/.claude
+  // ── Claude Code: instructions, skills, hooks and permissions come from ~/.claude ────────
+  // Sessions are editor tabs among the files (the tab bar's "New Claude Session" button,
+  // or Cmd+Shift+Esc, opens another); the Sessions view in the activity bar lists them all.
   "claudeCode.newLook": true,
-  "claudeCode.preferredLocation": "sidebar",
+  "claudeCode.preferredLocation": "panel",
+  "claudeCode.lockEditorGroups": false,
+  "claudeCode.openSessionsInActiveGroup": true,
   "claudeCode.hideOnboarding": true,
   "claudeCode.contextUsageThreshold": 0,
-  "git.confirmSync": false,
-  "git.autofetch": true,
-  "workbench.activityBar.location": "top",
-  "window.density.layout": "compact"
+  "claudeCode.transcriptWidth": "medium"
 }

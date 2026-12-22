@@ -220,6 +220,9 @@ needs: [agent-map, git-graph, status-band]
 - [x] No git graph of our own in RSCode, where the Git Graph extension (mhutchie.git-graph) does that job: tab, button, key and the mod's panel there removed {#panels-no-graph}
 - [x] RSCode's look: Tokyo Night tuned (one background, no pane borders, brighter side bar, tab and status text), Symbols file icons {#rscode-look}
 - [x] RSCode's look: Vesper instead of Tokyo Night, panels as bordered cards on a black backdrop, project map cards in the theme's greys {#rscode-vesper}
+- [ ] RSCode follows the system: GitHub Dark and Light Default, bordered panels in both, Claude off the side bars; waits on a look in the window {#rscode-light}
+- [ ] Claude in editor tabs among the files, not the secondary side bar; a button for a new session in the tab bar and status bar; built and tested, waits on a look in the window {#rscode-claude-tabs}
+- [x] RSCode settings reworked: grouped, explained, saner editing, files and git defaults {#rscode-config}
 
 ## Project standard {#project-standard}
 tech: skill, make fragments for GNU make 3.81+, bash, sops + age (Secure Enclave), GitHub reusable workflows (ci-templates)

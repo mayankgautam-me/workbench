@@ -11,6 +11,9 @@ places of their own in the editor. A mod can draw only inside Claude's panel, wh
 - **Status bar**, at the right: `CTX`, `5H`, `WEEK` and the session's cost, amber from 70% and red
   from 90%, and `A 2  T 1` while agents or background tasks run. Hover for the details; right-click
   the bar to hide any of them. Without a session only the two plan limits stay, as last read.
+- **New Claude session**, a tab: the Claude button with a plus at the right of the tab bar, or
+  `+ Claude` at the left of the status bar, opens Claude Code's `Open in New Tab`. Each press is
+  one more session, among the file tabs.
 
 The command is `Claude: Open Project Map`; in Claude, `/map` opens the same tab. `Cmd+K M` is the
 editor's own (change language), so the map has Shift.
@@ -29,7 +32,7 @@ Then run `Developer: Reload Window`. `bootstrap.sh rscode` does both commands. T
 `bun`, from PATH or the one inside RSCode, and no network.
 
 ```bash
-cd ~/.workbench/claude/rscode-panels && /Applications/RSCode.app/Contents/MacOS/bun test
+cd ~/.workbench/claude/rscode-panels && /Applications/RSCode.app/Contents/Resources/bun test
 shellcheck build.sh
 ```
 

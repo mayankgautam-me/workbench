@@ -35,13 +35,20 @@ const makePanel = () => {
 }
 let panel = makePanel()
 let panels = 0
+const ran: string[] = []
+let known: string[] = []
+const registered = new Map<string, () => unknown>()
 const items: { id: string; text: string; isShown: boolean; color?: string; show(): void; hide(): void; dispose(): void }[] = []
 mock.module('vscode', () => ({
   Uri,
   ViewColumn: { Active: -1 }, StatusBarAlignment: { Left: 1, Right: 2 },
   RelativePattern: class { constructor(readonly baseUri: Uri, readonly pattern: string) {} },
   MarkdownString: class { constructor(readonly value: string) {} },
-  commands: { executeCommand: () => Promise.resolve() },
+  commands: {
+    executeCommand: (id: string) => { ran.push(id); return Promise.resolve() },
+    getCommands: () => Promise.resolve(known),
+    registerCommand: (id: string, f: () => unknown) => { registered.set(id, f); return none },
+  },
   workspace: {
     workspaceFolders: [{ uri: Uri.file(root), name: 'repo', index: 0 }], getWorkspaceFolder: () => undefined,
     registerTextDocumentContentProvider: () => none,
@@ -104,4 +111,21 @@ test('the status bar: the button, and the live session\'s figures', async () => 
   expect(on()).toEqual(['CTX 93%', '$1.50', '$(project) Map'])
   bar.update(Date.now() + 61_000)
   expect(on()).toEqual(['$(project) Map'])
+})
+
+test('the new Claude session button: a status bar item, and Claude Code\'s own command', async () => {
+  const { ClaudeButton, NEW_SESSION } = await import('../src/host/claudeButton.ts')
+  const button = new ClaudeButton()
+  const item = items.find(i => i.id === 'workbenchPanels.newClaude')
+  expect(item?.isShown).toBe(true)
+  expect(item?.text).toBe('$(add) Claude')
+  const press = registered.get(NEW_SESSION)
+  known = []
+  await press?.()
+  expect(ran).not.toContain('claude-vscode.editor.open')
+  expect(shown.at(-1)).toContain('Claude Code is not installed')
+  known = ['claude-vscode.editor.open']
+  await press?.()
+  expect(ran).toContain('claude-vscode.editor.open')
+  button.dispose()
 })

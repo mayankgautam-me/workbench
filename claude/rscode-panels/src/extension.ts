@@ -1,4 +1,5 @@
-// Gives the Claude Code mods' project map and usage figures their own places in RSCode.
+// Gives the Claude Code mods' project map and usage figures their own places in RSCode, and a
+// button for a new Claude session in a tab.
 
 import * as vscode from 'vscode'
 
@@ -6,6 +7,7 @@ import { DATA_DIR, SessionStore, isOpenWanted } from './core/sessions.ts'
 import { folders } from './host/common.ts'
 import { MAP_TYPE, MapTab } from './host/mapTab.ts'
 import { StatusBar } from './host/statusBar.ts'
+import { ClaudeButton } from './host/claudeButton.ts'
 
 export function activate(context: vscode.ExtensionContext) {
   const store = new SessionStore(DATA_DIR, () => update())
@@ -23,7 +25,7 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   context.subscriptions.push(
-    store, map, status,
+    store, map, status, new ClaudeButton(),
     vscode.commands.registerCommand('workbenchPanels.openMap', () => map.open()),
     vscode.window.registerWebviewPanelSerializer(MAP_TYPE, { deserializeWebviewPanel: async panel => map.attach(panel) }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => update()),
