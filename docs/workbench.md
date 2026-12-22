@@ -45,10 +45,10 @@ this repo (`claude-code-setup`), whose Claude files become one part of it. Agree
   shellcheck bats-core mas. Everything else comes from each project's `make setup`.
 - Taps: sozercan/repo, for Kaset. inequitas/tap dropped (performance-monitor not kept);
   agentasticai/tap removed.
-- Casks: font-maple-mono-nf kicad freecad claude claude-code codex rscode kaset segger-jlink orbstack
+- Casks: font-maple-mono-nf kicad freecad claude claude-code@latest codex rscode kaset segger-jlink orbstack
   domzilla-caffeine. (Caffeine is Dominic Rodemer's app, the `domzilla-caffeine` cask; the `caffeine` cask is a different, older app.)
 - App Store (mas): Xcode, Telegram, WhatsApp, CleanMyMac, Grammarly for Safari.
-- Claude Code CLI: Homebrew cask `claude-code`, installed by `bootstrap.sh apps` or `bootstrap.sh claude`.
+- Claude Code CLI: Homebrew cask `claude-code@latest`, installed by `bootstrap.sh apps` or `bootstrap.sh claude`.
 - Left out: glab, gitlab-ci-local, rust (rustup is not kept either), Sourcetree, VS Code,
   Chrome, Parallels, Ledger Wallet, NotchNook Pro, and the other formulas and casks of today.
   `bootstrap.sh check` lists installed leaves that are not in the Brewfile; nothing is uninstalled.

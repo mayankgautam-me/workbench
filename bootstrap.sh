@@ -215,8 +215,8 @@ step_agents() {
 
 ensure_claude_cli() {
   ensure_homebrew
-  if ! brew list --cask claude-code >/dev/null 2>&1; then
-    brew install --cask claude-code
+  if ! brew list --cask claude-code@latest >/dev/null 2>&1; then
+    brew install --cask claude-code@latest
   fi
   local cli="$(brew --prefix)/bin/claude" legacy="$HOME/.local/bin/claude"
   [[ -x $cli ]] || { say "  Homebrew Claude CLI is missing: $cli"; return 1; }
@@ -367,7 +367,7 @@ step_check() {
   # macOS
   out=$(bash "$repo/macos/defaults.sh" --check 2>&1) || issues+=("$out")
   # Claude
-  if command -v brew >/dev/null && brew list --cask claude-code >/dev/null 2>&1; then
+  if command -v brew >/dev/null && brew list --cask claude-code@latest >/dev/null 2>&1; then
     local brew_claude="$(brew --prefix)/bin/claude"
     [[ -x $brew_claude && "$(command -v claude || true)" == "$brew_claude" ]] || issues+=("Homebrew Claude CLI missing or shadowed: run bootstrap.sh claude")
   else

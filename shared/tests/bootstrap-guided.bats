@@ -58,7 +58,7 @@ SH
     [[ "$(command -v claude)" == "$MOCK_BREW_PREFIX/bin/claude" ]]
   ' _ "$BATS_TEST_TMPDIR/functions.zsh"
   [ "$status" -eq 0 ]
-  [ "$(cat "$BREW_LOG")" = "install --cask claude-code" ]
+  [ "$(cat "$BREW_LOG")" = "install --cask claude-code@latest" ]
   [ ! -L "$HOME/.local/bin/claude" ]
   [ -L "$(find "$HOME/.workbench-backup" -type l -name claude)" ]
   [ -x "$HOME/.local/share/claude/versions/legacy" ]

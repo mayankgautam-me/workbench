@@ -77,6 +77,7 @@ needs: [skills, settings]
 - [x] PLAN.md: the Shared agent setup card no longer takes the files of Shared execution and Portable provider skills {#bootstrap-plan-globs}
 - [x] home/.ssh/config: drop the OrbStack include (OrbStack is uninstalled) {#bootstrap-ssh-orbstack}
 - [x] Docs match the code: bootstrap steps, check, casks, backups, branch rule, secrets per owner, CI v1.16, commit guard {#bootstrap-docs-current}
+- [x] Install the Claude Code CLI from the `claude-code@latest` cask, which conflicts with `claude-code` {#claude-code-latest}
 
 ## Status band {#status-band}
 tech: hooks module, band above the prompt

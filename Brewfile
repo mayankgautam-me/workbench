@@ -42,7 +42,7 @@ cask "font-maple-mono-nf"
 cask "kicad"
 cask "freecad"
 cask "claude"   # the Claude app, where the mods in claude/mods are drawn
-cask "claude-code"   # Claude Code CLI
+cask "claude-code@latest"   # Claude Code CLI, latest channel; conflicts with the claude-code cask
 cask "codex"   # Codex CLI
 cask "rscode"   # RSCode, a native VS Code; its settings are home/.rscode/User/settings.json
 cask "sozercan/repo/kaset"
