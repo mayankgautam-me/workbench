@@ -17,6 +17,7 @@ rm -rf dist
 mkdir dist
 "$bun" build src/extension.ts --target=node --format=cjs --external vscode --outfile=dist/extension.js
 "$bun" build src/webview/map.ts --target=browser --format=iife --minify --outfile=dist/map.js
+"$bun" build src/webview/projects.ts --target=browser --format=iife --minify --outfile=dist/projects.js
 cp src/webview/page.css dist/page.css
 
 stage=$(mktemp -d)
@@ -24,7 +25,7 @@ trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/extension/dist" "$stage/extension/media"
 cp package.json "$stage/extension/package.json"
 cp README.md "$stage/extension/readme.md"
-cp dist/extension.js dist/map.js dist/page.css "$stage/extension/dist/"
+cp dist/extension.js dist/map.js dist/projects.js dist/page.css "$stage/extension/dist/"
 cp media/*.svg "$stage/extension/media/"
 "$bun" scripts/manifest.ts package.json "$stage"
 

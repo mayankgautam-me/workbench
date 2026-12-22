@@ -1,5 +1,5 @@
 // Gives the Claude Code mods' project map and usage figures their own places in RSCode, and a
-// button for a new Claude session in a tab (and Claude Code's own tab-bar button taken away).
+// button for a new Claude session in a tab, a Projects tab for empty windows (and Claude Code's own tab-bar button taken away).
 
 import * as vscode from 'vscode'
 
@@ -8,12 +8,14 @@ import { folders } from './host/common.ts'
 import { MAP_TYPE, MapTab } from './host/mapTab.ts'
 import { StatusBar } from './host/statusBar.ts'
 import { ClaudeButton } from './host/claudeButton.ts'
+import { ProjectsTab } from './host/projectsTab.ts'
 import { CLAUDE_ID, hideTitleButton } from './core/claudeManifest.ts'
 
 export function activate(context: vscode.ExtensionContext) {
   const store = new SessionStore(DATA_DIR, () => update())
   const map = new MapTab(context, store)
   const status = new StatusBar(store)
+  const projects = new ProjectsTab(context)
   let handledAt = 0
 
   const update = () => {
@@ -26,10 +28,11 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   context.subscriptions.push(
-    store, map, status, new ClaudeButton(),
+    store, map, status, projects, new ClaudeButton(),
+    vscode.commands.registerCommand('workbenchPanels.openProjects', () => projects.open()),
     vscode.commands.registerCommand('workbenchPanels.openMap', () => map.open()),
     vscode.window.registerWebviewPanelSerializer(MAP_TYPE, { deserializeWebviewPanel: async panel => map.attach(panel) }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => update()),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => { update(); projects.remember() }),
   )
   try {
     store.announce()
@@ -38,6 +41,9 @@ export function activate(context: vscode.ExtensionContext) {
   }
   store.start()
   update()
+  // A window with a folder is one more recent project; one without opens the list of them.
+  if (vscode.workspace.workspaceFolders?.length) projects.remember()
+  else projects.open()
   hideClaudeTitleButton()
 }
 

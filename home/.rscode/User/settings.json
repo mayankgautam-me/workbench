@@ -50,7 +50,8 @@
   "workbench.activityBar.location": "top",
   "workbench.sideBar.location": "left",
   "workbench.secondarySideBar.defaultVisibility": "hidden",
-  "workbench.startupEditor": "none",
+  "workbench.startupEditor": "none",            // an empty window shows the Projects tab (rscode-panels) instead
+  "workbench.welcomePage.walkthroughs.openOnInstall": false,
   "workbench.layoutControl.enabled": false,
   "window.commandCenter": false,
   "workbench.tips.enabled": false,
@@ -60,7 +61,10 @@
   "workbench.editor.limit.excludeDirty": true,  // never close a tab with unsaved changes
   "workbench.editor.highlightModifiedTabs": true,
   "workbench.editor.revealIfOpen": true,         // Cmd+P to an open file goes to its tab
-  "window.restoreWindows": "all",
+  "window.newWindowDimensions": "maximized",      // fills the screen, menu bar and Dock stay
+  "window.restoreWindows": "none",               // every launch and new window starts empty: no folder, no tabs
+  "files.hotExit": "off",                         // so unsaved files are asked about on quit, not kept for a restore
+  "workbench.editor.enablePreview": false,        // a clicked file opens as a real tab, not a preview
   "breadcrumbs.enabled": false,
 
   // ── Editing ─────────────────────────────────────────────────────────────────────────────

@@ -30,7 +30,7 @@ export const pageOptions = (context: vscode.ExtensionContext) => ({
 })
 
 /** A page of one script and one stylesheet, both from the extension; nothing else may load or run. */
-export const setPage = (context: vscode.ExtensionContext, panel: vscode.WebviewPanel, name: 'map') => {
+export const setPage = (context: vscode.ExtensionContext, panel: vscode.WebviewPanel, name: 'map' | 'projects') => {
   const nonce = randomBytes(18).toString('base64url')
   const at = (file: string) => panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'dist', file)).toString()
   panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'media', `${name}.svg`)
@@ -43,7 +43,7 @@ export const setPage = (context: vscode.ExtensionContext, panel: vscode.WebviewP
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${at('page.css')}">
 </head>
-<body class="${name}">
+<body class="${name}-page ${name}">
 <div id="app"></div>
 <script nonce="${nonce}" src="${at(`${name}.js`)}"></script>
 </body>

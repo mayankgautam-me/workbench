@@ -15,6 +15,12 @@ places of their own in the editor. A mod can draw only inside Claude's panel, wh
   one more session, among the file tabs. Claude Code's own ✳ button at the right of the tab bar is taken out
   of its manifest when RSCode starts (RSCode cannot hide toolbar buttons); after a Claude update that
   takes one reload, which a prompt offers.
+- **Projects**, in every empty window: the folders RSCode windows have had open, newest first, then
+  the repositories in the clone folder (`bootstrap.sh github-clone`, else `~/Projects`) by group. Type to
+  filter, arrows to move, Enter opens (Cmd+Enter in a new window), Cmd+Backspace forgets a recent one,
+  Cmd+O picks another folder. `Workbench: Open Projects` (Cmd+Alt+P) opens it anywhere. RSCode keeps its
+  own recent list from extensions, so each window with a folder adds it to
+  `~/.cache/workbench/rscode/projects.json`.
 
 The command is `Claude: Open Project Map`; in Claude, `/map` opens the same tab. `Cmd+K M` is the
 editor's own (change language), so the map has Shift.

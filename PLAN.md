@@ -223,6 +223,7 @@ needs: [agent-map, git-graph, status-band]
 - [ ] RSCode follows the system: GitHub Dark and Light Default, bordered panels in both, Claude off the side bars; waits on a look in the window {#rscode-light}
 - [x] Claude in editor tabs among the files, not the secondary side bar; a button for a new session in the status bar {#rscode-claude-tabs}
 - [x] Claude Code's own ✳ editor-title button taken out of its manifest by rscode-panels at start, again after each Claude update {#rscode-hide-claude-title}
+- [ ] Empty windows open a Projects tab: recent folders and the clone folder's repos, filter as you type, Enter opens; RSCode's own recents are not open to extensions; built, tested and drawn in WebKit, waits on a look in RSCode {#rscode-projects}
 - [x] RSCode settings reworked: grouped, explained, saner editing, files and git defaults {#rscode-config}
 
 ## Project standard {#project-standard}

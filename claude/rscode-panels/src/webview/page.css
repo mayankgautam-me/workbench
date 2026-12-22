@@ -61,3 +61,29 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 620px) {
   .toolbar { padding-left: 12px; padding-right: 12px; gap: 4px 14px; }
 }
+
+/* The Projects tab: one column in the middle, words only; the row under the keyboard has the
+   theme's selection colour and nothing else does. */
+.projects-page #app { overflow: hidden auto; }
+.picker { width: min(640px, calc(100% - 48px)); margin: 14vh auto 48px; display: flex; flex-direction: column; }
+.picker .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+.picker .title { font-size: 1.55em; font-weight: 600; letter-spacing: -0.01em; }
+.filter {
+  font: inherit; font-size: 1.08em; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line);
+  padding: 8px 0; margin-bottom: 10px; outline: none;
+}
+.filter:focus { border-bottom-color: var(--vscode-focusBorder, #7aa2f7); }
+.filter::placeholder { color: var(--dim); }
+.section { font-size: 0.85em; margin: 16px 0 4px; }
+.row {
+  display: grid; grid-template-columns: auto auto 1fr auto; align-items: baseline; gap: 10px;
+  padding: 5px 10px; margin: 0 -10px; border-radius: 4px; cursor: pointer; white-space: nowrap;
+}
+.row.on { background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground)); color: var(--vscode-list-activeSelectionForeground, var(--ink)); }
+.row .name { font-weight: 500; }
+.row .branch { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.88em; }
+.row .path { overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.row .when { min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.row.on .dim { color: inherit; opacity: 0.7; }
+.empty { padding: 12px 0; }
+.hints { margin-top: 18px; font-size: 0.85em; white-space: pre; }
