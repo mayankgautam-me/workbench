@@ -231,6 +231,7 @@ needs: [agent-map, git-graph, status-band]
 - [x] The usage card opens on click instead of hover: a list at the top with each figure, its bar and details; tried, and put back to the hover card on request {#rscode-usage-click}
 - [x] RSCode settings reworked: grouped, explained, saner editing, files and git defaults {#rscode-config}
 - [x] PNG and other images open as pictures: `vscode.media-preview` from Open VSX, since RSCode ships without VS Code's built-in one {#rscode-media-preview}
+- [x] An image clicked in the Claude panel opens as a picture too: rscode-panels swaps an image opened as text for the preview {#rscode-image-tabs}
 
 ## Project standard {#project-standard}
 tech: skill, make fragments for GNU make 3.81+, bash, sops + age (Secure Enclave), GitHub reusable workflows (ci-templates)

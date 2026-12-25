@@ -8,6 +8,7 @@ import { folders } from './host/common.ts'
 import { MAP_TYPE, MapTab } from './host/mapTab.ts'
 import { StatusBar } from './host/statusBar.ts'
 import { ClaudeButton } from './host/claudeButton.ts'
+import { ImageTabs } from './host/imageTabs.ts'
 import { ProjectsTab } from './host/projectsTab.ts'
 import { CLAUDE_ID, hideTitleButton } from './core/claudeManifest.ts'
 
@@ -28,7 +29,7 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   context.subscriptions.push(
-    store, map, status, projects, new ClaudeButton(),
+    store, map, status, projects, new ClaudeButton(), new ImageTabs(),
     vscode.commands.registerCommand('workbenchPanels.openProjects', () => projects.open()),
     vscode.commands.registerCommand('workbenchPanels.openMap', () => map.open()),
     vscode.window.registerWebviewPanelSerializer(MAP_TYPE, { deserializeWebviewPanel: async panel => map.attach(panel) }),

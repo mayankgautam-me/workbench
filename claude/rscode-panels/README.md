@@ -26,6 +26,11 @@ places of their own in the editor. A mod can draw only inside Claude's panel, wh
   own recent list from extensions, so each window with a folder adds it to
   `~/.cache/workbench/rscode/projects.json`.
 
+- **Images as pictures**: Claude Code opens a file outside the window's folder, such as a screenshot in a
+  temporary folder, as text, and counts on the editor to refuse a binary one. RSCode does not refuse, so an
+  image that opens as text is swapped for the Media Preview extension's picture (`bootstrap.sh apps`
+  installs it). SVG stays text.
+
 The command is `Claude: Open Project Map`; in Claude, `/map` opens the same tab. `Cmd+K M` is the
 editor's own (change language), so the map has Shift.
 
@@ -81,7 +86,7 @@ sessions in one folder, the one that started last is shown.
 
 ```
 src/extension.ts   starts everything
-src/host/          the parts that use the editor's API: the map's tab, the status bar
+src/host/          the parts that use the editor's API: the map's tab, the status bar, image tabs
 src/core/          the rest of the host, free of it: session files, messages, status text
 src/webview/       the map's page and its stylesheet
 scripts/           writes the VSIX manifest

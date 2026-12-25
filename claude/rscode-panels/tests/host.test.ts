@@ -39,14 +39,21 @@ const ran: string[] = []
 let known: string[] = []
 const registered = new Map<string, () => unknown>()
 const items: { id: string; text: string; isShown: boolean; color?: string; show(): void; hide(): void; dispose(): void }[] = []
+class TabInputText { constructor(readonly uri: Uri) {} }
+type FakeTab = { input: unknown; isActive: boolean; isDirty: boolean; isPreview: boolean; group: { viewColumn: number } }
+let tabs: FakeTab[] = []
+let tabsChanged: (e: { opened: FakeTab[]; changed: FakeTab[]; closed: FakeTab[] }) => void = () => undefined
+let hasPreview = true
+const openedWith: unknown[][] = []
 mock.module('vscode', () => ({
-  Uri,
+  Uri, TabInputText,
+  extensions: { getExtension: () => hasPreview ? {} : undefined },
   ViewColumn: { Active: -1 }, StatusBarAlignment: { Left: 1, Right: 2 },
   RelativePattern: class { constructor(readonly baseUri: Uri, readonly pattern: string) {} },
   MarkdownString: class { constructor(readonly value: string) {} },
   ThemeColor: class { constructor(readonly id: string) {} },
   commands: {
-    executeCommand: (id: string) => { ran.push(id); return Promise.resolve() },
+    executeCommand: (id: string, ...args: unknown[]) => { ran.push(id); if (id === 'vscode.openWith') openedWith.push(args); return Promise.resolve() },
     getCommands: () => Promise.resolve(known),
     registerCommand: (id: string, f: () => unknown) => { registered.set(id, f); return none },
   },
@@ -57,6 +64,11 @@ mock.module('vscode', () => ({
   },
   window: {
     activeTextEditor: undefined,
+    tabGroups: {
+      get all() { return [{ tabs }] },
+      onDidChangeTabs: (f: typeof tabsChanged) => { tabsChanged = f; return none },
+      close: (gone: FakeTab[]) => { tabs = tabs.filter(t => !gone.includes(t)); return Promise.resolve(true) },
+    },
     showInformationMessage: (text: string) => { shown.push(text) },
     createWebviewPanel: () => { panels += 1; panel = makePanel(); return panel },
     createStatusBarItem: (id: string) => { const item = { id, text: '', isShown: false, show() { this.isShown = true }, hide() { this.isShown = false }, dispose() {} }; items.push(item); return item },
@@ -131,4 +143,23 @@ test('the new Claude session button: a status bar item, and Claude Code\'s own c
   await press?.()
   expect(ran).toContain('claude-vscode.editor.open')
   button.dispose()
+})
+
+test('an image opened as text is swapped for its picture, and nothing else is', async () => {
+  const { ImageTabs } = await import('../src/host/imageTabs.ts')
+  const images = new ImageTabs()
+  const tab = (uri: Uri, more: Partial<FakeTab> = {}): FakeTab => ({ input: new TabInputText(uri), isActive: true, isDirty: false, isPreview: false, group: { viewColumn: 2 }, ...more })
+  const open = async (t: FakeTab) => { tabs = [t]; tabsChanged({ opened: [t], changed: [], closed: [] }); await Bun.sleep(5); return tabs.length }
+
+  const shot = Uri.file('/tmp/shots/Shot 1.PNG')
+  expect(await open(tab(shot))).toBe(0)
+  expect(openedWith).toEqual([[shot, 'imagePreview.previewEditor', { viewColumn: 2, preview: false, preserveFocus: false }]])
+
+  for (const kept of [tab(Uri.file('/tmp/a.svg')), tab(Uri.file('/tmp/png')), tab(new Uri('git', '/tmp/a.png')), tab(shot, { isDirty: true }), tab(shot, { input: { uri: shot } })])
+    expect(await open(kept)).toBe(1)
+  // Without the Media Preview extension there is nothing to swap it for.
+  hasPreview = false
+  expect(await open(tab(shot))).toBe(1)
+  expect(openedWith.length).toBe(1)
+  images.dispose()
 })

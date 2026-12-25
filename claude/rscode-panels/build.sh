@@ -7,6 +7,8 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd -- "$here"
 
 bun=$(command -v bun || true)
+# mise leaves a bun in PATH that only fails when no version is set for this folder.
+"$bun" --version >/dev/null 2>&1 || bun=
 # RSCode 1.151.0.4 moved its bun from MacOS/ to Resources/.
 for b in /Applications/RSCode.app/Contents/Resources/bun /Applications/RSCode.app/Contents/MacOS/bun; do
   [[ -n $bun ]] || { [[ -x $b ]] && bun=$b; }
