@@ -56,6 +56,11 @@ old_repo_files=(.git .gitignore README.md LICENSE PLAN.md bootstrap.sh docs .cla
 
 # RSCode extensions, from Open VSX: installed by apps, looked at by check.
 rscode_extensions=(anthropic.claude-code GitHub.github-vscode-theme miguelsolorio.symbols mhutchie.git-graph)
+# VS Code's own image, audio and video viewer, which RSCode ships without. Open VSX has it but leaves
+# it out of the gallery RSCode searches, so it is installed from its file, checked against this hash.
+media_id=vscode.media-preview
+media_version=1.95.3
+media_sha256=09f250dbf15896e28fd6059319d1001eaf960fef827c61f8b0b5bc0016d40fa8
 
 # This repo's own extension for it, built here: the mods' map and figures as RSCode panels.
 panels_id=workbench.claude-panels
@@ -174,10 +179,26 @@ step_apps() {
     for c in $rscode_extensions; do
       grep -qixF "$c" <<<"$installed" || rscode --install-extension "$c" || say "  failed: RSCode extension $c"
     done
+    grep -qixF "$media_id" <<<"$installed" || install_media_preview || say "  failed: RSCode extension $media_id"
     step_rscode || say "  failed: RSCode extension $panels_id"
   fi
   brew bundle install --no-upgrade --file "$repo/Brewfile" \
     || { say "  some entries failed; App Store apps need you signed in to the App Store"; return 1; }
+}
+
+install_media_preview() {
+  local dir file result=1
+  dir=$(mktemp -d) || return 1
+  file="$dir/media-preview.vsix"
+  if ! curl -fsSL -o "$file" "https://open-vsx.org/api/vscode/media-preview/$media_version/file/$media_id-$media_version.vsix"; then
+    say "  could not download $media_id"
+  elif [[ $(shasum -a 256 "$file" | cut -d' ' -f1) != "$media_sha256" ]]; then
+    say "  $media_id does not match its recorded hash; not installed"
+  elif rscode --install-extension "$file"; then
+    result=0
+  fi
+  rm -rf "$dir"
+  return $result
 }
 
 panels_hash() {
@@ -339,7 +360,7 @@ step_check() {
   fi
   if command -v rscode >/dev/null; then
     out=$(rscode --list-extensions 2>/dev/null || true)
-    for f in $rscode_extensions; do
+    for f in $rscode_extensions $media_id; do
       grep -qixF "$f" <<<"$out" || issues+=("RSCode extension missing: $f (bootstrap.sh apps)")
     done
     if ! grep -qixF "$panels_id" <<<"$out"; then

@@ -122,3 +122,21 @@ SH
   [[ $output == *"left as it is"* ]]
   [ "$(cat "$BATS_TEST_TMPDIR/repo/claude/versions.lock")" = "skill keep me" ]
 }
+
+@test "Media Preview is installed only when its file matches the recorded hash" {
+  export RSCODE_LOG="$BATS_TEST_TMPDIR/rscode-log"
+  touch "$RSCODE_LOG"
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" > "$BATS_TEST_TMPDIR/functions.zsh"
+  run /bin/zsh -c '
+    source "$1"
+    curl() { print -r -- fixture > "$3"; }
+    rscode() { print -r -- "$1" >> "$RSCODE_LOG"; }
+    install_media_preview && exit 9
+    [[ ! -s $RSCODE_LOG ]] || exit 8
+    media_sha256=$(print -r -- fixture | shasum -a 256 | cut -d" " -f1)
+    install_media_preview
+  ' _ "$BATS_TEST_TMPDIR/functions.zsh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"does not match its recorded hash"* ]]
+  [ "$(cat "$RSCODE_LOG")" = --install-extension ]
+}

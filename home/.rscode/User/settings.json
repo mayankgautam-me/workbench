@@ -89,6 +89,10 @@
   "files.trimFinalNewlines": true,
   "[markdown]": { "editor.wordWrap": "on", "files.trimTrailingWhitespace": false },  // two spaces are a line break
   "files.exclude": { "**/.DS_Store": true },
+  // Images open as pictures, in the Media Preview extension (bootstrap.sh apps installs it).
+  "workbench.editorAssociations": {
+    "*.{png,jpg,jpeg,jpe,gif,bmp,ico,webp,avif}": "imagePreview.previewEditor"
+  },
   "explorer.compactFolders": false,
   "explorer.confirmDragAndDrop": false,
   "explorer.autoReveal": true,
