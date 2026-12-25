@@ -1092,7 +1092,7 @@ import sys, yaml
 checks = yaml.safe_load(open(sys.argv[1]))
 release = yaml.safe_load(open(sys.argv[2]))
 job = checks["jobs"]["app"]
-assert job["uses"].endswith("/laravel-go.yml@v1.21"), job["uses"]
+assert job["uses"].endswith("/laravel-go.yml@v1.22"), job["uses"]
 w = job["with"]
 assert w["production_only"] is False
 assert "github.ref == 'refs/heads/main'" in w["deploy_staging"] and "push" in w["deploy_staging"]
@@ -1322,4 +1322,32 @@ PY
 
 @test "laravel-go.yml: the inputs a caller sets exist, with safe defaults" {
   wf_py inputs
+}
+
+# --- a deploy that does not repeat the check (1.22) -------------------------------------------------
+
+@test "1.22: _CI_CHECKED: a deploy in GitHub Actions skips the check, and one from a Mac runs it" {
+  mklc 'app_CI_CHECKED := yes'
+  run env GITHUB_ACTIONS=true make app-deploy ENV=production CONFIRM=production
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"checked by the workflow"* ]] || false
+  [ ! -s "$STUB_LOG/go.log" ]
+  has_call '^deploy \[app_1\] \[env_p\] '
+  grep -q 'https://app.example.test/up' "$STUB_LOG/curl.log"
+  run env -u GITHUB_ACTIONS make app-deploy ENV=production CONFIRM=production
+  [ "$status" -eq 0 ]
+  grep -q '^go test -race ' "$STUB_LOG/go.log"
+}
+
+@test "1.22: without _CI_CHECKED a deploy in GitHub Actions runs the check, and CONFIRM is still needed with it" {
+  mklc ''
+  run env GITHUB_ACTIONS=true make app-deploy ENV=staging
+  [ "$status" -eq 0 ]
+  grep -q '^go test -race ' "$STUB_LOG/go.log"
+  printf 'app_CI_CHECKED := yes\n' >>"$P/make/project.mk"
+  : >"$STUB_LOG/cloud.calls"
+  run env GITHUB_ACTIONS=true make app-deploy ENV=production
+  [ "$status" -ne 0 ]
+  no_call '^deploy '
 }

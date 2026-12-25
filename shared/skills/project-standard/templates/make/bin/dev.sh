@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.22 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # dev.sh: run the dev command of several parts at the same time (root make dev, since 1.21).
 #

@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.21: silabs (Silicon Labs slc projects on the Simplicity SDK and WiseConnect 3, SiWx917).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/silabs.yml@v1.21.
+# project-standard ci-templates v1.22: silabs (Silicon Labs slc projects on the Simplicity SDK and WiseConnect 3, SiWx917).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/silabs.yml@v1.22.
 # build: ENV=production when the run releases (run_release, or confirm production), else local, so the image has that
 # ENV's <part>_ENV_DEFINES (1.8); a release or publish of a build made for other defines, or for another ENV (1.20),
 # refuses (its std-env stamp). github-release runs with ENV=production: it refuses any other ENV (1.20).

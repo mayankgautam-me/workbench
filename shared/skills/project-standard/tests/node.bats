@@ -1125,7 +1125,7 @@ scaffold_mk() {
   d="$R/new"
   scaffold "$d" --part desk:app-electron
   [ -f "$d/.github/workflows/release.yml" ]
-  grep -q 'app-electron.yml@v1.21' "$d/.github/workflows/release.yml"
+  grep -q 'app-electron.yml@v1.22' "$d/.github/workflows/release.yml"
   ! grep -q 'confirm: production' "$d/.github/workflows/release.yml"
   ! grep -q 'store:' "$d/.github/workflows/release.yml"
 }
@@ -1155,7 +1155,7 @@ scaffold_mk() {
   sa_setup
   d="$R/new"
   scaffold "$d" --part web:js
-  grep -q 'js.yml@v1.21' "$d/.github/workflows/checks.yml"
+  grep -q 'js.yml@v1.22' "$d/.github/workflows/checks.yml"
   ! grep -q 'SECRETS_DEPLOY_KEY' "$d/.github/workflows/checks.yml"
   ! grep -q 'deploy_staging' "$d/.github/workflows/checks.yml"
   ! grep -q 'confirm: production' "$d/.github/workflows/release.yml"
@@ -1211,9 +1211,76 @@ scaffold_mk() {
   sa_setup
   d="$R/new"
   scaffold "$d" --part web:js --part desk:app-electron
-  sed -i.bak '1s/v1\.21/v1.16/' "$d/make/kinds/js.mk"
+  sed -i.bak '1s/v1\.22/v1.16/' "$d/make/kinds/js.mk"
   rm -f "$d/make/kinds/js.mk.bak"
   run "$STD_SKILL_DIR/scripts/audit.sh" "$d"
   [ "$status" -eq 1 ]
   [[ "$output" == *"kinds/js.mk"* ]]
+}
+
+# --- a js part released with another one (1.22) ----------------------------------------------------
+
+@test "1.22: a js part with _RELEASED_WITH has no version or release command, and its other commands work" {
+  mknode 'PARTS := web:js:web lib:js:lib
+web_RELEASED_WITH := lib'
+  pkg web "$SCRIPTS_ALL"
+  pkg lib "$SCRIPTS_ALL"
+  local v
+  for v in version bump release-assets github-release release-latest; do
+    run make "web-$v"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"No rule to make target"* ]] || false
+  done
+  run make web-check
+  [ "$status" -eq 0 ]
+  run make --no-print-directory version
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"lib none yet"* ]] || false
+  [[ "$output" != *"web "* ]] || false
+  # one part is left that has a bump, so the root command needs no PART=
+  run make --no-print-directory -n bump LEVEL=patch
+  [[ "$output" == *"lib-bump"* ]] || false
+}
+
+@test "1.22: _RELEASED_WITH must name another part that is released on its own" {
+  mknode 'PARTS := web:js:web lib:js:lib
+web_RELEASED_WITH := nothing'
+  run make help
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"web_RELEASED_WITH: 'nothing' is not another part in PARTS"* ]] || false
+  mknode 'PARTS := web:js:web lib:js:lib
+web_RELEASED_WITH := web'
+  run make help
+  [ "$status" -ne 0 ]
+  mknode 'PARTS := web:js:web lib:js:lib
+web_RELEASED_WITH := lib
+lib_RELEASED_WITH := web'
+  run make help
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"is itself released with"* ]] || false
+}
+
+@test "1.22: scaffold and audit: a js part released with another has no release job and no CHANGELOG" {
+  sa_setup
+  d="$R/new"
+  mkdir -p "$d/make"
+  scaffold "$R/plain" --part web:js:web --part lib:js:lib
+  cp "$R/plain/make/project.mk" "$d/make/project.mk"
+  printf 'web_RELEASED_WITH := lib\n' >>"$d/make/project.mk"
+  scaffold "$d" --force --part web:js:web --part lib:js:lib
+  [ ! -e "$d/web/CHANGELOG.md" ]
+  [ -e "$d/lib/CHANGELOG.md" ]
+  grep -q 'make lib-bump' "$d/web/README.md"
+  grep -q '^  lib-release:' "$d/.github/workflows/release.yml"
+  run grep -q 'web-release' "$d/.github/workflows/release.yml"
+  [ "$status" -ne 0 ]
+  grep -q '^  web:' "$d/.github/workflows/checks.yml"
+  run "$STD_SKILL_DIR/scripts/audit.sh" "$d"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  # without the setting the same tree misses both
+  sed -i.bak '/_RELEASED_WITH/d' "$d/make/project.mk"
+  run "$STD_SKILL_DIR/scripts/audit.sh" "$d"
+  [[ "$output" == *"no release job for part web (js)"* ]] || false
+  [[ "$output" == *"web/CHANGELOG.md: missing"* ]] || false
 }

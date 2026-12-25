@@ -1,4 +1,4 @@
-# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.22 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind js: a JavaScript or TypeScript package that runs through the scripts of its own package.json (since 1.17): a web front
 # end another part serves, an admin site, a component library, a shared package. A site that Cloudflare serves is web-pages, a
@@ -21,6 +21,8 @@
 # when none of the check scripts is there: check then fails, because a gate that runs nothing is not a gate.
 #
 # Version: <dir>/VERSION, set by make <name>-bump. Its GitHub Release (tag <name>-v<version>) has the CHANGELOG notes, no files.
+#   <name>_RELEASED_WITH  the part that serves this one, when it goes out inside that part's release (1.22): this part then has
+#                         no version, CHANGELOG, release command or tag of its own; its changes go in that part's CHANGELOG
 
 # --- run here (1.21) ---------------------------------------------------------------------------
 # The same block in the kinds cloud-worker web-pages laravel-go docker go python js; the first one read defines it.
@@ -81,6 +83,18 @@ endef
 
 endif
 
+# js_released_with part,other : <part>_RELEASED_WITH must name another part, one that is released on its own.
+js_released_with = $(if $(filter-out $(1),$(filter $(2),$(foreach p,$(PARTS),$(call std_name,$(p))))),$(if $($(2)_RELEASED_WITH),$(error $(1)_RELEASED_WITH: $(2) is itself released with $($(2)_RELEASED_WITH))),$(error $(1)_RELEASED_WITH: '$(2)' is not another part in PARTS))
+# js_release part,dir : the version and release commands of a part that is released on its own
+define js_release
+.PHONY: $(1)-version
+$(call std_verb,$(1),version,release,Package version from $(2)/VERSION)
+$(1)-version:
+	@printf '%s %s\n' "$(1)" "$$$$($$(STD_RELEASE) version --part $(1) --kind js --part-dir $(2) 2>/dev/null || echo 'none yet (make $(1)-bump sets it)')"
+
+$(call std_release,$(1),js,$(2),,)
+endef
+
 define kind_js
 $(1)_PORT_OFFSET ?= 0
 $(1)_PORT := $(shell expr $(PORT_BASE) + $(or $($(1)_PORT_OFFSET),0))
@@ -88,7 +102,7 @@ $(1)_SEC := $(CURDIR)/$(STD_BIN)/secrets.sh
 $(1)_RUN ?= $$(call std_node_run,$(2))
 $(1)_OUT ?= dist
 $(1)_TEST_FLAG ?= -t
-.PHONY: $(1)-doctor $(1)-setup $(1)-dev $(1)-stop $(1)-check $(1)-test $(1)-test-e2e $(1)-status $(1)-serve $(1)-format $(1)-build $(1)-script $(1)-version $(1)-clean $(1)-distclean
+.PHONY: $(1)-doctor $(1)-setup $(1)-dev $(1)-stop $(1)-check $(1)-test $(1)-test-e2e $(1)-status $(1)-serve $(1)-format $(1)-build $(1)-script $(1)-clean $(1)-distclean
 
 $(call std_verb,$(1),doctor,setup,Check the package manager and the installed packages read only)
 $(1)-doctor:
@@ -162,11 +176,7 @@ $(call std_extra,$(1),script,dev,Run any other script of package.json: SCRIPT=<n
 $(1)-script:
 	@$$(call std_need,SCRIPT) && cd $(2) && $$($(1)_RUN) "$$$$SCRIPT"
 
-$(call std_verb,$(1),version,release,Package version from $(2)/VERSION)
-$(1)-version:
-	@printf '%s %s\n' "$(1)" "$$$$($$(STD_RELEASE) version --part $(1) --kind js --part-dir $(2) 2>/dev/null || echo 'none yet (make $(1)-bump sets it)')"
-
-$(call std_release,$(1),js,$(2),,)
+$(if $(strip $($(1)_RELEASED_WITH)),$(call js_released_with,$(1),$(strip $($(1)_RELEASED_WITH))),$(call js_release,$(1),$(2)))
 
 $(call std_verb,$(1),clean,dev,Remove the build output)
 $(1)-clean:

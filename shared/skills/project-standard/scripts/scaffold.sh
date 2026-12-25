@@ -33,7 +33,7 @@
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.21
+readonly STD_VERSION=1.22
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
@@ -777,7 +777,13 @@ readme_config() {
 
 # readme_release P K D: the Release section of the part's README: bump, push the tag, what the tag workflow publishes.
 readme_release() {
-  local p=$1 k=$2 d=$3 manual
+  local p=$1 k=$2 d=$3 manual with
+  with=$(released_with "$p" "$k")
+  if [[ -n $with ]]; then
+    echo "This part goes out with \`$with\` and has no version, tag or changelog of its own: write what changed in the"
+    echo "CHANGELOG.md of \`$with\`, then \`make $with-bump\`."
+    return 0
+  fi
   echo "Write what changed under \`## [Unreleased]\` in [CHANGELOG.md](CHANGELOG.md) as you go. To release:"
   echo
   echo "    make $p-bump LEVEL=patch       # or minor, major, or VERSION=x.y.z"
@@ -881,7 +887,7 @@ part_readme() {
     printf '_What other parts and people use from this part (commands, endpoints, files, ports), in a line each; the details\n'
     printf 'go in the docs below._\n\n'
     printf '## Docs\n\n'
-    printf -- '- [Changelog](CHANGELOG.md)\n'
+    [[ -n $(released_with "$p" "$k") ]] || printf -- '- [Changelog](CHANGELOG.md)\n'
     for name in $(kind_docs "$k"); do
       printf -- '- [%s](%sdocs/%s/%s.md): %s\n' "$(doc_title "$name")" "$up" "$p" "$name" "$(doc_what "$name")"
     done
@@ -1383,7 +1389,11 @@ project_docs() {
     while ((i < n)); do
       p=${P_NAMES[$i]} k=${P_KINDS[$i]} d=${P_DIRS[$i]}
       printf '\n### %s\n\n' "$p"
-      printf -- '- [README](../%s/README.md), [Changelog](../%s/CHANGELOG.md)\n' "$d" "$d"
+      if [[ -n $(released_with "$p" "$k") ]]; then
+        printf -- '- [README](../%s/README.md)\n' "$d"
+      else
+        printf -- '- [README](../%s/README.md), [Changelog](../%s/CHANGELOG.md)\n' "$d" "$d"
+      fi
       for name in $(kind_docs "$k"); do
         printf -- '- [%s](%s/%s.md): %s\n' "$(doc_title "$name")" "$p" "$name" "$(doc_what "$name")"
       done
@@ -1689,6 +1699,7 @@ render() {
     line=${line//@@PROJECT@@/$PROJECT}
     line=${line//@@PORT_BASE@@/$PORT_BASE}
     line=${line//@@FIRST_PART@@/$FIRST_PART}
+    line=${line//@@RELEASE_PART@@/$RELEASE_PART}
     printf '%s\n' "$line"
   done <"$src" >"$tmp"
   mv "$tmp" "$dest"
@@ -1766,6 +1777,9 @@ project_mk_value() {
   sed -n "s/^[[:space:]]*${1}[[:space:]]*[:?]*=[[:space:]]*\\([^[:space:]#]*\\).*/\\1/p" "$pm" | tail -n 1
 }
 
+# released_with PART KIND: the part a js part is released with (<part>_RELEASED_WITH in make/project.mk, 1.22); empty when none.
+released_with() { [[ $2 != js ]] || project_mk_value "${1}_RELEASED_WITH"; }
+
 # project_mk_words NAME: the whole value of NAME in the project's make/project.mk (every word, up to a # comment),
 # spaces squeezed; empty when unset. For list settings such as <part>_STORE (1.10).
 project_mk_words() {
@@ -1827,9 +1841,10 @@ ci_has_production() {
   return 1
 }
 
-# ci_has_release KIND: the kind gets a <part>-release job in release.yml. Not altium: its outputs come from Altium on
+# ci_has_release KIND PART: the kind gets a <part>-release job in release.yml. Not altium: its outputs come from Altium on
 # Windows, so its GitHub Release is made there (make <part>-github-release FORCE=1), and CI only checks it.
-ci_has_release() { [[ $1 != altium ]]; }
+# Not a js part that goes out with another part either (<part>_RELEASED_WITH, 1.22).
+ci_has_release() { [[ $1 != altium && -z $(released_with "$2" "$1") ]]; }
 
 # ci_key PART: the output name of a part in the changes job (an output name cannot hold '-').
 ci_key() { printf '%s\n' "${1//-/_}"; }
@@ -2153,7 +2168,7 @@ ci_all_checks() {
 ci_latest_job() {
   local i=0 needs='tag' cond=''
   while ((i < n)); do
-    if ! ci_has_release "${P_KINDS[$i]}"; then
+    if ! ci_has_release "${P_KINDS[$i]}" "${P_NAMES[$i]}"; then
       i=$((i + 1))
       continue
     fi
@@ -2230,7 +2245,7 @@ EOF
   echo "jobs:"
   ci_tag_job
   while ((i < n)); do
-    if ci_has_release "${P_KINDS[$i]}"; then
+    if ci_has_release "${P_KINDS[$i]}" "${P_NAMES[$i]}"; then
       ci_job release "${P_NAMES[$i]}" "${P_KINDS[$i]}" "${P_DIRS[$i]}"
       has_release=1
     fi
@@ -2397,6 +2412,9 @@ while ((i < ${#P_NAMES[@]})); do
   i=$((i + 1))
 done
 FIRST_PART=${P_NAMES[0]}
+# the README's release example: the part that the first one is released with (1.22), else the first one itself
+RELEASE_PART=$(released_with "$FIRST_PART" "${P_KINDS[0]}")
+RELEASE_PART=${RELEASE_PART:-$FIRST_PART}
 
 # production-only parts: named with --production-only (a cloud-worker, web-pages or laravel-go part), or a cloud-worker part
 # whose existing wrangler.jsonc declares env.production and no env.staging (read after DEST is known, below)
@@ -2829,7 +2847,7 @@ while ((i < n)); do
   [[ $k != web-pages ]] || web_wrangler "$p" "$d"
   # the part's documents: written when missing, also in a part folder that exists (adopt)
   part_readme "$p" "$k" "$d"
-  part_changelog "$p" "$d"
+  [[ -n $(released_with "$p" "$k") ]] || part_changelog "$p" "$d"
   part_docs "$p" "$k" "$d"
   i=$((i + 1))
 done

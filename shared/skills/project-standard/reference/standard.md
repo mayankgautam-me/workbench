@@ -1580,6 +1580,12 @@ Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) an
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
 
+- **1.22** (2026-12-25): fewer release tags and shorter deploys for a project whose parts go out together. `make/VERSION`, the
+  managed headers and the workflows' `@v1.22` say 1.22; `mayankgautam-me/ci-templates` gets the tag `v1.22` and keeps `v1.21` to `v1.0`.
+  - Why: a backend that serves its front ends had a version, a tag and a release workflow for each of them, and none released
+    anything; and its deploy ran the tests a second time, on paid minutes.
+  - `<part>_RELEASED_WITH := <part>` (js): no version, tag, release job or CHANGELOG of its own. The audit and the scaffold read it.
+  - `<part>_CI_CHECKED := yes` (laravel-go): a deploy in GitHub Actions does not repeat `<part>-check`.
 - **1.21** (2026-12-25): the same kind of work has the same command name in every project. `make/VERSION`, the managed headers
   and the workflows' `@v1.21` say 1.21; `mayankgautam-me/ci-templates` gets the tag `v1.21` and keeps `v1.20` to `v1.0`.
   - Why: projects had written some 200 commands of their own for work the standard had no name for, each with another name.

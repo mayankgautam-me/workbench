@@ -375,6 +375,8 @@ manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the p
 | smoke / test-remote | `<part>_HEALTH` (default `/up`), then Go tests in `<dir>/tests/smoke` / `<dir>/tests/remote`, which get `BASE_URL` |
 | version / clean | From `VERSION` / removes `bin/` |
 
+`<part>_CI_CHECKED := yes` (1.22): in GitHub Actions `deploy` does not run `check` again. Only for a project whose workflows deploy nothing but a commit that already passed it; from a Mac `deploy` always checks.
+
 ## Apps
 
 Every app part has the same per-platform commands, `make <part>-<platform>-<verb>`, for each platform in `<part>_PLATFORMS` (1.21). Only what the kind's tool can do is declared, so `make help` lists exactly what the part has.
@@ -510,6 +512,8 @@ Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
 | check / test / test-e2e / format | `<part>_CHECK`, else the scripts `check`, or `lint` and `typecheck`; then `test`. With none of them it fails / `test` with `TEST=pattern` / `test:e2e` / `format` or `fmt` |
 | build / script *extra* | The `build` script / any other one, `SCRIPT=<name>` |
 | version / clean / distclean | From `VERSION` / `<part>_OUT` (default `dist`) / plus the part's `node_modules` |
+
+`<part>_RELEASED_WITH := <other part>` (1.22) is for a front end or package that goes out inside another part's release, such as the web app a backend serves. The part then has no `version`, `bump`, `github-release` or `release-*` command, no release job and no CHANGELOG: its changes go in the other part's CHANGELOG.
 
 ### python
 

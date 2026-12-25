@@ -934,6 +934,12 @@ if [[ -f "$DIR/docs/references.md" ]] && awk '
   add warn docs docs/references.md "a table with File / SHA256 columns (1.1): since 1.2 it is a list of links, nothing is downloaded" \
     "rewrite each row as a line '- [Title (MPN) — Vendor](URL)' under ## headings (keep Title, Vendor and URL; drop File and SHA256), remove references/ from .gitignore and git rm make/bin/refs.sh"
 fi
+# released_with PART KIND: the part a js part goes out with (<part>_RELEASED_WITH, 1.22): it has no release job and no
+# CHANGELOG of its own.
+released_with() {
+  [[ $2 == js && -f "$DIR/make/project.mk" ]] || return 0
+  make_var "$DIR/make/project.mk" "${1}_RELEASED_WITH" | tr -d '[:space:]'
+}
 deployable=''
 i=0
 while ((i < ${#PART_NAMES[@]})); do
@@ -943,6 +949,7 @@ while ((i < ${#PART_NAMES[@]})); do
   case $pk in cloud-worker | web-pages | docker | laravel-go) deployable="$deployable $pn" ;; esac
   if [[ -d "$DIR/$pd" ]]; then
     for doc in README.md CHANGELOG.md; do
+      [[ $doc != CHANGELOG.md || -z $(released_with "$pn" "$pk") ]] || continue
       [[ -f "$DIR/$pd/$doc" ]] || add warn docs "$pd/$doc" "missing (part $pn)" "$DOC_FIX"
     done
   fi
@@ -1172,7 +1179,7 @@ if [[ -d $WF ]]; then
     for wf in checks release; do
       f="$WF/$wf.yml"
       [[ -f $f ]] || continue
-      [[ $wf == checks ]] || kind_has_release "$pk" || continue
+      [[ $wf == checks ]] || { kind_has_release "$pk" && [[ -z $(released_with "$pn" "$pk") ]]; } || continue
       if ! grep -Eq "^[[:space:]]+part:[[:space:]]+${pn}[[:space:]]*\$" "$f" || ! grep -Fq "/.github/workflows/${pk}.yml@" "$f"; then
         add warn ci ".github/workflows/$wf.yml" "no $wf job for part $pn ($pk)" \
           "scaffold the workflows again (scaffold.sh <dir> --force, which keeps the existing files) or add a job that calls $pk.yml"

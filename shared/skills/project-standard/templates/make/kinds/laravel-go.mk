@@ -1,4 +1,4 @@
-# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.22 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind laravel-go: a Laravel Go application (go.mod requires go.laravel.com) with its services in Docker for development and
 # tests, deployed to Laravel Cloud (since 1.17). A plain Go service or CLI is the kind go.
@@ -36,6 +36,8 @@
 #   <name>_CLOUD_MAIL_FROM_<env>  the sender address, through Resend     (1.19; default: none; its domain verified there first)
 #   <name>_CLOUD_MAIL_NAME  the sender's name                            (default: the application's)
 #   <name>_CLOUD_WIPE_CMD   what rebuilds the database of staging        (default: ./app migrate:fresh --force)
+#   <name>_CI_CHECKED       yes: in GitHub Actions <name>-deploy does not run <name>-check again (1.22), for a project whose
+#                           workflows deploy only a commit that has already passed it; from a Mac it always runs
 #   <name>_UI, and the hooks <name>_GENERATE, _GENERATE_CHECK, _LOAD_DATA and _TEST_E2E (1.21: see reference/tools.md)
 #   <name>_CI_PATHS         more folders whose change runs its CI job    (read by scaffold.sh)
 #
@@ -257,7 +259,7 @@ $(1)-test-remote:
 
 $(call std_verb,$(1),deploy,deploy,Check then deploy the pushed HEAD to the Laravel Cloud environment of ENV then smoke)
 $(1)-deploy:
-	@$$(call std_remote_guard,$(1)) && { test -n "$($(1)_URL_$(ENV))$(SMOKE_BASE)" || { echo "$(1): no URL for $(ENV), so the deploy could not be checked: set $(1)_URL_$(ENV) in make/project.mk first"; exit 1; }; } && env -u SOPS_AGE_KEY $(MAKE) --no-print-directory $(1)-check && $$($(1)_LC) deploy $$($(1)_LC_ARGS) && $(MAKE) --no-print-directory $(1)-smoke
+	@$$(call std_remote_guard,$(1)) && { test -n "$($(1)_URL_$(ENV))$(SMOKE_BASE)" || { echo "$(1): no URL for $(ENV), so the deploy could not be checked: set $(1)_URL_$(ENV) in make/project.mk first"; exit 1; }; } && $(if $(and $(GITHUB_ACTIONS),$(filter yes,$($(1)_CI_CHECKED))),echo "$(1): checked by the workflow before this deploy ($(1)_CI_CHECKED)",env -u SOPS_AGE_KEY $(MAKE) --no-print-directory $(1)-check) && $$($(1)_LC) deploy $$($(1)_LC_ARGS) && $(MAKE) --no-print-directory $(1)-smoke
 
 $(call std_verb,$(1),promote,deploy,Deploy to production the commit staging runs now (CONFIRM=production))
 $(1)-promote:

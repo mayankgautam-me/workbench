@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.22 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # lc.sh: the Laravel Cloud engine, as cf.sh is for Cloudflare (since 1.17). It drives Laravel's own CLI, `cloud`
 # (npm @laravel/cloud-cli, pinned in mise.toml), and everything that talks to Laravel Cloud runs under

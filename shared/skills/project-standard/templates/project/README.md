@@ -31,7 +31,7 @@ Each part releases on its own tag, `<part>-v<version>`. Note changes under `## [
 `CHANGELOG.md`, then:
 
 ```sh
-make @@FIRST_PART@@-bump LEVEL=patch      # version file + CHANGELOG, a commit and the tag; nothing pushed
+make @@RELEASE_PART@@-bump LEVEL=patch      # version file + CHANGELOG, a commit and the tag; nothing pushed
 make release-push                          # the branch, then each new release tag in its own push
 make latest                                # each part's newest Release
 ```

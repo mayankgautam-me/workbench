@@ -274,6 +274,10 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.21 to v1.22: re-copy the managed files and set every `uses:` line to `@v1.22`. Nothing else is required. New and
+   optional: `<part>_RELEASED_WITH := <part>` for a js part that another part serves (then remove its release job, its `VERSION`
+   and its place in the `latest` job, and move its Unreleased notes to that part's CHANGELOG), and `<part>_CI_CHECKED := yes`
+   for a laravel-go part whose workflows deploy only a commit that has passed its check.
    From v1.20 to v1.21: command names change and the old ones are gone, so do it in one change: re-copy the managed files (a
    new one, `make/bin/dev.sh`), set every `uses:` line to `@v1.21`, then run `scripts/commands.sh <dir>` (the audit runs it
    too) and work until it reports nothing. It names every doc, script and workflow line that calls a command the project does
