@@ -1284,3 +1284,14 @@ lib_RELEASED_WITH := web'
   [[ "$output" == *"no release job for part web (js)"* ]] || false
   [[ "$output" == *"web/CHANGELOG.md: missing"* ]] || false
 }
+
+@test "audit: one job in checks.yml that runs make <part>-check counts as the job of each part it names" {
+  sa_setup
+  d="$R/new"
+  scaffold "$d" --part web:js:web --part lib:js:lib
+  printf 'name: checks\non: [push]\njobs:\n  checks:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: make web-check\n      # make lib-check\n' >"$d/.github/workflows/checks.yml"
+  run "$STD_SKILL_DIR/scripts/audit.sh" "$d"
+  [[ "$output" != *"no checks job for part web"* ]] || false
+  # a comment is not a check
+  [[ "$output" == *"no checks job for part lib (js)"* ]] || false
+}

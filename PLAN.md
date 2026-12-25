@@ -423,6 +423,7 @@ needs: [instructions, detect, bootstrap]
 - [x] 1.21: docs, SKILL.md update notes, version 1.21, CI templates, full bats suite {#std-121-verify}
 - [x] Commit, push and publish ci-templates v1.21 {#std-121-publish}
 - [x] 1.22: a js part can be released with the part that serves it, and a laravel-go deploy in CI does not repeat a check CI already ran {#std-122}
+- [x] The audit accepts a checks.yml that checks the parts in one job of its own {#std-122-one-job}
 - [x] Commit, push and publish ci-templates v1.22 {#std-122-publish}
 
 ## Workbench {#workbench}

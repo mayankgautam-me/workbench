@@ -1384,6 +1384,9 @@ Design consequences:
   A secret passed as an empty string is unset.
 - checks.yml ends with `all-checks`: it needs the changes job and every part job, runs with `if: always()`, and fails
   when one of them failed or was cancelled (skipped parts pass). Branch protection requires that one check.
+- A project that has to save Actions minutes may replace the part jobs of checks.yml with one job of its own that sets up once and
+  runs `make <part>-check` for each part (every job is billed from its first second and rounded up to a minute). The audit takes
+  that line for the part's job.
 - Not in the templates yet: a GitHub Environment gate for production jobs. An `environment:` input on the reusable
   workflows needs a verified expression for the empty case first.
 

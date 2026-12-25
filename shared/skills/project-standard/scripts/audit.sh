@@ -1180,6 +1180,8 @@ if [[ -d $WF ]]; then
       f="$WF/$wf.yml"
       [[ -f $f ]] || continue
       [[ $wf == checks ]] || { kind_has_release "$pk" && [[ -z $(released_with "$pn" "$pk") ]]; } || continue
+      # a project may check its parts in one job of its own, which sets up once: it then runs make <part>-check itself
+      if [[ $wf == checks ]] && grep -Eq "^[^#]*make (.* )?${pn}-check([[:space:]]|\$)" "$f"; then continue; fi
       if ! grep -Eq "^[[:space:]]+part:[[:space:]]+${pn}[[:space:]]*\$" "$f" || ! grep -Fq "/.github/workflows/${pk}.yml@" "$f"; then
         add warn ci ".github/workflows/$wf.yml" "no $wf job for part $pn ($pk)" \
           "scaffold the workflows again (scaffold.sh <dir> --force, which keeps the existing files) or add a job that calls $pk.yml"
