@@ -280,14 +280,14 @@ outputs() {
 @test "altium 1.5: the BOM is the OutJob's: bom points at outputs/ and says to run the OutJob first; a bom/ folder only warns" {
   alproject
   conforming
-  run make hardware-bom
+  run make hardware-bom-source
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"run the OutJob in Altium first"* ]]
   [[ "$output" == *"use the bom skill on hardware/outputs/<the BOM CSV of the OutJob>"* ]]
   [[ "$output" == *"no BOM CSV in hardware/outputs yet: run Board.OutJob in Altium"* ]]
   outputs
-  run make hardware-bom
+  run make hardware-bom-source
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"use the bom skill on hardware/outputs/Assembly/Board BOM.csv"* ]]
@@ -302,7 +302,7 @@ outputs() {
   [[ "$output" == *"warn"*"bom/: the BOM is the one Board.OutJob writes to outputs/ (*BOM*.csv, since 1.5): remove bom/"* ]]
   run make hardware-doctor
   [[ "$output" == *"warn"*"bom/: the BOM is the one Board.OutJob writes"* ]]
-  run make hardware-bom
+  run make hardware-bom-source
   [[ "$output" == *"warn"*"hardware/bom/: the BOM is the one the OutJob writes since 1.5: remove it (git rm -r hardware/bom)"* ]]
   run make hardware-layout
   [ "$status" -eq 0 ]
@@ -560,4 +560,14 @@ printf "PRIVATE\n" >"$f"; printf "ssh-ed25519 AAAAfake%s c\n" "$RANDOM" >"$f.pub
   grep -q 'variable set ALTIUM_LIBRARY_REPO --repo acme/demo --body acme/altium-library' "$STUB_LOG/gh.calls"
   ! grep -q KICAD "$STUB_LOG/gh.calls"
   [[ "$output" != *"PRIVATE"* ]] || false
+}
+
+@test "1.21: altium has no release or bom command any more" {
+  alproject
+  conforming
+  for t in hardware-release hardware-bom; do
+    run make "$t"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"No rule to make target"* ]] || { echo "$t: $output"; false; }
+  done
 }

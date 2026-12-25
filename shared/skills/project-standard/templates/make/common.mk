@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # The stage commands, the same in every project. GNU make 3.81 compatible (macOS /usr/bin/make):
 # no .ONESHELL, .SHELLFLAGS, $(file), .RECIPEPREFIX, undefine, != or ::=.
@@ -290,6 +290,48 @@ define std_extra
 STD_HELP += $(subst $(space),__SP__,$(3)|$(1)-$(2)|$(4))
 endef
 
+# --- platforms of an installed app (1.21) ------------------------------------------------------
+# An app part's commands per platform are <part>-<platform>-<verb>. <part>_PLATFORMS (make/project.mk) lists the ones the
+# app has; a kind sets its default with $(eval $(1)_PLATFORMS ?= ...), before it reads it, and declares each command with
+#   $(call std_platform,part,platform,verb,description,arguments)
+# which makes <part>-<platform>-<verb> run make <part>-<verb> with those arguments (over the ones typed). A command with a
+# recipe of its own uses std_platform_h (help and .PHONY only) and starts the recipe with $(call std_host,<platform>).
+# Whatever is typed after make (DEVICE= CHANNEL= CONFIRM=) reaches the inner make as typed.
+STD_PLATFORMS := macos ios android linux windows
+std_host = $(if $(filter macos ios,$(1)),test "$$(uname -s)" = Darwin || { echo "error $(1) needs a Mac" >&2; exit 1; };,$(if $(filter linux,$(1)),test "$$(uname -s)" = Linux || { echo "error linux is built and run on a Linux machine" >&2; exit 1; };,$(if $(filter windows,$(1)),case "$$(uname -s)" in (MINGW*|MSYS*|CYGWIN*) ;; (*) echo "error windows is built and run under Git Bash on Windows" >&2; exit 1;; esac;)))
+define std_platform_h
+$(call std_extra,$(1),$(2)-$(3),app,$(4))
+.PHONY: $(1)-$(2)-$(3)
+endef
+define std_platform
+$(call std_platform_h,$(1),$(2),$(3),$(4))
+$(1)-$(2)-$(3):
+	@$$(call std_host,$(2)) $$(MAKE) --no-print-directory $(1)-$(3) $(5)
+endef
+
+# --- running, installing and stopping an app (1.21) ---------------------------------------------
+# The dev process of a part, for <part>-stop. std_dev_record file: note the recipe's shell (its id and start time) in the
+# file before it execs the dev command, so the id stays the dev command's. std_dev_stop part,file,path: stop that process
+# and everything it started, and with a path every process whose command line starts with it. Never by app name, so an
+# installed copy of the app is left alone. An id that now belongs to another process (another start time) is ignored.
+std_dev_record = mkdir -p "$(dir $(1))" && { echo $$$$; ps -o lstart= -p $$$$ | tr -d ' '; } >"$(1)"
+std_dev_stop = root=""; start=""; if [ -f "$(2)" ]; then { read -r root; read -r start; } <"$(2)" || true; fi; \
+  [ -n "$$root" ] && [ -n "$$start" ] && [ "$$(ps -o lstart= -p "$$root" 2>/dev/null | tr -d ' ')" = "$$start" ] || root=""; \
+  pids=$$(ps -A -o pid= -o ppid= -o command= 2>/dev/null | awk -v root="$$root" -v pre="$(3)" '{ id = $$1; par[id] = $$2; ids[++n] = id; sub(/^ *[0-9]+ +[0-9]+ +/, ""); if (pre != "" && index($$0, pre) == 1) want[id] = 1 } END { if (root != "") want[root] = 1; do { more = 0; for (i = 1; i <= n; i++) if (!(ids[i] in want) && (par[ids[i]] in want)) { want[ids[i]] = 1; more = 1 } } while (more); for (i = 1; i <= n; i++) if (ids[i] in want) printf "%s ", ids[i] }'); \
+  rm -f "$(2)"; if [ -n "$$pids" ]; then kill $$pids 2>/dev/null || true; echo "$(1): stopped"; else echo "$(1): nothing is running"; fi
+# std_mode part : the shell variable mode from MODE= (default debug).
+std_mode = mode="$(or $(MODE),debug)"; case "$$mode" in (debug | profile | release) ;; (*) echo "$(1): MODE must be debug or profile or release" >&2; exit 1 ;; esac
+# std_mac_install part,folder : copy the .app in the shell variable app into the folder, over the one installed there.
+std_mac_install = [ -n "$$app" ] || { echo "$(1): no .app was built" >&2; exit 1; }; to="$(2)/$$(basename "$$app")"; rm -rf "$$to"; ditto "$$app" "$$to"; echo "$(1): installed $$to"
+# std_ios_boot name : boot the simulator of that name (or id) and open the Simulator app.
+std_ios_boot = xcrun simctl boot '$(1)' 2>/dev/null || true; open -a Simulator
+# std_android_boot part : start the virtual device DEVICE= names, else the first one, in the background.
+std_android_boot = emu=$$(command -v emulator || echo "$(STD_ANDROID_HOME)/emulator/emulator"); \
+  [ -x "$$emu" ] || { echo "$(1): no Android emulator: install the SDK package emulator" >&2; exit 1; }; \
+  avd="$(DEVICE)"; [ -n "$$avd" ] || avd=$$("$$emu" -list-avds | grep -v '^INFO' | sed -n 1p); \
+  [ -n "$$avd" ] || { echo "$(1): no virtual device: create one in Android Studio or with avdmanager" >&2; exit 1; }; \
+  nohup "$$emu" -avd "$$avd" >/dev/null 2>&1 & echo "$(1): starting the emulator $$avd"
+
 # std_h group,target,description : help entry for a root target.
 std_h = $(eval STD_HELP += $(subst $(space),__SP__,$(1)|$(2)|$(3)))
 
@@ -312,6 +354,16 @@ std_production_guard = $(if $(filter production,$(ENV)),$(call std_confirm,produ
 # std_remote_guard part : for the targets that deploy: refuse ENV=local, and production without CONFIRM.
 std_remote_guard = { test "$(ENV)" != local || { echo "$(1): ENV=local is not deployed, use ENV=staging or ENV=production"; exit 1; }; } && $(std_production_guard)
 
+# std_channel part,channels : refuse unless CHANNEL=<one of channels> was typed on the make command line (1.21). Every
+# release that hands something to users starts with it, so CONFIRM alone, which scripts already pass, never publishes.
+std_channel = $(if $(and $(filter command line,$(origin CHANNEL)),$(filter 1,$(words $(CHANNEL))),$(filter $(2),$(CHANNEL))),true,$(call std_refuse,$(1)-release needs CHANNEL= on the make command line; one of: $(2)))
+
+# std_docker : shell text that ends the recipe's shell with a clear message when Docker is missing or off (1.21).
+std_docker = { command -v docker >/dev/null 2>&1 || { echo "error docker not found: install OrbStack (brew install --cask orbstack) or Docker Desktop" >&2; exit 1; }; docker info >/dev/null 2>&1 || { echo "error Docker is not running: open OrbStack (or Docker Desktop), wait until it is ready, then run this again" >&2; exit 1; }; }
+
+# std_docker_or part,message : for what has nothing to do when Docker is off (stop, clean): say so and end well (1.21).
+std_docker_or = { docker info >/dev/null 2>&1 || { echo "$(1): Docker is not running: $(2)"; exit 0; }; }
+
 # std_need VAR : refuse unless VAR was given.
 std_need = $(if $($(1)),true,$(call std_refuse,$(1)= is required))
 
@@ -324,7 +376,10 @@ define std_fan_loop
     $(MAKE) --no-print-directory $(3) "$$t" || { rc=$$?; [ "$(2)" = keep ] || exit "$$rc"; }; \
   done; exit "$$rc" )
 endef
-std_fan = $(if $(call std_sel,$(1)),$(call std_fan_loop,$(1),$(2),$(3)),$(STD_LIB); log_info "no part has '$(1)'")
+# A verb no part has fails (1.21): make stop that stops nothing must not look like it did. The verbs of STD_FAN_OPTIONAL are
+# the ones a whole project is always asked for, where a part with nothing to do is fine: they only say so.
+STD_FAN_OPTIONAL := doctor setup update check test build clean distclean format smoke version
+std_fan = $(if $(call std_sel,$(1)),$(call std_fan_loop,$(1),$(2),$(3)),$(STD_LIB); $(if $(filter $(1),$(STD_FAN_OPTIONAL)),log_info "no part has '$(1)'",log_err "no part has '$(1)': nothing was done"; exit 2))
 
 # The firmware verbs act on exactly one part.
 std_single = $(if $(call std_sel,$(1)),$(if $(word 2,$(call std_sel,$(1))),$(STD_LIB); log_err "several parts have '$(1)'; pick one with PART=<part> or run one of: $(call std_sel,$(1))"; exit 2,$(MAKE) --no-print-directory $(call std_sel,$(1))),$(STD_LIB); log_err "no part has '$(1)'"; exit 2)
@@ -524,7 +579,7 @@ $(call std_h,setup,update,Bump the pinned SDKs and tools on purpose; then run se
 $(call std_h,setup,hooks,Install the pre-commit hook: gitleaks; LFS check; large files over 5 MB)
 $(call std_h,setup,teardown,Undo setup for this project: lists with sizes; CONFIRM=teardown removes its folders and record and the shared tools no other project records; Homebrew stays)
 $(call std_h,setup,prune,Machine wide: lists with sizes; CONFIRM=prune removes shared tools and SDKs no project records; stale records; the pnpm store)
-$(call std_h,dev,dev,Start the whole local stack (dev-<part> style: PART=<part>))
+$(call std_h,dev,dev,Start every part together with its name before each line (PART=<part> for one; DEV_PARTS in make/project.mk picks them))
 $(call std_h,dev,stop,Stop what dev started)
 $(call std_h,dev,status,Show what is running and the state of local data)
 $(call std_h,dev,logs,Follow the logs of the running parts)
@@ -619,6 +674,12 @@ ifeq ($(filter $(PART),$(STD_PART_NAMES)),)
 $(error PART=$(PART) is not a part; the parts are: $(STD_PART_NAMES))
 endif
 endif
+
+# An app's platform commands and a device's commands are <part>-<platform>-<verb> and <part>-device-<verb>, so no part may be
+# named so that two commands would be the same one (1.21).
+$(foreach p,$(STD_PART_NAMES),$(foreach q,$(STD_PLATFORMS) device,$(if $(filter $(p)-$(q),$(STD_PART_NAMES)),$(error parts '$(p)' and '$(p)-$(q)' clash: $(p)-$(q)-<verb> is a command of $(p); rename one))))
+# Only for an app: a docker or a go part uses <part>_PLATFORMS for what it builds for, such as linux/amd64.
+$(foreach e,$(PARTS),$(if $(filter app-%,$(call std_kind,$(e))),$(foreach q,$($(call std_name,$(e))_PLATFORMS),$(if $(filter $(q),$(STD_PLATFORMS)),,$(error $(call std_name,$(e))_PLATFORMS: '$(q)' is not one of $(STD_PLATFORMS))))))
 
 # The folders of a part that its distclean (or clean, for a kind without distclean) removes, per kind: what make teardown lists
 # with their sizes (since v17). It mirrors the recipes in make/kinds/<kind>.mk, which do the removing.
@@ -738,9 +799,12 @@ prune:
 std-teardown-clean:
 	@rc=0; $(if $(STD_VERB_distclean),$(call std_fan,distclean,keep) || rc=1;) for t in $(std_teardown_clean_only); do $(MAKE) --no-print-directory $$t || rc=1; done; for d in $(STD_TEARDOWN_RELEASE_DIRS) $(STD_WS_MODULES); do rm -rf "$(CURDIR)/$$d" || rc=1; done; exit $$rc
 
+# dev runs its parts at the same time (1.21, make/bin/dev.sh). DEV_PARTS names them; unset, it is every part with a dev
+# command. One part runs as it is, with the terminal its own.
 .PHONY: dev stop status logs
+std_dev = $(if $(and $(DEV_PARTS),$(if $(PART),,x)),$(filter $(addsuffix -dev,$(DEV_PARTS)),$(call std_sel,dev)),$(call std_sel,dev))
 dev:
-	@$(call std_fan,dev)
+	@$(if $(word 2,$(std_dev)),MAKE="$(STD_SUBMAKE)" bash $(STD_BIN)/dev.sh $(std_dev),$(if $(std_dev),$(STD_SUBMAKE) --no-print-directory $(std_dev),$(call std_fan,dev)))
 stop:
 	@$(call std_fan,stop,keep)
 status:
@@ -1030,8 +1094,7 @@ CI_LOCAL_WORKFLOW ?= checks.yml
 ci-local:
 	@$(STD_LIB); \
 	command -v act >/dev/null 2>&1 || die "act not found (brew install act, or make setup)"; \
-	command -v docker >/dev/null 2>&1 || die "docker not found: make ci-local runs the job in a container (Docker Desktop or colima)"; \
-	docker info >/dev/null 2>&1 || die "the Docker daemon is not running: start Docker Desktop (or colima start)"; \
+	$(std_docker); \
 	[ "$$(git rev-parse --git-dir 2>/dev/null)" = "$$(git rev-parse --git-common-dir 2>/dev/null)" ] || die "this is a git worktree: its .git points outside the folder, so git inside the job's container fails; run make ci-local from a normal clone"; \
 	wf=".github/workflows/$(CI_LOCAL_WORKFLOW)"; \
 	[ -f "$$wf" ] || die "no $$wf (CI_LOCAL_WORKFLOW names the workflow file)"; \

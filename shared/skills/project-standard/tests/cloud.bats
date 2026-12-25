@@ -817,7 +817,7 @@ dargv() { cat "$STUB_LOG/docker.argv" 2>/dev/null; }
   [[ "$(dargv)" != *"--annotation"* ]] || false
   : >"$STUB_LOG/docker.argv"
   git tag svc-v1.4.0
-  STUB_ANN=1 run make svc-release
+  STUB_ANN=1 run make svc-release CHANNEL=registry
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$(dargv)" == *$'--label\norg.opencontainers.image.version=1.4.0\n'* ]] || false
@@ -955,4 +955,382 @@ MK
   run make -C "$P" site-doctor
   [ "$status" -eq 0 ]
   grep -q '^cf access-doctor --part site --dir cloud/site' "$STUB_LOG"
+}
+
+# --- the commands every running kind shares (1.21) -----------------------------------------------
+
+# runproject 'project.mk lines': a project on the real common.mk with every kind that runs something available, and stubs
+# for docker, go, gofmt, uv, lsof, ps and pgrep. $STUB_LOG/listen holds the pids lsof reports as listening.
+runproject() {
+  std_setup_env
+  P="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/rproj"
+  mkproject "$P" "PROJECT := demo
+PORT_BASE := 8400
+$1"
+  local k
+  for k in cloud-worker web-pages laravel-go docker go python js; do cp "$KINDS_SRC/$k.mk" "$P/make/kinds/"; done
+  cd "$P"
+  stub_cmd docker 'echo "docker $*" >>"$STUB_LOG/docker.log"; if [ "$1" = info ] && [ -f "$STUB_LOG/docker.off" ]; then exit 1; fi; exit 0'
+  stub_cmd go 'echo "go $* GOOS=${GOOS-} @${PWD##*/}" >>"$STUB_LOG/go.log"
+prev=; for a in "$@"; do [ "$prev" != -o ] || { mkdir -p "$(dirname "$a")"; : >"$a"; }; prev=$a; done'
+  stub_cmd gofmt 'echo "gofmt $*" >>"$STUB_LOG/go.log"'
+  stub_cmd uv 'echo "uv $*" >>"$STUB_LOG/uv.log"; if [ "$1" = build ]; then mkdir -p dist; : >dist/py-1.0.whl; fi'
+  stub_cmd lsof 'case "$*" in
+  *-sTCP:LISTEN*) echo "lsof $*" >>"$STUB_LOG/lsof.log"; cat "$STUB_LOG/listen" 2>/dev/null ;;
+  *"-d cwd"*) [ ! -f "$STUB_LOG/cwd.$3" ] || printf "p%s\nfcwd\nn%s\n" "$3" "$(cat "$STUB_LOG/cwd.$3")" ;;
+esac
+exit 0'
+  stub_cmd ps 'if [ "$1 $2" = "-o command=" ]; then cat "$STUB_LOG/cmd.$4" 2>/dev/null; exit 0; fi; exec /bin/ps "$@"'
+  stub_cmd pgrep 'cat "$STUB_LOG/pgrep" 2>/dev/null; exit 0'
+}
+
+# victim CWD COMMAND: a real process (nothing's child, so it is reaped when killed) that lsof and ps describe; prints its pid
+victim() {
+  local pid
+  pid=$( (sleep 60 >/dev/null 2>&1 3>&- & echo $!) )
+  printf '%s' "$1" >"$STUB_LOG/cwd.$pid"
+  printf '%s\n' "$2" >"$STUB_LOG/cmd.$pid"
+  printf '%s\n' "$pid"
+}
+alive() { kill -0 "$1" 2>/dev/null; }
+gone() {
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    alive "$1" || return 0
+    sleep 0.1
+  done
+  echo "process $1 still runs" >&2
+  return 1
+}
+
+STOP_PARTS='PARTS := w:cloud-worker:w site:web-pages:site lg:laravel-go:lg g:go:g py:python:py j:js:j
+lg_COMPOSE := none'
+
+@test "stop: every running kind stops its own process on its port, by folder or by command line, and nothing else" {
+  runproject "$STOP_PARTS"
+  local part mine byname foreign sibling
+  for part in w site lg g py j; do
+    mine=$(victim "$P/$part" "server")
+    byname=$(victim / "node $P/node_modules/.bin/vite --port 8400")
+    foreign=$(victim /srv/other "node /srv/other/server.js")
+    sibling=$(victim "$P-two" "node $P-two/server.js")
+    printf '%s\n' "$mine" "$byname" "$foreign" "$sibling" >"$STUB_LOG/listen"
+    run make "$part-stop"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    gone "$mine"
+    gone "$byname"
+    alive "$foreign"
+    alive "$sibling"
+    [[ "$output" == *"$part: port 8400 is held by a program outside this project (pid $foreign), left alone"* ]] || false
+    kill "$foreign" "$sibling"
+  done
+}
+
+@test "stop: with nothing running it says so and succeeds" {
+  runproject "$STOP_PARTS"
+  local part
+  for part in w site lg g py j; do
+    run make "$part-stop"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$part: nothing listening on port 8400"* ]] || false
+  done
+}
+
+@test "stop: wrangler dev of another project on the same port is left running" {
+  runproject 'PARTS := w:cloud-worker:w'
+  local mine foreign
+  mine=$(victim "$P/w" "wrangler dev --env local --port 8400")
+  foreign=$(victim /srv/other "wrangler dev --env local --port 8400")
+  printf '%s\n' "$mine" "$foreign" >"$STUB_LOG/pgrep"
+  run make w-stop
+  [ "$status" -eq 0 ]
+  gone "$mine"
+  alive "$foreign"
+  kill "$foreign"
+}
+
+@test "status: locally it says whether something listens on the part port and the URL; a kind that deploys nothing says so for ENV" {
+  runproject 'PARTS := w:cloud-worker:w site:web-pages:site g:go:g py:python:py j:js:j'
+  printf '#!/bin/bash\necho "cf $*" >>"$STUB_LOG/cf.log"\n' >make/bin/cf.sh
+  local part
+  for part in w site g py j; do
+    run make "$part-status"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$part: nothing listening on port 8400 (http://localhost:8400)"* ]] || false
+  done
+  [ ! -e "$STUB_LOG/cf.log" ]
+  echo 1 >"$STUB_LOG/listen"
+  run make g-status
+  [[ "$output" == *"g: listening on port 8400: http://localhost:8400"* ]] || false
+  for part in g py j; do
+    run make "$part-status" ENV=staging
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"deploys nothing"* ]] || false
+  done
+  run make w-status ENV=staging
+  [ "$status" -eq 0 ]
+  grep -q '^cf status --env staging --dir w' "$STUB_LOG/cf.log"
+}
+
+@test "docker: clean and distclean remove the local image only: no compose down, no volume removed, nothing stopped" {
+  runproject 'PARTS := d:docker:d
+DOCKER_REGISTRY := registry.invalid'
+  mkdir -p d
+  : >d/compose.yaml
+  run make d-clean d-distclean
+  [ "$status" -eq 0 ]
+  grep -q '^docker image rm -f registry.invalid/demo/d:' "$STUB_LOG/docker.log"
+  run grep -E 'compose|volume| down| stop' "$STUB_LOG/docker.log"
+  [ "$status" -eq 1 ]
+}
+
+@test "distclean of go and laravel-go: the build output and the dashboard packages, never the Go module cache" {
+  runproject 'PARTS := g:go:g lg:laravel-go:lg
+g_UI := ui'
+  mkdir -p g/bin g/dist lg/bin ui/node_modules
+  printf '{}' >ui/package.json
+  run make g-distclean lg-distclean
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ ! -e g/bin ] && [ ! -e g/dist ] && [ ! -e lg/bin ] && [ ! -e ui/node_modules ] && [ -f ui/package.json ]
+  [ ! -e "$STUB_LOG/go.log" ]
+}
+
+@test "go: there is no release command; release-assets runs the check and then cross-compiles every platform" {
+  runproject 'PARTS := g:go:g'
+  mkdir -p g
+  printf '1.3\n' >g/VERSION
+  run make g-release
+  [ "$status" -ne 0 ]
+  [ ! -e "$STUB_LOG/go.log" ]
+  run make help
+  [[ "$output" != *"g-release "* ]] || false
+  run make g-release-assets
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q '^go vet ./... ' "$STUB_LOG/go.log"
+  grep -q '^go build -trimpath .*-o dist/g-1.3-linux-amd64 ./cmd/g GOOS=linux @g' "$STUB_LOG/go.log"
+  grep -q '^go build -trimpath .*-o dist/g-1.3-darwin-arm64 ./cmd/g GOOS=darwin @g' "$STUB_LOG/go.log"
+  [ -f g/release/1.3/g-1.3-darwin-arm64 ] && [ -f g/release/1.3/SHA256SUMS ]
+}
+
+@test "docker release: needs CHANNEL=registry typed on the make line, for staging too; production also CONFIRM" {
+  runproject 'PARTS := d:docker:d
+DOCKER_REGISTRY := registry.invalid'
+  mkdir -p d "$HOME/.docker/buildx/instances"
+  : >"$HOME/.docker/buildx/instances/project-standard"
+  local args
+  for args in '' 'ENV=staging' 'CHANNEL=pypi' 'ENV=production CONFIRM=production'; do
+    run make d-release $args
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"needs CHANNEL="* ]] || false
+  done
+  CHANNEL=registry run make d-release
+  [ "$status" -ne 0 ]
+  run make d-release CHANNEL=registry ENV=production
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"CONFIRM=production"* ]] || false
+  [ ! -e "$STUB_LOG/docker.log" ]
+  run make -n d-release CHANNEL=registry
+  [ "$status" -eq 0 ]
+  [ ! -e "$STUB_LOG/docker.log" ]
+  run make d-release CHANNEL=registry ENV=staging
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q '^docker buildx build .*-t registry.invalid/demo/d:staging .*--push d' "$STUB_LOG/docker.log"
+}
+
+@test "python release: needs CHANNEL=pypi and CONFIRM=production; refused and make -n run nothing; then check, build, upload" {
+  runproject 'PARTS := py:python:py'
+  mkdir -p py
+  printf '#!/bin/bash\necho "$*" >>"$STUB_LOG/secrets.log"\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' >make/bin/secrets.sh
+  local args
+  for args in '' 'CONFIRM=production' 'PUBLISH=1 CONFIRM=production' 'CHANNEL=pypi' 'CHANNEL=registry CONFIRM=production'; do
+    run make py-release $args
+    [ "$status" -ne 0 ]
+  done
+  run make -n py-release CHANNEL=pypi CONFIRM=production
+  [ "$status" -eq 0 ]
+  [ ! -e "$STUB_LOG/uv.log" ] && [ ! -e "$STUB_LOG/secrets.log" ]
+  run make py-release CHANNEL=pypi CONFIRM=production
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q '^uv run ruff check' "$STUB_LOG/uv.log"
+  grep -q '^uv build' "$STUB_LOG/uv.log"
+  grep -q '^uv publish dist/' "$STUB_LOG/uv.log"
+  grep -q '^exec --env production' "$STUB_LOG/secrets.log"
+}
+
+@test "Docker off: every command that needs it says to open OrbStack and runs no compose or buildx" {
+  runproject 'PARTS := d:docker:d lg:laravel-go:lg g:go:g
+DOCKER_REGISTRY := registry.invalid
+g_COMPOSE := compose.yaml'
+  mkdir -p d lg g "$HOME/.docker/buildx/instances"
+  : >"$HOME/.docker/buildx/instances/project-standard"
+  : >d/compose.yaml
+  : >compose.yaml
+  : >"$STUB_LOG/docker.off"
+  local t
+  for t in d-setup d-dev d-services d-logs d-status d-build 'd-reset CONFIRM=local' 'd-release CHANNEL=registry' \
+    lg-services lg-dev lg-status lg-logs lg-migrate 'lg-reset CONFIRM=local' g-services g-dev; do
+    run make $t
+    echo "$t: $output"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Docker is not running: open OrbStack"* ]] || false
+  done
+  # nothing runs without Docker, so stop and clean have nothing to do: they say so and end well
+  for t in d-stop d-clean lg-stop g-stop; do
+    run make $t
+    echo "$t: $output"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Docker is not running: "* ]] || false
+  done
+  run grep -vx 'docker info' "$STUB_LOG/docker.log"
+  [ "$status" -eq 1 ]
+  [ ! -e "$STUB_LOG/go.log" ]
+}
+
+@test "services: only with <part>_COMPOSE; dev starts them, stop stops them; docker parts always have it" {
+  runproject 'PARTS := g:go:g py:python:py j:js:j d:docker:d w:cloud-worker:w
+g_COMPOSE := infra/compose.yaml
+g_SERVICES := db cache'
+  mkdir -p g d
+  : >d/compose.yaml
+  printf '#!/bin/bash\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' >make/bin/secrets.sh
+  local t
+  for t in py-services j-services w-services; do
+    run make "$t"
+    [ "$status" -ne 0 ]
+  done
+  run make g-services g-dev g-stop d-services
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^docker compose -p demo-g -f infra/compose.yaml up -d --wait db cache' "$STUB_LOG/docker.log")" = 2 ]
+  grep -q '^docker compose -p demo-g -f infra/compose.yaml stop' "$STUB_LOG/docker.log"
+  grep -q '^docker compose -f d/compose.yaml up -d --wait' "$STUB_LOG/docker.log"
+}
+
+HOOK_KINDS='w:cloud-worker site:web-pages lg:laravel-go d:docker g:go py:python j:js'
+
+@test "hooks: declared only when make/project.mk sets them" {
+  runproject "PARTS := $HOOK_KINDS"
+  local p t
+  run make help
+  [[ "$output" != *"-generate"* && "$output" != *"-load-data"* && "$output" != *"-dev-ui"* ]] || false
+  for p in w site lg d g py j; do
+    for t in generate generate-check load-data; do
+      run make "$p-$t"
+      [ "$status" -ne 0 ]
+    done
+    [ "$p" = j ] || { run make "$p-test-e2e"; [ "$status" -ne 0 ]; }
+  done
+}
+
+@test "hooks: every kind runs them from the project root with PART, ENV and PORT; load-data guards production" {
+  local mk="PARTS := $HOOK_KINDS" p v
+  for p in w site lg d g py j; do
+    for v in GENERATE LOAD_DATA TEST_E2E; do
+      mk="$mk
+${p}_$v := echo \"$v \$\$PART \$\$ENV \$\$PORT \$\${PWD\#\#*/}, 'quoted'\" >>hooks.log"
+    done
+  done
+  runproject "$mk
+d_PORT := 9"
+  mkdir -p w/node_modules site j
+  local port
+  for p in w site lg d g py j; do
+    run make "$p-generate" "$p-load-data" "$p-test-e2e"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    port=8400
+    [ "$p" != d ] || port=9
+    for v in GENERATE LOAD_DATA TEST_E2E; do
+      grep -qx "$v $p local $port rproj, 'quoted'" hooks.log
+    done
+    : >hooks.log
+    run make "$p-load-data" ENV=production
+    [ "$status" -ne 0 ]
+    [ ! -s hooks.log ]
+    run make "$p-load-data" ENV=production CONFIRM=production
+    [ "$status" -eq 0 ]
+    grep -q "^LOAD_DATA $p production" hooks.log
+    : >hooks.log
+  done
+}
+
+@test "hooks: <part>_GENERATE_CHECK is also run by <part>-check, and a failure fails the check before it starts" {
+  runproject 'PARTS := g:go:g py:python:py
+g_GENERATE_CHECK := echo checked >>hooks.log
+py_GENERATE_CHECK := false'
+  mkdir -p g py
+  run make g-check
+  [ "$status" -eq 0 ]
+  grep -qx checked hooks.log
+  run make py-check
+  [ "$status" -ne 0 ]
+  [ ! -e "$STUB_LOG/uv.log" ]
+}
+
+@test "<part>_UI: setup installs it, check and build run its scripts before the part, dev-ui its dev script" {
+  runproject 'PARTS := g:go:g d:docker:d
+g_UI := ui
+d_UI := ui'
+  mkdir -p g d ui
+  : >ui/pnpm-lock.yaml
+  printf '{"scripts":{"lint":"x","typecheck":"x","build":"x","dev":"x"}}' >ui/package.json
+  stub_cmd pnpm 'echo "pnpm $* @${PWD##*/}" >>"$STUB_LOG/order.log"'
+  stub_cmd go 'echo "go $1" >>"$STUB_LOG/order.log"'
+  run make g-setup g-check g-build g-dev-ui
+  echo "$output"
+  [ "$status" -eq 0 ]
+  run cat "$STUB_LOG/order.log"
+  [ "$output" = "pnpm install @ui
+go mod
+pnpm run lint @ui
+pnpm run typecheck @ui
+go vet
+go test
+pnpm run build @ui
+go build
+pnpm run dev @ui" ]
+  printf '{"scripts":{"check":"x","lint":"x"}}' >ui/package.json
+  : >"$STUB_LOG/order.log"
+  run make g-check
+  [ "$status" -eq 0 ]
+  grep -qx 'pnpm run check @ui' "$STUB_LOG/order.log"
+  run grep 'run lint' "$STUB_LOG/order.log"
+  [ "$status" -eq 1 ]
+  printf '{"scripts":{}}' >ui/package.json
+  run make g-check
+  [ "$status" -ne 0 ]
+}
+
+@test "serve: <part>_SERVE, else the preview, start or serve script; nothing to run or ENV=staging fails clearly" {
+  runproject 'PARTS := site:web-pages:site j:js:j
+j_SERVE := echo "served $$PART $$PORT" >>serve.log'
+  mkdir -p site j
+  stub_cmd pnpm 'echo "pnpm $* PORT=$PORT" >>"$STUB_LOG/pm.log"'
+  run make site-serve
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"site: nothing to serve"* ]] || false
+  : >site/pnpm-lock.yaml
+  printf '{"scripts":{"start":"x","serve":"x"}}' >site/package.json
+  run make site-serve
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -qx 'pnpm run start PORT=8400' "$STUB_LOG/pm.log"
+  printf '{"scripts":{"preview":"x","start":"x"}}' >site/package.json
+  run make site-serve
+  grep -qx 'pnpm run preview PORT=8400' "$STUB_LOG/pm.log"
+  printf '{"scripts":{"dev":"x"}}' >site/package.json
+  run make site-serve
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"nothing to serve"* ]] || false
+  run make j-serve
+  [ "$status" -eq 0 ]
+  grep -qx 'served j 8400' serve.log
+  run make j-serve ENV=staging
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"runs locally"* ]] || false
 }

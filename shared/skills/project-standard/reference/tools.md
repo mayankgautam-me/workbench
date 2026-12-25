@@ -68,6 +68,30 @@ A project's own OTA or upload target in `make/local.mk` calls, in its upload lin
 `$(STD_FW_SH) $(call std_fw_image_check,<part>,$(<part>_BUILD),$(<part>_BUILD)/<app>.bin)`: the lock, the env check
 and the image check; it sets `$$image_sha` (`standard.md` 4.9).
 
+Commands every firmware kind has besides the ones in its table (1.21):
+
+| Target | What it does |
+|---|---|
+| ports *extra* | Lists the serial ports, and the probes `probe-rs list`, `nrfutil device list` and `dfu-util -l` see when they are installed. Read only |
+| reboot *extra* | Restarts the board: esptool on `PORT` for espidf, circuitpython and a pio part on an espressif platform; else a reset through `PROBE` with the kind's own tool. A `PROBE` that cannot (`dfu`, `uf2`, another pio platform) is refused |
+| provision-device *extra* | Per-device setup, `SERIAL=`, through `<part>_PROVISION`; fails when that is not set (it was `provision` before 1.21, and then only flashed) |
+| release | Needs `CHANNEL=ota` typed on the command line, besides `ENV=` and `CONFIRM=production` (1.21): `make <part>-release CHANNEL=ota ENV=production CONFIRM=production`. No OTA bucket: fails, naming `OTA_BUCKET`, and help leaves it out. A tag of another part: nothing to do, exit 0 |
+
+Commands that exist only when `make/project.mk` sets their shell command line (unset: no such target, not in help):
+
+| Setting | Target | Confirmation |
+|---|---|---|
+| `<part>_FACTORY_RESET` | factory-reset | `CONFIRM=erase` |
+| `<part>_BOOTLOADER` | bootloader | |
+| `<part>_PARTITIONS` | partitions (built in for espidf, where the setting replaces it) | |
+| `<part>_SIZE_BROWSE` | size-browse | |
+| `<part>_FLASH_FIRST` | flash-first (not circuitpython) | `CONFIRM=fuse` |
+| `<part>_TEST_DEVICE` | test-device; when it replaces the firmware, start the setting with `$(call std_confirm,erase) &&` | |
+| `<part>_SHELL` | shell (zephyr, espidf, circuitpython) | |
+
+`<part>_FLASH_ERASES := openocd` lists the `PROBE` values whose flash erases the whole chip, bootloader included: for
+those, `flash` needs `CONFIRM=erase` and refuses before it sets up or builds anything. Unset: flash asks for nothing.
+
 ### zephyr: Zephyr / nRF Connect SDK (west)
 
 | Target | What it does |
@@ -86,8 +110,7 @@ and the image check; it sets `$$image_sha` (`standard.md` 4.9).
 | config *extra* | menuconfig |
 | keygen *extra* | Creates the MCUboot signing key in the secrets repo; never overwrites one |
 | power *extra* | Current profile for `DURATION=` seconds with `POWER=ppk2` (Power Profiler Kit II, `ppk2-api`) or `joulescope`, through `<part>_POWER_PYTHON`: samples into `build/power.csv`, average, minimum and maximum (and power) printed and kept in `build/power.txt` |
-| provision *extra* | Per-device setup, `SERIAL=`, through the project's `<part>_PROVISION` hook (else flash only) |
-| release | Signed `dfu_application.zip` to the OTA store (R2) as `<ver>/` and `latest/`; `PROMOTE=1` marks it stable. No OTA bucket (no Cloudflare): skipped with one line, exit 0, and left out of help |
+| release | Signed `dfu_application.zip` to the OTA store (R2) as `<ver>/` and `latest/`; `PROMOTE=1` marks it stable; `CHANNEL=ota` |
 | version | Version from `<dir>/VERSION` |
 | clean / distclean | Remove the build output (toolchains are kept) |
 
@@ -103,16 +126,16 @@ and the image check; it sets `$$image_sha` (`standard.md` 4.9).
 | flash | Builds, then flashes with esptool; with flash encryption it reads the eFuses first and refuses a half-burned chip |
 | erase | `esptool erase_flash` (`CONFIRM=erase`) |
 | recover *extra* | The project's recovery hook for a partly burned chip |
-| fuse-summary *extra* | Prints the eFuse summary (read only) |
+| fuse-show *extra* | Prints the eFuse summary (read only) |
 | fuse-burn *extra* | Burns `EFUSE='NAME VALUE'`, irreversible (`CONFIRM=fuse`) |
 | fuse-lockdown *extra* | Burns the project's lockdown fuse list, irreversible (`CONFIRM=fuse`) |
 | monitor | `idf.py monitor` on `PORT`, logged |
 | debug | OpenOCD and GDB through idf.py |
 | size *extra* | Size report per component |
+| partitions *extra* | Prints the partition table (`idf.py partition-table`), or runs `<part>_PARTITIONS` |
 | config *extra* | menuconfig for `sdkconfig.$TARGET` |
 | keygen *extra* | Creates the Secure Boot v2 key in the secrets repo |
-| provision *extra* | Per-device setup, `SERIAL=` |
-| release | App image to the OTA store as `<ver>/` and `latest/`; `PROMOTE=1` for stable. No OTA bucket (no Cloudflare): skipped with one line, exit 0, and left out of help |
+| release | App image to the OTA store as `<ver>/` and `latest/`; `PROMOTE=1` for stable; `CHANNEL=ota` |
 | version / clean / distclean | Version from `VERSION`; remove build output |
 
 ### pio: PlatformIO
@@ -130,13 +153,13 @@ and the image check; it sets `$$image_sha` (`standard.md` 4.9).
 | monitor | `pio device monitor -e <env>`, logged |
 | debug | `pio debug -e <env>` with GDB through the `debug_tool` of `platformio.ini` |
 | size / config *extra* | RAM and flash use / menuconfig for ESP-IDF based envs |
-| provision *extra* | Per-device setup, `SERIAL=`, for one env (exported as `PIO_ENV` to `<part>_PROVISION`) |
-| release | Image to the OTA store as `<ver>/` and `latest/`. No OTA bucket (no Cloudflare): skipped with one line, exit 0, and left out of help |
+| provision-device *extra* | Per-device setup, `SERIAL=`, for one env (exported as `PIO_ENV` to `<part>_PROVISION`) |
+| release | Image to the OTA store as `<ver>/` and `latest/`; `CHANNEL=ota` |
 | version / clean / distclean | Version; `pio run -t clean`; remove build output |
 
 The env is `PIO_ENV=` from the command line, else `<part>_PIO_ENV` from `make/project.mk`. When neither is
 set, build, check, size and clean run every env pio would (`default_envs`). The targets that talk to a board
-(flash, erase, monitor, debug, provision) need exactly one: they take `PLATFORMIO_DEFAULT_ENVS` or the
+(flash, erase, monitor, debug, provision-device) need exactly one: they take `PLATFORMIO_DEFAULT_ENVS` or the
 `default_envs` of `platformio.ini` (commas, spaces, continuation lines and comments understood), else its
 `[env:NAME]` sections, and refuse before running anything when that is more than one, naming the envs and
 how to pick. `default_envs = rev3, rev4` is one image per board revision: uploading both to one board is
@@ -154,24 +177,22 @@ never what is meant.
 | erase / recover *extra* | Whole-chip erase / unlock (`CONFIRM=erase`) |
 | monitor / debug | Serial console, logged / GDB on the elf through the probe's GDB server |
 | size *extra* | Section sizes of the elf |
-| provision *extra* | Per-device setup, `SERIAL=` |
-| release | Binary to the OTA store as `<ver>/` and `latest/`. No OTA bucket (no Cloudflare): skipped with one line, exit 0, and left out of help |
+| release | Binary to the OTA store as `<ver>/` and `latest/`; `CHANNEL=ota` |
 | version / clean / distclean | Version; remove build output and fetched libraries |
 
 ### circuitpython: CircuitPython image built in Docker
 
 | Target | What it does |
 |---|---|
-| doctor | Checks Docker, the build image, the board and the `CIRCUITPY` volume |
+| doctor | Checks Docker (off: says to open OrbStack), the build image, the board and the `CIRCUITPY` volume |
 | setup | Builds the Docker image that builds the pinned CircuitPython |
 | check | Lints the Python code |
 | build | Builds the CircuitPython firmware image for the board (no `ENV_DEFINES`: the code is Python, with no compile step) |
 | flash | Flashes the image with esptool or UF2 |
 | erase | Erases the whole flash, `CIRCUITPY` with it (`CONFIRM=erase`) |
-| deploy *extra* | Copies the code to the `CIRCUITPY` volume |
+| flash-files *extra* | Copies the code only to the `CIRCUITPY` volume |
 | monitor | Serial REPL, logged |
-| provision *extra* | Per-device setup, `SERIAL=` |
-| release | Image to the OTA store as `<ver>/` and `latest/`. No OTA bucket (no Cloudflare): skipped with one line, exit 0, and left out of help |
+| release | Image to the OTA store as `<ver>/` and `latest/`; `CHANNEL=ota` |
 | version / clean / distclean | Version; remove build output |
 
 ### silabs: Silicon Labs Simplicity SDK and WiseConnect (slt, slc, Simplicity Commander)
@@ -181,7 +202,7 @@ never what is meant.
 | doctor | Checks slt, slc, the pinned SDK, WiseConnect and GNU Arm toolchain (`<part>_GCC`, `12.2.rel1`), the `.slcp`'s `post_build` (`profile: wiseconnect_soc`, which makes the `.rps`; missing: a warning with an OTA bucket), Simplicity Commander (required when the `.slcp` has a post-build, else a warning; the fix it names is `make <part>-setup`), the probe, the signing key and the ports |
 | setup | Installs the pinned slt (`<part>_SLT`) into `~/.toolchains/slt-<ver>`, and through it (`slt install slc-cli wiseconnect/<WISECONNECT> commander/<COMMANDER>`: the pinned versions, never the latest) slc, a Java runtime, the GNU Arm toolchain, the Simplicity SDK (`<part>_SDK`), WiseConnect (`<part>_WISECONNECT`) and Simplicity Commander (`<part>_COMMANDER`, `1.25.0`; empty: none) into `~/.silabs/slt`, then `slc signature trust` on the SDK and WiseConnect. A part already set up still gets Commander when none is found. The kind's Commander is `SILABS_COMMANDER`, else `commander` on `PATH`, else `SILABS_COMMANDER_PATHS`, else slt's (`Commander.app/Contents/MacOS/commander` on macOS). slt's packages are not in the toolchain ledger: teardown and prune leave them |
 | update | Shows the pinned slt and SDK versions, or pins `TO= [SDK=] [WISECONNECT=]` in `make/project.mk` and sets them up |
-| check | `slc generate` and the generated makefile with `-Werror`, into `build/check-<board>`; without Simplicity Commander the post-build (the `.rps`) is skipped with a warning |
+| check | `slc generate` and the generated makefile with `-Werror`, into `build/check-<board>`; without Simplicity Commander the post-build (the `.rps`) is skipped with a warning. Then the host unit tests, as `test` (1.21) |
 | test | Host unit tests: `make` in `<dir>/test/` (else `<dir>/tests/`) when it has a Makefile, with the Mac's `cc` (`<part>_TEST_CC`) and `BUILD_DIR=<dir>/build/test`; none: "no host tests", exit 0 |
 | build | `slc generate --overwrite-all` (a makefile project; `<part>_SLC_OVERWRITE := 0` leaves the flag out) into `build/<board>` for `<part>_BOARD` (`brd4338a`, spaces stripped), no `--toolchain` (WiseConnect brings its own `toolchain_gcc`), then make with the pinned toolchain and `POST_BUILD_EXE=<Simplicity Commander>`: the `.slcp`'s `post_build: profile: wiseconnect_soc` makes the `.rps` (no post-build: no `.rps`; a post-build without Commander: refuses); signs the `.rps` with the key `silabs-m4` when `<part>_SIGN := 1` (Touch ID) |
 | flash | Builds, then flashes with `PROBE=commander` (Simplicity Commander, the default) or `jlink` (`NOBUILD=1` skips the build) |
@@ -193,8 +214,7 @@ never what is meant.
 | power-live *extra* | The AEM current and voltage streamed at `AEM_RATE_HZ` |
 | power-avg *extra* | The average current over `AEM_WINDOW_MS`, from Simplicity Commander |
 | keygen *extra* | Creates the SiWx917 M4 image signing key `silabs-m4` (ECDSA P-256) in the secrets repo; never overwrites one |
-| provision *extra* | Per-device setup, `SERIAL=`, through `<part>_PROVISION` (else flash only) |
-| release | The `.rps` image to the OTA store as `<ver>/` and `latest/`; `PROMOTE=1` marks it stable. No OTA bucket: skipped with one line, exit 0. No `.rps` (the `.slcp` has no `post_build`, or the build did not run it): refuses, naming the `.slcp` lines, uploading nothing |
+| release | The `.rps` image to the OTA store as `<ver>/` and `latest/`; `PROMOTE=1` marks it stable; `CHANNEL=ota`. No `.rps` (the `.slcp` has no `post_build`, or the build did not run it): refuses, naming the `.slcp` lines, uploading nothing |
 | version / clean / distclean | Version from `VERSION`; remove `build/`, the host test build in `build/test` with it, never a test build elsewhere (distclean keeps the shared slt and SDK) |
 
 ## Hardware
@@ -210,10 +230,10 @@ never what is meant.
 | build | Gerbers, drill, positions, BOM, schematic PDF, STEP, WRL and the iBOM into `outputs/`. No `*.kicad_pro` yet: skipped the same way; release refuses |
 | ibom *extra* | Interactive HTML BOM into `outputs/` |
 | render *extra* | 3D renders of top and bottom into `outputs/` |
-| bom *extra* | Hands sourcing and pricing to the `bom` skill |
-| release | The board's GitHub Release, same as github-release: check, build, the JLCPCB fab zip (also `production/<Board>_v<rev>.zip`) and every output attached to the Release. The tag `<part>-v<rev>` comes from bump (since v7) |
+| bom-source *extra* | Hands sourcing and pricing to the `bom` skill |
+| github-release | The board's GitHub Release (there is no `release` since 1.21): check, build, the JLCPCB fab zip (also `production/<Board>_v<rev>.zip`) and every output attached to the Release. The tag `<part>-v<rev>` comes from bump (since v7) |
 | version | Board revision from `VERSION` or the title block |
-| clean | Removes `outputs/` |
+| clean / distclean | Remove `outputs/`; a board downloads nothing, so both do the same |
 
 `<part>_LIBRARY := local` also makes the scaffold write `library: local` on the part's CI jobs (`hardware.yml` then
 checks out no KiCad library), and `ci-setup` skips the KiCad deploy key when every hardware part is local.
@@ -228,8 +248,8 @@ checks out no KiCad library), and `ci-setup` skips the KiCad deploy key when eve
 | check | The `.PrjPcb` and every document it lists (`DocumentPath=` relative, inside the layout, present; a path into the Altium library, such as its DbLib, is accepted inside or outside the part folder), the layout (`<Board>.PrjPcb .SchDoc .PcbDoc .OutJob` at the root, `sheets/NN-Name.SchDoc` and `.Harness`, `library/<Board>.SchLib .PcbLib`, `library/models/*.step`; no `bom/`: a `bom/` folder left from 1.4 is a warning to remove it, since the BOM is the OutJob's), Markdown docs in `docs/<part>/`, Git LFS on the pointers (`.SchDoc .PcbDoc .SchLib .PcbLib .IntLib .Harness .PrjPcbVariants`, lockable) and the `-text` lines of the `.PrjPcb` and `.OutJob` (CRLF, byte-exact); then lib-check once the library is checked out (a submodule not checked out: a warning, the check skipped); fails on any violation. No `*.PrjPcb` yet: not started |
 | layout *extra* | Prints the `git mv` commands and the `DocumentPath=` edits that move the project into the layout; moves nothing |
 | build | Verifies the OutJob's outputs in `outputs/` (Gerber or ODB++, drill, pick and place, a BOM CSV `*BOM*.csv`, PDF), renders the Gerbers with gerbv when installed, and writes the fab zip `production/<Board>_v<rev>.zip` |
-| bom *extra* | Hands the OutJob's BOM (`outputs/**/*BOM*.csv`) to the `bom` skill for sourcing and pricing; without one, says to run the OutJob in Altium first (1.5) |
-| release | The board's GitHub Release from the outputs here, same as github-release. CI makes none: run `make <part>-github-release FORCE=1` where the outputs are |
+| bom-source *extra* | Hands the OutJob's BOM (`outputs/**/*BOM*.csv`) to the `bom` skill for sourcing and pricing; without one, says to run the OutJob in Altium first (1.5) |
+| github-release | The board's GitHub Release from the outputs here (there is no `release` since 1.21). CI makes none: run `make <part>-github-release FORCE=1` where the outputs are |
 | version | Board revision from `VERSION` |
 | clean | Removes `outputs/`, which only the OutJob in Altium makes again (`make teardown` never removes it) |
 
@@ -247,11 +267,26 @@ the variable whenever the project has an altium part.
 | doctor | Checks freecadcmd (`FREECADCMD`, else on `PATH`, else in FreeCAD.app), git-lfs and that the models are in Git LFS |
 | check | Opens every `*.FCStd` of the part (subfolders too) headless and recomputes it; checks Git LFS; fails on errors. No `*.FCStd` yet: not started |
 | build | STEP and STL of every visible body or part into `outputs/<file>-<label>.step` / `.stl` |
-| release | The STEP and STL exports and the `.FCStd` models attached to the GitHub Release, same as github-release |
+| github-release | The STEP and STL exports and the `.FCStd` models attached to the GitHub Release (there is no `release` since 1.21) |
 | version | Revision from `VERSION` |
-| clean | Removes `outputs/` |
+| clean / distclean | Remove `outputs/`; nothing is downloaded, so both do the same |
 
 ## Cloud and web
+
+Shared by every part that runs something (1.21; cloud-worker, web-pages, laravel-go, docker, go, python, js):
+
+- **stop** stops only what listens on the part's port and belongs to this project (its working directory or command line
+  is under the project folder). Anything else on the port is named and left running. Docker parts use `compose down`.
+- **Hooks**, declared only when `make/project.mk` sets them: `<part>_GENERATE` (`<part>-generate`),
+  `<part>_GENERATE_CHECK` (`<part>-generate-check`, also run by `<part>-check`), `<part>_LOAD_DATA` (`<part>-load-data`;
+  `ENV=production` needs `CONFIRM=production`) and `<part>_TEST_E2E` (`<part>-test-e2e`). Each is a command run from the
+  project root with `PART`, `ENV` and `PORT` set.
+- **`<part>_UI := <folder>`** (cloud-worker, laravel-go, docker, go, python), a JavaScript dashboard the part serves:
+  setup installs its packages, check runs its `check` script (else `lint` and `typecheck`), build builds it before the
+  part, `<part>-dev-ui` runs its `dev` script, distclean removes its `node_modules`.
+- **`<part>_COMPOSE`** (cloud-worker, go, python, js; with `_COMPOSE_PROJECT`, default `<project>-<part>`, and
+  `_SERVICES`, default all): `<part>-services` starts them, dev starts them first, stop stops them and keeps the data.
+- Every command that needs Docker says to open OrbStack when Docker is off.
 
 ### cloud-worker: Cloudflare Worker (wrangler, D1, KV, R2, Queues, Durable Objects)
 
@@ -259,9 +294,9 @@ the variable whenever the project has an altium part.
 |---|---|
 | setup / doctor | `npm ci` or `pnpm install`; checks the packages and the pinned wrangler, and for a part with Access settings `CF_TOKEN_PERMS` and the `CF_ACCESS_CLIENT_*` rows of `secrets.schema` |
 | dev | Applies local D1 migrations, then `wrangler dev` on the part's port with the local secrets in its environment |
-| stop | Stops that `wrangler dev` |
+| stop | Stops this project's `wrangler dev` on the part's port |
 | logs | `wrangler tail` of the deployed Worker in `ENV` |
-| status | Declared bindings (dead-letter queues included) against what exists in `ENV` |
+| status | `ENV=local`: whether the dev server listens, and its URL; else declared bindings (dead-letter queues included) against what exists in `ENV` |
 | check / test / format | Typecheck, lint, vitest (`TEST=pattern`); biome formatting when configured |
 | build | Bundles with `wrangler deploy --dry-run` into `dist/` |
 | deploy | check, build, migrate, `wrangler deploy --env $ENV`, then smoke. A production-only part (no `env.staging`) deploys this way with `ENV=production CONFIRM=production`; its `ENV=staging` is refused. In CI: staging on a push to main (with staging), production on the part's tag |
@@ -308,6 +343,8 @@ manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the p
 |---|---|
 | setup | Installs the site packages |
 | dev | Framework dev server (Astro: `astro dev --port <port> --strictPort`), or `wrangler pages dev`, on the part's port |
+| stop | Stops this project's dev or serve process on the part's port |
+| serve *extra* | `<part>_SERVE`, else the `preview`, `start` or `serve` script of `package.json`, locally with `PORT` |
 | check / test / format | Astro: `astro check` when `@astrojs/check` is in the part's `package.json` (else a note that it is skipped); then lint, typecheck, vitest; biome formatting |
 | build | Framework build (Astro: `astro build` into `dist/`), or copies the static files into the output folder |
 | deploy | check, build, `wrangler pages deploy` to the staging preview branch or to production, then smoke. With a `wrangler.jsonc` without `pages_build_output_dir` in the part dir the site is a static-assets Worker instead: `wrangler deploy --env $ENV` from the part dir (its custom domain the only address with `workers_dev` and `preview_urls` off), and provision has nothing to create. In CI: staging on a push to main, production on the part's tag. A production-only site (`scaffold.sh --production-only`) has no staging CI job |
@@ -315,7 +352,7 @@ manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the p
 | provision *extra* | Creates the Pages project for `ENV` when missing |
 | access / access-check *extra* | As for cloud-worker: the site's Cloudflare Access for `ENV` (`<part>_ACCESS_*`; a Pages site gets no `ACCESS_AUD` vars), and the read-only check that Access guards it |
 | doctor | For a site with Access settings: `CF_TOKEN_PERMS` and the `CF_ACCESS_CLIENT_*` rows of `secrets.schema` (1.7) |
-| status / versions / logs | The Pages project / recent deployments / Pages Functions logs |
+| status / versions / logs | `ENV=local`: whether something listens, and the URL; else the Pages project / recent deployments / Pages Functions logs |
 | version | From `VERSION` (bump creates it). The tag deploys production in CI, then makes the GitHub Release with the CHANGELOG notes only (no files) |
 | clean / distclean | Build output / plus packages |
 
@@ -340,16 +377,38 @@ manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the p
 
 ## Apps
 
+Every app part has the same per-platform commands, `make <part>-<platform>-<verb>`, for each platform in `<part>_PLATFORMS` (1.21). Only what the kind's tool can do is declared, so `make help` lists exactly what the part has.
+
+| Verb | What it does |
+|---|---|
+| dev / build | The part's `dev` / `build` for that platform (`DEVICE=` picks where) |
+| run | Build and start without the dev server (`MODE=debug\|profile\|release` where the tool has it; default debug) |
+| install | Build and install on a device (`DEVICE=`) or copy the app to `<part>_APPS` (default `/Applications`) |
+| package | The signed store file, or on a desktop the installers; uploads nothing |
+| upload / release | Upload what package made / package then upload: `CHANNEL=` and `CONFIRM=production` |
+| logs / boot / setup | Follow the log / start a simulator or emulator / build tools (`android-setup`) |
+
+`CHANNEL=testflight` is iOS (and macOS for app-xcode); `play` or `ota` is Android (app-flutter: `play` only). `<part>-release` needs it too. `<part>-stop` stops only what this part's `dev` started. `<part>-android-pair PAIR=host:port` pairs a phone.
+
+| Kind | Default `<part>_PLATFORMS` | Allowed | Notes |
+|---|---|---|---|
+| app-flutter | `ios android` | macos ios android linux windows | install: ios, android, macos; upload and release: ios, android |
+| app-tauri | `macos`, plus `ios` / `android` when `src-tauri/gen/apple` / `gen/android` exist | macos ios android linux windows | install and logs: macos, ios, android; upload and release: ios, android |
+| app-electron | `macos` | macos linux windows | install and logs: macos; no store upload |
+| app-xcode | `<part>_PLATFORM` (`ios`, or `macos`) | that one | a Mac part has package, upload and release only with `<part>_ASC_KEY_ID` |
+| app-android | `android` | android | |
+
 ### app-flutter
 
 | Target | What it does |
 |---|---|
 | setup / doctor | `flutter pub get`, `pod install` / `flutter doctor` |
-| dev | `flutter run` with hot reload on `DEVICE` |
+| dev | `flutter run` with hot reload on `DEVICE`; `TARGET=ios\|android` without `DEVICE` takes the first such device |
 | check / test / format | `dart format` check, `flutter analyze`, `flutter test` / `dart format`; only the part's own Dart files (git: tracked and new, not ignored), never `build/` or `.dart_tool/` (1.9) |
 | build | `TARGET=apk\|appbundle\|ios\|macos\|linux\|web`, release mode |
-| release | `TARGET=ios`: `flutter build ios --config-only` then `make/bin/store-ios.sh` (`xcodebuild archive` and `-exportArchive` with `-allowProvisioningUpdates` and the App Store Connect key: automatic signing, no certificates set up by hand) and `altool --upload-app` to TestFlight; `TARGET=appbundle`: the bundle signed with `keys/android-upload-keystore` when the secrets hold it, `fastlane supply` to the Play track `TRACK` (internal) without metadata. Both add `<part>_STORE_ARGS` (dart-defines). Signing keys from the secrets repo (`CONFIRM=production`). In CI on the part's tag with `<part>_STORE` (1.10) |
-| android-sdk *extra* | `android sdk install` of `<part>_ANDROID_PACKAGES` (default `platform-tools`) into `ANDROID_HOME`, else the deprecated `sdkmanager`; `flutter config --android-sdk` (1.10) |
+| release | `CHANNEL=testflight` with `TARGET=ios`: `flutter build ios --config-only`, then `make/bin/store-ios.sh --no-upload` (`xcodebuild archive` and `-exportArchive` with `-allowProvisioningUpdates` and the App Store Connect key: automatic signing) and `altool --upload-app`. `CHANNEL=play` with `TARGET=appbundle` (default): the bundle signed with `keys/android-upload-keystore` when the secrets hold it, then `fastlane supply` to the track `TRACK` (internal) without metadata. Both add `<part>_STORE_ARGS`. `CONFIRM=production`. In CI on the part's tag with `<part>_STORE` (1.10) |
+| android-setup | `android sdk install` of `<part>_ANDROID_PACKAGES` (default `platform-tools`) into `ANDROID_HOME`, else the deprecated `sdkmanager`; `flutter config --android-sdk` (1.10) |
+| stop / devices *extra* | Stops this part's `flutter run` / lists devices and emulators |
 | logs | App log from the Android device or the iOS simulator |
 | version / clean / distclean | From `pubspec.yaml`; `flutter clean` |
 
@@ -362,15 +421,15 @@ manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the p
 | dev | `tauri dev` for `TARGET=host\|ios\|android` |
 | check / test / format | `svelte-kit sync` (SvelteKit) then svelte-check, and `cargo clippy -D warnings` / cargo and vitest tests / `cargo fmt` |
 | build | `TARGET=host\|ios\|android\|linux` (Linux in Docker, with pnpm when the part has `pnpm-lock.yaml`), `BUNDLE=apk\|aab` for Android |
-| release | iOS to TestFlight, Android to the R2 OTA channel or Play (`CONFIRM=production`, checked before the build) |
+| release | `CHANNEL=testflight` for iOS, `play` or `ota` (R2) for Android (`CONFIRM=production`, checked before the build) |
 | logs / version / clean / distclean | Device log; version from `tauri.conf.json`; build output |
 
 ### app-electron: Electron (1.17)
 
 | Target | What it does |
 |---|---|
-| setup / doctor | The packages / node, the package manager, the packages, and whether the Electron binary was downloaded (Bun: `electron` in `trustedDependencies`) |
-| dev / build / run *extra* | The `dev` script / the `build` script, unsigned / any other one, `SCRIPT=<name>` |
+| setup / doctor | The packages, and outside CI Electron's binary when it is missing / node, the package manager, the packages, and whether the binary is there |
+| dev / build / script *extra* | The `dev` script / the `build` script, unsigned / any other one, `SCRIPT=<name>`. `<platform>-run` starts the unpacked app in `<part>_OUT`, else builds and runs the `start` script |
 | check / test / format | `<part>_CHECK`, else the scripts `check`, or `lint` and `typecheck`; then `test` / `test` with `TEST=pattern` / `format` or `fmt` |
 | release-assets | `PLATFORM=`: runs `<part>_DIST` (default the first of `dist`, `make`, `package`), then collects the installers it wrote from `<part>_OUT`. Signed and notarised when the secrets hold the keys, else unsigned with a line that says so. The packager gets no GitHub token, so it never publishes by itself, and its output goes to another folder than `release/<version>/`, where make keeps the release files |
 | version / clean / distclean | From `package.json` / the output folders / plus the part's `node_modules` |
@@ -384,7 +443,7 @@ manager of the lockfile (npm, pnpm, or Bun since 1.17; a workspace member: the p
 | check / test | SwiftLint (strict, when configured) and a compile check / unit and UI tests on the simulator (macos: on this Mac). `<part>_CHECK_LINT := 0`: check is only what `make/local.mk` adds as its prerequisites (1.15) |
 | build | Release build for `TARGET=ios\|macos` (default the part's platform), unsigned |
 | archive *extra* | Release archive into `build/`. macos: only with `<part>_ASC_KEY_ID`, as release |
-| release | Archive, export and upload to TestFlight with the App Store key (`CONFIRM=production`, checked before the archive). macos: the `.pkg`, only with `<part>_ASC_KEY_ID` (else not in help, and refused) |
+| release | Archive, export and upload to TestFlight with the App Store key (`CHANNEL=testflight CONFIRM=production`). macos: the `.pkg`, only with `<part>_ASC_KEY_ID` (else not in help, and refused) |
 | logs / version | Simulator log stream (macos: the unified log of the process `<part>_PROCESS`); marketing version |
 | clean / distclean | `xcodebuild clean` on `<dir>/build/dd`, and removes `<dir>/build` / plus `<dir>/DerivedData`; `<dir>/release` stays (distclean 1.15) |
 
@@ -408,9 +467,9 @@ Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
 | dev | Installs the debug build on `DEVICE` or the emulator and launches it |
 | check / test | Gradle lint / local unit tests |
 | build | Assembles the APK for `BUILD_TYPE` |
-| release | Signed release to the R2 OTA channel (APK and `latest.json`) or to Play, by `CHANNEL` (`CONFIRM=production`) |
-| android-sdk *extra* | `android sdk install` of `<part>_ANDROID_PACKAGES` (default `platform-tools`) into `ANDROID_HOME`, else the deprecated `sdkmanager` (1.10) |
-| devices / pair *extra* | Lists devices / pairs a phone over wireless debugging |
+| release | Signed release to the R2 OTA channel (`CHANNEL=ota`: APK and `latest.json`) or to Play (`CHANNEL=play`) (`CONFIRM=production`) |
+| android-setup | `android sdk install` of `<part>_ANDROID_PACKAGES` (default `platform-tools`) into `ANDROID_HOME`, else the deprecated `sdkmanager` (1.10) |
+| devices *extra* / android-pair / stop | Lists devices / pairs a phone over wireless debugging / force-stops `<part>_APP_ID` on the device |
 | logs / version / clean / distclean | adb logcat for the app; `versionName`; Gradle clean and caches |
 
 ## Services
@@ -421,31 +480,35 @@ Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
 |---|---|
 | setup / doctor | Creates the buildx builder and, on ghcr.io, logs docker in with gh's token (`make/bin/ghcr.sh`; not in CI) / checks the Docker daemon, buildx, the ghcr.io login, the `write:packages` scope of gh's token, and where `DOCKER_REGISTRY` came from |
 | dev / stop / logs / status | `docker compose up` with local secrets in its environment / down (volumes kept) / logs / services |
+| services *extra* | Starts `<part>_SERVICES` (default all) of the compose file and waits until they are healthy |
 | reset | Removes the compose volumes (`CONFIRM=local`) |
 | check | hadolint (when installed) and `docker compose config` |
 | build | Multi-arch buildx build for `PLATFORMS`, no push; with the OCI labels `org.opencontainers.image.source` (the repository), `.revision`, `.version` and `.created` |
-| release | Builds and pushes to `DOCKER_REGISTRY` (`ghcr.io/<owner>`, the project's owner in lowercase), tagged with the git sha, `ENV`, and `<version>` on the tag `<part>-v<version>`; the labels (and the same annotations on the index) link the package to the repository, so it inherits the repository's access |
+| release | Needs `CHANNEL=registry` on the make line, for `ENV=staging` too. Builds and pushes to `DOCKER_REGISTRY` (`ghcr.io/<owner>`, the project's owner in lowercase), tagged with the git sha, `ENV`, and `<version>` on the tag `<part>-v<version>`; the labels (and the same annotations on the index) link the package to the repository, so it inherits the repository's access |
 | prune-images *extra* | Lists the image's versions in ghcr.io that are untagged or tagged only with git shas and older than `KEEP_DAYS` (30); `CONFIRM=prune` deletes them |
 | version | From `VERSION` (bump creates it) |
-| clean / distclean | Stops the stack and removes the local image / and its tags |
+| clean / distclean | Removes the local image of this commit (the stack and volumes stay) / and the dashboard's packages |
 
 ### go
 
 | Target | What it does |
 |---|---|
 | setup / dev | `go mod download` / runs the service with local secrets |
+| stop / status | Stops this project's process on the part's port / whether something listens, and the URL |
 | check / test / format | gofmt, `go vet`, `go test -race` / race tests / gofmt |
-| build / release | Binary into `bin/` / binaries for `PLATFORMS` (linux and darwin, amd64 and arm64) with checksums into `dist/` |
-| version / clean | From `VERSION` / remove binaries |
+| build | Binary for this machine into `bin/` |
+| release-assets | check, then static binaries for `PLATFORMS` (linux and darwin, amd64 and arm64) with checksums into `dist/`, collected into `release/<version>` |
+| version / clean / distclean | From `VERSION` / remove binaries / and the dashboard's packages (never the Go module cache) |
 
 ### js: a package or front end run by its own scripts (1.17)
 
 | Target | What it does |
 |---|---|
 | setup / doctor | The packages, from the part's lockfile or the workspace's / node, the package manager, the packages |
-| dev / stop | The `dev` script with `PORT` (and `<part>_DEV_ARGS`); the local secrets only with `<part>_DEV_SECRETS := 1` / stops what listens on that port |
+| dev / stop / status | The `dev` script with `PORT` (and `<part>_DEV_ARGS`); the local secrets only with `<part>_DEV_SECRETS := 1` / stops this project's process on that port / whether something listens, and the URL |
+| serve *extra* | `<part>_SERVE`, else the `preview`, `start` or `serve` script |
 | check / test / test-e2e / format | `<part>_CHECK`, else the scripts `check`, or `lint` and `typecheck`; then `test`. With none of them it fails / `test` with `TEST=pattern` / `test:e2e` / `format` or `fmt` |
-| build / run *extra* | The `build` script / any other one, `SCRIPT=<name>` |
+| build / script *extra* | The `build` script / any other one, `SCRIPT=<name>` |
 | version / clean / distclean | From `VERSION` / `<part>_OUT` (default `dist`) / plus the part's `node_modules` |
 
 ### python
@@ -453,8 +516,9 @@ Settings in `make/project.mk` (not `make/local.mk`: they are read before it):
 | Target | What it does |
 |---|---|
 | setup / dev | `uv` virtual environment from `uv.lock` / runs the module with local secrets |
+| stop / status | Stops this project's process on the part's port / whether something listens, and the URL |
 | check / test / format | ruff format and lint, then pytest / pytest / ruff format and fixes |
-| build / release | sdist and wheel into `dist/` / checksums; publishes only with `PUBLISH=1 CONFIRM=production` |
+| build / release | sdist and wheel into `dist/` / check, build, checksums and upload to PyPI; needs `CHANNEL=pypi CONFIRM=production` |
 | version / clean / distclean | From `pyproject.toml` / caches / and the virtual environment |
 
 ## Project-wide commands (every project)

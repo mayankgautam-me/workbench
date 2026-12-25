@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind mechanical: FreeCAD models (*.FCStd, in Git LFS), driven headless by freecadcmd.
 #
@@ -148,14 +148,14 @@ mech_doctor = $(mech_sh) say "$(1): mechanical (FreeCAD)"; $(mech_fc) \
   if git lfs version >/dev/null 2>&1; then ok "git-lfs"; else bad "git-lfs missing (the models are in LFS): brew install git-lfs"; fi; \
   $(call std_doctor_started,$(1),$(2)) \
   if $(call std_started,$(1),$(2)); then $(call mech_find,$(1),$(2)) $(mech_lfs) fi; \
-  if have gh; then ok "gh (GitHub Release)"; else warn "gh missing, needed by make $(1)-release: brew install gh"; fi; \
+  if have gh; then ok "gh (GitHub Release)"; else warn "gh missing, needed by make $(1)-github-release: brew install gh"; fi; \
   if [ "$$problems" -eq 0 ]; then ok "$(1) ready"; else die "$(1): $$problems problem(s), fixes above"; fi
 
 define kind_mechanical
 # the part is started once its folder has a FreeCAD model (std_started in common.mk)
 $(1)_START ?= *.FCStd */*.FCStd
 
-.PHONY: $(1)-doctor $(1)-check $(1)-build $(1)-release $(1)-version $(1)-clean
+.PHONY: $(1)-doctor $(1)-check $(1)-build $(1)-version $(1)-clean $(1)-distclean
 
 $(call std_verb,$(1),doctor,hardware,Check freecadcmd and git-lfs and that the models are in Git LFS read only)
 $(1)-doctor:
@@ -169,10 +169,6 @@ $(call std_verb,$(1),build,hardware,STEP and STL of every visible body and part 
 $(1)-build:
 	@$$(call std_skip_unstarted,$(1),$(2),build) $$(call mech_build,$(1),$(2))
 
-$(call std_verb,$(1),release,release,The GitHub Release of the models: same as $(1)-github-release)
-$(1)-release:
-	@$$(MAKE) --no-print-directory $(1)-github-release
-
 # release.sh reads a hardware kind's revision from <dir>/VERSION; mechanical passes hardware until release.sh lists it.
 $(call std_release,$(1),mechanical,$(2),mech_release_assets,check build)
 
@@ -183,4 +179,7 @@ $(1)-version:
 $(call std_verb,$(1),clean,hardware,Remove $(2)/outputs)
 $(1)-clean:
 	@rm -rf "$$(CURDIR)/$(2)/outputs"
+
+$(call std_verb,$(1),distclean,hardware,The same as clean as this part downloads nothing)
+$(1)-distclean: $(1)-clean
 endef

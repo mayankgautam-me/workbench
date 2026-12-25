@@ -511,7 +511,7 @@ MK
   rm "$STUB_LOG/dump.empty"
   STUB_DOCKER_RC=1 run make app-wipe ENV=staging CONFIRM=staging
   [ "$status" -ne 0 ]
-  [[ "$output" == *"Docker is not running"* ]] || false
+  [[ "$output" == *"Docker is not running: open OrbStack"* ]] || false
   rm "$SECRETS_DIR/recipients/se/mac.txt"
   run make app-wipe ENV=staging CONFIRM=staging
   [ "$status" -ne 0 ]

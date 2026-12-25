@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.20: circuitpython (CircuitPython image; the build runs on the runner's Docker, no DinD).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/circuitpython.yml@v1.20.
+# project-standard ci-templates v1.21: circuitpython (CircuitPython image; the build runs on the runner's Docker, no DinD).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/circuitpython.yml@v1.21.
 
 on:
   workflow_call:
@@ -335,7 +335,15 @@ jobs:
           run-id: ${{ inputs.source_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - name: Publish (production)
+        shell: bash
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" ENV=production CONFIRM=production NOBUILD=1
+        run: |
+          set -euo pipefail
+          # A project without an OTA bucket (a Worker but no OTA_BUCKET) has nothing to publish to: <part>-release fails there
+          # since 1.21, so this job says so and passes.
+          # shellcheck disable=SC2016 # make expands these, not the shell
+          bucket="$(make -s --no-print-directory --eval 'std-ota-bucket: ; @echo "$(strip $($(PART)_OTA_BUCKET))"' std-ota-bucket | tail -n 1)"
+          if [ -z "$bucket" ]; then echo "$PART: no OTA_BUCKET in make/project.mk, nothing to publish"; exit 0; fi
+          make "$PART-release" CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
 

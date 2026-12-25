@@ -1,10 +1,10 @@
-# project-standard ci-templates v1.20: app-flutter (a Flutter app; Linux files per architecture; store uploads on the part's tag
+# project-standard ci-templates v1.21: app-flutter (a Flutter app; Linux files per architecture; store uploads on the part's tag
 # when the caller passes store (1.10): android to the Play internal track from Linux, ios to TestFlight from a GitHub-hosted
 # macOS runner, never a public release; and by hand with confirm (TARGET from the input)).
 # Flutter is the project's (1.9): the flutter_version input (the scaffold writes <part>_FLUTTER_VERSION from make/project.mk),
 # else the part's .fvmrc, else the latest stable; installed on the runner by subosito/flutter-action, not a container image
 # (the newest cirruslabs image is 3.44). The build and publish jobs use the runner's Android SDK, or set one up.
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-flutter.yml@v1.20.
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-flutter.yml@v1.21.
 
 on:
   workflow_call:
@@ -744,7 +744,7 @@ jobs:
       - name: Publish to the stores (production)
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" CONFIRM=production
+        run: make "$PART-release" CHANNEL="$([ "$TARGET" = ios ] && echo testflight || echo play)" CONFIRM=production
       - name: Keep unlinked
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -913,7 +913,7 @@ jobs:
       - name: Upload to the Play internal track (production keys)
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" TARGET=appbundle TRACK=internal CONFIRM=production
+        run: make "$PART-release" TARGET=appbundle CHANNEL=play TRACK=internal CONFIRM=production
       - name: Keep unlinked
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1069,7 +1069,7 @@ jobs:
       - name: Upload to TestFlight (production keys)
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" TARGET=ios CONFIRM=production
+        run: make "$PART-release" TARGET=ios CHANNEL=testflight CONFIRM=production
       - name: Keep unlinked
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

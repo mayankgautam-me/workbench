@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.20: app-android (a native Android app built with Gradle; its release files are made on the Mac).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-android.yml@v1.20.
+# project-standard ci-templates v1.21: app-android (a native Android app built with Gradle; its release files are made on the Mac).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-android.yml@v1.21.
 
 on:
   workflow_call:
@@ -335,7 +335,7 @@ jobs:
       - name: Publish (production)
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" CONFIRM=production
+        run: make "$PART-release" CHANNEL=ota CONFIRM=production
       - name: Keep unlinked
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.20: app-xcode (a native Swift or SwiftUI app on a macOS runner; every macOS job needs the MACOS_CI variable).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-xcode.yml@v1.20.
+# project-standard ci-templates v1.21: app-xcode (a native Swift or SwiftUI app on a macOS runner; every macOS job needs the MACOS_CI variable).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-xcode.yml@v1.21.
 
 on:
   workflow_call:
@@ -416,5 +416,5 @@ jobs:
       - name: Publish (production)
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" CONFIRM=production
+        run: make "$PART-release" CHANNEL=testflight CONFIRM=production
 

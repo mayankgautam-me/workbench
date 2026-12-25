@@ -218,17 +218,17 @@ mkoutputs() {
   done
 }
 
-@test "hardware-release outside the release workflow of its tag refuses, and creates nothing" {
+@test "hardware-github-release outside the release workflow of its tag refuses, and creates nothing" {
   hwproject
   mkboard
   printf 'outputs/\nproduction/\nrelease/\n' >hardware/.gitignore
   git add -A && git commit -qm board
   mkoutputs
-  run make hardware-release NOBUILD=1
+  run make hardware-github-release NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"workflow of tag hardware-v2"*"FORCE=1"* ]]
   [ ! -f "$STUB_LOG/gh.argv" ]
-  GITHUB_ACTIONS=true run make hardware-release NOBUILD=1
+  GITHUB_ACTIONS=true run make hardware-github-release NOBUILD=1
   [ "$status" -ne 0 ]
   [ ! -f "$STUB_LOG/gh.argv" ]
 }
@@ -272,7 +272,7 @@ mkoutputs() {
   [[ "$output" == *"uncommitted changes"* ]]
 }
 
-@test "hardware-release in its tag's release workflow creates the GitHub Release with the assets; another part's tag does nothing" {
+@test "hardware-github-release in its tag's release workflow creates the GitHub Release with the assets; another part's tag does nothing" {
   hwproject
   mkboard
   mkdir -p hardware
@@ -281,7 +281,7 @@ mkoutputs() {
   git add -A && git commit -qm board
   mkoutputs
   GITHUB_ACTIONS=true GITHUB_REF_TYPE=tag GITHUB_REF_NAME=hardware-v3 GH_TOKEN=tok \
-    run make hardware-release NOBUILD=1
+    run make hardware-github-release NOBUILD=1
   [ "$status" -eq 0 ]
   a="$(argv gh)"
   [[ "$a" == *$'release\ncreate\nhardware-v3\n'* ]]
@@ -289,16 +289,16 @@ mkoutputs() {
   [[ "$a" == *"hardware/release/3/SHA256SUMS"* ]]
   [[ "$a" != *tok* ]]
   rm -f "$STUB_LOG/gh.argv"
-  GITHUB_ACTIONS=true GITHUB_REF_TYPE=tag GITHUB_REF_NAME=firmware-v1 run make hardware-release NOBUILD=1
+  GITHUB_ACTIONS=true GITHUB_REF_TYPE=tag GITHUB_REF_NAME=firmware-v1 run make hardware-github-release NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$output" == *"not a hardware release"* ]]
   [ ! -f "$STUB_LOG/gh.argv" ]
 }
 
-@test "hardware-bom hands over to the bom skill" {
+@test "hardware-bom-source hands over to the bom skill" {
   hwproject
   mkboard
-  run make hardware-bom
+  run make hardware-bom-source
   [ "$status" -eq 0 ]
   [[ "$output" == *"bom skill"* ]]
   [[ "$output" == *"hardware/Board.kicad_sch"* ]]
@@ -481,4 +481,20 @@ hardware_LIBRARY := local"
   run make ci-setup-help
   [[ "$output" != *"kicad"* ]] || false
   [[ "$output" != *"KICAD_LIBRARY"* ]] || false
+}
+
+@test "1.21: hardware has no release or bom command any more, and distclean does what clean does" {
+  hwproject
+  mkboard
+  for t in hardware-release hardware-bom; do
+    run make "$t"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"No rule to make target"* ]] || { echo "$t: $output"; false; }
+  done
+  mkoutputs
+  mkdir -p hardware/production
+  run make hardware-distclean
+  [ "$status" -eq 0 ]
+  [ ! -d hardware/outputs ]
+  [ -d hardware/production ] && [ -f hardware/Board.kicad_sch ]
 }

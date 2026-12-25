@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.20: zephyr (Zephyr / nRF Connect SDK firmware, west, sysbuild, MCUboot).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.20.
+# project-standard ci-templates v1.21: zephyr (Zephyr / nRF Connect SDK firmware, west, sysbuild, MCUboot).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/zephyr.yml@v1.21.
 # build: ENV=production when the run releases (run_release, or confirm production), else local, so the image has that
 # ENV's <part>_ENV_DEFINES (1.8); a release or publish of a build made for other defines, or for another ENV (1.20),
 # refuses (its std-env stamp). github-release runs with ENV=production: it refuses any other ENV (1.20).
@@ -525,6 +525,14 @@ jobs:
           run-id: ${{ inputs.source_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - name: Publish to the OTA bucket (production)
+        shell: bash
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" ENV=production CONFIRM=production NOBUILD=1
+        run: |
+          set -euo pipefail
+          # A project without an OTA bucket (a Worker but no OTA_BUCKET) has nothing to publish to: <part>-release fails there
+          # since 1.21, so this job says so and passes.
+          # shellcheck disable=SC2016 # make expands these, not the shell
+          bucket="$(make -s --no-print-directory --eval 'std-ota-bucket: ; @echo "$(strip $($(PART)_OTA_BUCKET))"' std-ota-bucket | tail -n 1)"
+          if [ -z "$bucket" ]; then echo "$PART: no OTA_BUCKET in make/project.mk, nothing to publish"; exit 0; fi
+          make "$PART-release" CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1

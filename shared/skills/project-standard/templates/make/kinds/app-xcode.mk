@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind app-xcode: a native Swift or SwiftUI app built with xcodebuild (iOS, iPadOS or macOS), or a macOS command line tool.
 # Needs a Mac with Xcode, not only the command line tools. Its CI jobs need a macOS runner.
@@ -16,9 +16,13 @@
 #   <name>_PROCESS      the product and process name         (default: the scheme): dev launches it, logs follows it
 #   <name>_DEV_ARGS     what dev passes to the product       (default: none)
 # TARGET and PLATFORM are then macos unless given. archive and release (TestFlight) exist only with <name>_ASC_KEY_ID.
+#   <name>_PLATFORMS    the platform of the commands <part>-<platform>-<verb>: <name>_PLATFORM (the default) (1.21)
+#   <name>_APP_ID       bundle id stop uses when the simulator build has none to read
+#   <name>_APPS         where macos-install copies the app   (default: /Applications)
 # These are read while this file loads, so they go in make/project.mk: make/local.mk is too late for them.
 #
-# Command line:  TARGET=ios|macos (build, default <name>_PLATFORM)
+# Command line:  TARGET=ios|macos (build, default <name>_PLATFORM)   CHANNEL=testflight (release and upload)
+#                DEVICE=<simulator name (dev, run, boot) or device id (ios-install)>   MODE=debug|release (run)
 #
 # The workspace or project is found in <dir>. Export options are read from <dir>/ExportOptions.plist.
 # The App Store API key comes from keys/appstore-api-key through `secrets.sh with-file` as a temp file.
@@ -49,6 +53,58 @@ app_xcode_release_assets = set -euo pipefail; $(call std_rel_begin,$(1),app-xcod
   esac; \
   $(std_rel_end_plat)
 
+# The commands of the part's platform (part, dir, platform).
+define app_xcode_platform
+$(call std_platform,$(1),$(3),dev,Build in Debug then launch on $(3),)
+$(call std_platform,$(1),$(3),build,Compile for $(3) without signing,TARGET=$(3))
+$(call std_platform,$(1),$(3),logs,Stream the log of the app on $(3),)
+$(call std_platform_h,$(1),$(3),run,Build and launch on $(3) (MODE=debug or release))
+$(call std_platform_h,$(1),$(3),install,$(if $(filter ios,$(3)),Build the Release app and install it on DEVICE,Build the Release app and copy it to $(1)_APPS))
+ifeq ($(3),macos)
+$(1)-macos-run:
+	@$$(call std_host,macos) set -euo pipefail; $$(call std_mode,$(1)); test "$$$$mode" != profile || { echo "$(1): MODE is debug or release" >&2; exit 1; }; \
+	cfg=Debug; [ "$$$$mode" = debug ] || cfg=Release; \
+	xcodebuild build $$($(1)_XREF) -scheme $$($(1)_SCHEME) -configuration $$$$cfg -destination '$$($(1)_DEST)' -derivedDataPath $(2)/build/dd -quiet; \
+	p="$(2)/build/dd/Build/Products/$$$$cfg/$$($(1)_PROCESS)"; \
+	if [ -d "$$$$p.app" ]; then open "$$$$p.app"; else "$$$$p"; fi
+$(1)-macos-install:
+	@$$(call std_host,macos) set -euo pipefail; \
+	xcodebuild build $$($(1)_XREF) -scheme $$($(1)_SCHEME) -configuration Release -destination '$$($(1)_DEST)' -derivedDataPath $(2)/build/dd -quiet; \
+	app="$(2)/build/dd/Build/Products/Release/$$($(1)_PROCESS).app"; [ -d "$$$$app" ] || app=''; $$(call std_mac_install,$(1),$$($(1)_APPS))
+else
+$(1)-ios-run:
+	@$$(call std_host,ios) set -euo pipefail; $$(call std_mode,$(1)); test "$$$$mode" != profile || { echo "$(1): MODE is debug or release" >&2; exit 1; }; \
+	cfg=Debug; [ "$$$$mode" = debug ] || cfg=Release; sim='$$(or $$(DEVICE),$$($(1)_SIM))'; \
+	$$(call std_ios_boot,$$(or $$(DEVICE),$$($(1)_SIM))); \
+	xcodebuild build $$($(1)_XREF) -scheme $$($(1)_SCHEME) -configuration $$$$cfg -destination "platform=iOS Simulator,name=$$$$sim" -derivedDataPath $(2)/build/dd; \
+	app=$(2)/build/dd/Build/Products/$$$$cfg-iphonesimulator/$$($(1)_SCHEME).app; \
+	xcrun simctl install booted "$$$$app"; \
+	xcrun simctl launch booted "$$$$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$$$$app/Info.plist")"
+$(1)-ios-install:
+	@$$(call std_host,ios) set -euo pipefail; test -n "$(DEVICE)" || { echo "$(1)-ios-install needs DEVICE=<id> (make $(1)-devices)" >&2; exit 1; }; \
+	xcodebuild build $$($(1)_XREF) -scheme $$($(1)_SCHEME) -configuration Release -destination 'id=$(DEVICE)' -derivedDataPath $(2)/build/dd; \
+	xcrun devicectl device install app --device '$(DEVICE)' "$(2)/build/dd/Build/Products/Release-iphoneos/$$($(1)_SCHEME).app"
+$(call std_platform_h,$(1),ios,boot,Start the iOS simulator (DEVICE= picks which))
+$(1)-ios-boot:
+	@$$(call std_host,ios) $$(call std_ios_boot,$$(or $$(DEVICE),$$($(1)_SIM)))
+$(call std_extra,$(1),devices,dev,List the simulators and the attached devices)
+.PHONY: $(1)-devices
+$(1)-devices:
+	@xcrun simctl list devices available && xcrun devicectl list devices
+endif
+# A Mac part without an App Store key has no store upload.
+ifneq ($(if $(call app_xcode_mac,$(1)),$(strip $($(1)_ASC_KEY_ID)),x),)
+$(call std_platform_h,$(1),$(3),package,Archive and export the $(if $(filter ios,$(3)),ipa,pkg) without uploading)
+$(1)-$(3)-package:
+	@$$(call std_host,$(3)) $$(MAKE) --no-print-directory $(1)-package-run
+$(call std_platform_h,$(1),$(3),upload,Upload what $(3)-package made (CHANNEL=testflight))
+$(1)-$(3)-upload:
+	@$$(call std_host,$(3)) $$(MAKE) --no-print-directory $(1)-upload-run
+$(call std_platform,$(1),$(3),release,Package and upload (CHANNEL=testflight),)
+endif
+
+endef
+
 define kind_app-xcode
 $(1)_SCHEME ?= $(1)
 $(1)_SEC := $(CURDIR)/$(STD_BIN)/secrets.sh
@@ -60,10 +116,14 @@ $(1)_BUILD_DEST = $(if $(call app_xcode_macos,$(1)),$$($(1)_DEST),generic/platfo
 $(1)_PROCESS ?= $$($(1)_SCHEME)
 $(if $(filter file,$(origin PLATFORM)),$(1)-release-assets: PLATFORM := macos)
 else
-$(1)_DEST := platform=iOS Simulator,name=$(or $($(1)_SIM),iPhone 17 Pro)
+$(1)_DEST := platform=iOS Simulator,name=$(or $(DEVICE),$($(1)_SIM),iPhone 17 Pro)
 $(1)_BUILD_DEST := $(if $(filter macos,$(TARGET)),platform=macOS,generic/platform=iOS)
 endif
-.PHONY: $(1)-setup $(1)-dev $(1)-check $(1)-test $(1)-build $(1)-archive $(1)-archive-run $(1)-release $(1)-logs $(1)-version $(1)-clean $(1)-distclean
+$(1)_SIM ?= iPhone 17 Pro
+$(1)_APPS ?= /Applications
+$(eval $(1)_PLATFORMS ?= $(if $(call app_xcode_mac,$(1)),macos,ios))
+$(if $(filter-out $(if $(call app_xcode_mac,$(1)),macos,ios),$($(1)_PLATFORMS)),$(error $(1)_PLATFORMS: this app-xcode part has $(if $(call app_xcode_mac,$(1)),macos,ios) (set $(1)_PLATFORM)))
+.PHONY: $(1)-stop $(1)-package-run $(1)-upload-run $(1)-setup $(1)-dev $(1)-check $(1)-test $(1)-build $(1)-archive $(1)-archive-run $(1)-release $(1)-logs $(1)-version $(1)-clean $(1)-distclean
 
 $(call std_verb,$(1),setup,setup,Resolve the Swift package dependencies)
 $(1)-setup:
@@ -75,18 +135,29 @@ $(1)-dev:
 	@xcodebuild build $$($(1)_XREF) -scheme $$($(1)_SCHEME) -configuration Debug -destination '$$($(1)_DEST)' -derivedDataPath $(2)/build/dd -quiet
 	@p="$(2)/build/dd/Build/Products/Debug/$$($(1)_PROCESS)"; \
 	if [ -d "$$$$p.app" ]; then open "$$$$p.app" $$(if $$($(1)_DEV_ARGS),--args $$($(1)_DEV_ARGS)); \
-	elif [ -f "$$$$p" ] && [ -x "$$$$p" ]; then "$$$$p" $$($(1)_DEV_ARGS); \
+	elif [ -f "$$$$p" ] && [ -x "$$$$p" ]; then $$(call std_dev_record,$(2)/build/.std-dev.pid); exec "$$$$p" $$($(1)_DEV_ARGS); \
 	else echo "$(1): the build made no $$$$p.app and no $$$$p: set $(1)_PROCESS to the product name in make/project.mk" >&2; exit 1; fi
 else
 $(1)-dev:
 	@set -euo pipefail; \
-	xcrun simctl boot '$(or $($(1)_SIM),iPhone 17 Pro)' 2>/dev/null || true; \
+	xcrun simctl boot '$(or $(DEVICE),$($(1)_SIM),iPhone 17 Pro)' 2>/dev/null || true; \
 	open -a Simulator; \
 	xcodebuild build $$($(1)_XREF) -scheme $$($(1)_SCHEME) -destination '$$($(1)_DEST)' -derivedDataPath $(2)/build/dd; \
 	app=$(2)/build/dd/Build/Products/Debug-iphonesimulator/$$($(1)_SCHEME).app; \
 	xcrun simctl install booted "$$$$app"; \
 	id=$$$$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$$$$app/Info.plist"); \
 	xcrun simctl launch booted "$$$$id"
+endif
+
+$(call std_verb,$(1),stop,dev,$(if $(call app_xcode_mac,$(1)),Stop the app or tool this part's dev built and started,Close the app in the booted simulator))
+ifeq ($(call app_xcode_mac,$(1)),macos)
+$(1)-stop:
+	@$$(call std_dev_stop,$(1),$(2)/build/.std-dev.pid,$(CURDIR)/$(2)/build/dd/)
+else
+$(1)-stop:
+	@id='$$($(1)_APP_ID)'; plist=$(2)/build/dd/Build/Products/Debug-iphonesimulator/$$($(1)_SCHEME).app/Info.plist; \
+	[ -n "$$$$id" ] || id=$$$$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$$$$plist" 2>/dev/null || true); \
+	if [ -n "$$$$id" ] && xcrun simctl terminate booted "$$$$id" >/dev/null 2>&1; then echo "$(1): stopped"; else echo "$(1): nothing is running"; fi
 endif
 
 $(call std_verb,$(1),check,test,$(if $(filter 0,$($(1)_CHECK_LINT)),The checks of make/local.mk,SwiftLint strict when a config and swiftlint exist then a compile check))
@@ -120,16 +191,26 @@ $(1)-archive-run: $(1)-archive
 $(1)-archive:
 	@xcodebuild archive $$($(1)_XREF) -scheme $$($(1)_SCHEME) -configuration Release -destination '$$($(1)_BUILD_DEST)' -archivePath $(2)/build/$(1).xcarchive -quiet
 
-# Export the archive, then upload it to TestFlight with the App Store key handed over as a temp file.
-$(if $(and $(call app_xcode_mac,$(1)),$(if $(strip $($(1)_ASC_KEY_ID)),,x)),,$(call std_verb,$(1),release,release,Archive export and upload to TestFlight with the App Store key))
-$(1)-release:
-	@$$(call std_confirm,production) && $(MAKE) --no-print-directory $(1)-archive
-	@set -euo pipefail; $$(call std_confirm,production); \
-	test -n "$($(1)_ASC_KEY_ID)" -a -n "$($(1)_ASC_ISSUER)" || { echo "$(1): set $(1)_ASC_KEY_ID and $(1)_ASC_ISSUER in make/project.mk"; exit 1; }; \
+# Export the archive (not a command: <part>-<platform>-package).
+$(1)-package-run: $(1)-archive
+	@set -euo pipefail; \
 	test -f $(2)/ExportOptions.plist || { echo "$(1): $(2)/ExportOptions.plist is missing"; exit 1; }; \
+	rm -rf $(2)/build/export; \
 	xcodebuild -exportArchive -archivePath $(2)/build/$(1).xcarchive -exportPath $(2)/build/export -exportOptionsPlist $(2)/ExportOptions.plist -quiet; \
-	ipa=$$$$(ls $(2)/build/export/*.$(if $(and $(call app_xcode_mac,$(1)),$(call app_xcode_macos,$(1))),pkg,ipa) | sed -n 1p); \
-	test -f "$$$$ipa" || { echo "$(1): no $(if $(and $(call app_xcode_mac,$(1)),$(call app_xcode_macos,$(1))),pkg,ipa) was exported"; exit 1; }; \
+	ls $(2)/build/export/*.$(if $(and $(call app_xcode_mac,$(1)),$(call app_xcode_macos,$(1))),pkg,ipa)
+
+# Package, then upload it to TestFlight with the App Store key handed over as a temp file.
+$(if $(and $(call app_xcode_mac,$(1)),$(if $(strip $($(1)_ASC_KEY_ID)),,x)),,$(call std_verb,$(1),release,release,Archive export and upload to TestFlight with CHANNEL=testflight))
+$(1)-release:
+	@$$(call std_channel,$(1),testflight) && $$(call std_confirm,production) && $(MAKE) --no-print-directory $(1)-package-run
+	@$$(call std_channel,$(1),testflight) && $$(call std_confirm,production) && $(MAKE) --no-print-directory $(1)-upload-run
+
+# Upload what package-run exported (not a command: <part>-<platform>-upload).
+$(1)-upload-run:
+	@$$(call std_channel,$(1),testflight) && $$(call std_confirm,production); set -euo pipefail; \
+	test -n "$($(1)_ASC_KEY_ID)" -a -n "$($(1)_ASC_ISSUER)" || { echo "$(1): set $(1)_ASC_KEY_ID and $(1)_ASC_ISSUER in make/project.mk"; exit 1; }; \
+	ipa=$$$$(ls $(2)/build/export/*.$(if $(and $(call app_xcode_mac,$(1)),$(call app_xcode_macos,$(1))),pkg,ipa) 2>/dev/null | sed -n 1p || true); \
+	test -f "$$$$ipa" || { echo "$(1): no $(if $(and $(call app_xcode_mac,$(1)),$(call app_xcode_macos,$(1))),pkg,ipa) in $(2)/build/export: run make $(1)-$(if $(call app_xcode_mac,$(1)),macos,ios)-package first" >&2; exit 1; }; \
 	$$(call std_confirm,production) && $$($(1)_SEC) with-file appstore-api-key -- sh -c 'd=$$$$(mktemp -d); trap "rm -rf \"$$$$d\"" EXIT; cp "$$$$1" "$$$$d/AuthKey_$($(1)_ASC_KEY_ID).p8"; API_PRIVATE_KEYS_DIR="$$$$d" xcrun altool --upload-app -f "$$$$2" --type $(if $(call app_xcode_macos,$(1)),$(if $(call app_xcode_mac,$(1)),macos,osx),ios) --apiKey "$($(1)_ASC_KEY_ID)" --apiIssuer "$($(1)_ASC_ISSUER)"' sh {} "$$$$ipa"
 endif
 
@@ -147,6 +228,8 @@ $(1)-version:
 	@cd $(2) && xcrun agvtool what-marketing-version -terse1
 
 $(call std_release,$(1),app-xcode,$(2),app_xcode_release_assets,)
+
+$(foreach q,$($(1)_PLATFORMS),$(call app_xcode_platform,$(1),$(2),$(q)))
 
 $(call std_verb,$(1),clean,dev,Clean the Xcode build and remove build output)
 $(1)-clean:

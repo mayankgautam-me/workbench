@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind laravel-go: a Laravel Go application (go.mod requires go.laravel.com) with its services in Docker for development and
 # tests, deployed to Laravel Cloud (since 1.17). A plain Go service or CLI is the kind go.
@@ -36,6 +36,7 @@
 #   <name>_CLOUD_MAIL_FROM_<env>  the sender address, through Resend     (1.19; default: none; its domain verified there first)
 #   <name>_CLOUD_MAIL_NAME  the sender's name                            (default: the application's)
 #   <name>_CLOUD_WIPE_CMD   what rebuilds the database of staging        (default: ./app migrate:fresh --force)
+#   <name>_UI, and the hooks <name>_GENERATE, _GENERATE_CHECK, _LOAD_DATA and _TEST_E2E (1.21: see reference/tools.md)
 #   <name>_CI_PATHS         more folders whose change runs its CI job    (read by scaffold.sh)
 #
 # Laravel Cloud builds from the Git repository: it deploys the newest commit of the branch its environment follows, with the
@@ -51,6 +52,80 @@
 #
 # Releases: <name>-bump sets <dir>/VERSION and tags <name>-v<version>; that tag's workflow checks, builds and deploys
 # production, then makes the GitHub Release with the CHANGELOG notes, no files: what it releases is the deploy.
+
+# --- run here (1.21) ---------------------------------------------------------------------------
+# The same block in the kinds cloud-worker web-pages laravel-go docker go python js; the first one read defines it.
+ifndef STD_RUN_HERE
+STD_RUN_HERE := 1
+
+# Shell text that defines `ours PID`: true for a process of this project, one whose working directory or command line is
+# under the project folder. Whatever else holds a part's port (another project, a container) is left alone.
+std_ours_fn = root=$$(pwd -P); ours() { local c a; c=$$(lsof -a -p "$$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'); case "$$c/" in ("$$root"/*) return 0 ;; esac; a=" $$(ps -o command= -p "$$1" 2>/dev/null)"; case "$$a" in (*[\ =]"$$root"/* | *[\ =]"$(CURDIR)"/*) return 0 ;; esac; return 1; };
+# std_stop_port part,port
+std_stop_port = $(std_ours_fn) seen=; for p in $$(lsof -ti tcp:$(2) -sTCP:LISTEN 2>/dev/null); do seen=1; if ours "$$p"; then kill "$$p" && echo "$(1): stopped port $(2)"; else echo "$(1): port $(2) is held by a program outside this project (pid $$p), left alone"; fi; done; [ -n "$$seen" ] || echo "$(1): nothing listening on port $(2)"
+# std_stop_proc part,pattern,port : wrangler dev itself, which would outlive the server it started
+std_stop_proc = $(std_ours_fn) for p in $$(pgrep -f "$(2)" 2>/dev/null); do if ours "$$p" && kill "$$p" 2>/dev/null; then echo "$(1): stopped wrangler dev on port $(3)"; sleep 1; fi; done
+# std_local_status part,port
+std_local_status = if [ -n "$$(lsof -ti tcp:$(2) -sTCP:LISTEN 2>/dev/null)" ]; then echo "$(1): listening on port $(2): http://localhost:$(2)"; else echo "$(1): nothing listening on port $(2) (http://localhost:$(2))"; fi
+
+# std_sh part,SETTING : run the command in <part>_<SETTING> from the project root with PART, ENV and PORT set.
+std_sh = PART="$(1)" ENV="$(ENV)" PORT="$($(1)_PORT)" bash -c $(call std_sq,$($(1)_$(2)))
+
+# Project hooks, declared only when make/project.mk sets them.
+# std_hook part,verb,SETTING,group,description,prerequisites
+define std_hook
+$(call std_verb,$(1),$(2),$(4),$(5))
+.PHONY: $(1)-$(2)
+$(1)-$(2): $(6)
+	@$(if $(filter LOAD_DATA,$(3)),$$(call std_production_guard) && )$$(call std_sh,$(1),$(3))
+endef
+# std_hooks part,prerequisites,has-own-test-e2e
+define std_hooks
+$(if $($(1)_GENERATE),$(call std_hook,$(1),generate,GENERATE,test,Rewrite the generated code,$(2)))
+$(if $($(1)_GENERATE_CHECK),$(call std_hook,$(1),generate-check,GENERATE_CHECK,test,Fail when the generated code is out of date,$(2)))
+$(if $($(1)_GENERATE_CHECK),$(1)-check: $(1)-generate-check)
+$(if $($(1)_LOAD_DATA),$(call std_hook,$(1),load-data,LOAD_DATA,dev,Load real reference data (safe to repeat; CONFIRM=production for production),$(2)))
+$(if $($(1)_TEST_E2E),$(if $(3),,$(call std_hook,$(1),test-e2e,TEST_E2E,test,A full journey on this machine,$(2))))
+endef
+
+# std_serve part,dir : <part>_SERVE, else the script preview, start or serve of package.json.
+std_serve = test "$(ENV)" = local || { echo "$(1)-serve runs locally, drop ENV=$(ENV)"; exit 1; }; $(if $($(1)_SERVE),$(call std_sh,$(1),SERVE),$(call std_serve_script,$(1),$(2)))
+std_serve_script = if [ -f "$(2)/package.json" ]; then for s in preview start serve; do if $(call std_node_has,$(2),$$s); then cd "$(2)" && PORT="$($(1)_PORT)" $(call std_node_run,$(2)) "$$s"; exit $$?; fi; done; fi; echo "$(1): nothing to serve: add a preview or start or serve script to $(2)/package.json or set $(1)_SERVE in make/project.mk" >&2; exit 1
+endif
+
+# --- the dashboard a part serves (1.21) --------------------------------------------------------
+# The same block in the kinds cloud-worker laravel-go docker go python.
+ifndef STD_UI
+STD_UI := 1
+
+# <part>_UI: a JavaScript dashboard the part serves, a folder from the project root with its own package.json.
+std_ui_ready = [ -f "$(1)/package.json" ] || { echo "no package.json in $(1) (the _UI folder of make/project.mk)" >&2; exit 1; }; if ! ( $(call std_node_fresh,$(1)) ); then $(call std_node_setup,$(1)); fi
+define std_ui
+$(if $(call std_dir_bad,$($(1)_UI)),$(error $(1)_UI: '$($(1)_UI)' must be a folder inside the project))
+$(call std_extra,$(1),dev-ui,dev,Run only the dev script of the dashboard the part serves)
+.PHONY: $(1)-dev-ui std-ui-setup-$(1) std-ui-check-$(1) std-ui-build-$(1) std-ui-distclean-$(1)
+$(1)-setup: std-ui-setup-$(1)
+$(1)-check: std-ui-check-$(1)
+$(1)-build: std-ui-build-$(1)
+$(1)-distclean: std-ui-distclean-$(1)
+std-ui-setup-$(1):
+	@$$(call std_node_setup,$$($(1)_UI))
+std-ui-check-$(1):
+	@set -euo pipefail; $$(call std_ui_ready,$$($(1)_UI)); has() { $$(call std_node_has,$$($(1)_UI),$$$$1); }; \
+	list="lint typecheck"; if has check; then list=check; fi; ran=0; cd $$($(1)_UI); \
+	for s in $$$$list; do if has "$$$$s"; then printf '> %s: %s\n' "$$($(1)_UI)" "$$$$s"; CI=1 $$(call std_node_run,$$($(1)_UI)) "$$$$s"; ran=1; fi; done; \
+	[ "$$$$ran" = 1 ] || { echo "$(1): no check or lint or typecheck script in $$($(1)_UI)/package.json" >&2; exit 1; }
+std-ui-build-$(1):
+	@set -euo pipefail; $$(call std_ui_ready,$$($(1)_UI)); \
+	if $$(call std_node_has,$$($(1)_UI),build); then cd $$($(1)_UI) && $$(call std_node_run,$$($(1)_UI)) build; else echo "$(1): no build script in $$($(1)_UI)/package.json"; fi
+std-ui-distclean-$(1):
+	@$$(call std_node_distclean,$$($(1)_UI))
+$(1)-dev-ui:
+	@set -euo pipefail; test "$$(ENV)" = local || { echo "$(1)-dev-ui runs locally, drop ENV=$$(ENV)"; exit 1; }; \
+	$$(call std_ui_ready,$$($(1)_UI)); cd $$($(1)_UI) && $$(call std_node_run,$$($(1)_UI)) dev
+endef
+
+endif
 
 define kind_laravel-go
 $(1)_PKG ?= .
@@ -85,12 +160,12 @@ $(1)_LC_DATA = --database "$$($(1)_CLOUD_DB_$$(ENV))" --bucket "$$($(1)_CLOUD_BU
 $(1)_DC = docker compose -p "$$($(1)_COMPOSE_PROJECT)" -f "$$($(1)_COMPOSE)"
 $(1)_HAS_DC = $$(filter-out none,$$($(1)_COMPOSE))
 # starts the services and waits until they are healthy; nothing without a compose file or services
-$(1)_UP = $$(if $$(and $$($(1)_HAS_DC),$$(strip $$($(1)_SERVICES))),$$($(1)_DC) up -d --wait $$($(1)_SERVICES),true)
+$(1)_UP = $$(if $$(and $$($(1)_HAS_DC),$$(strip $$($(1)_SERVICES))),$$(std_docker) && $$($(1)_DC) up -d --wait $$($(1)_SERVICES),true)
 # the environment of the tests: the test database, or none at all; in CI the job's own Postgres, so no services are started
 $(1)_TEST_DB = $$(or $$(STD_TEST_DATABASE_URL),$$($(1)_TEST_DATABASE_URL))
 $(1)_TEST_ENV = env -u DATABASE_URL $$(if $$($(1)_TEST_DB),DATABASE_URL='$$($(1)_TEST_DB)')
 $(1)_TEST_UP = $$(if $$(STD_TEST_DATABASE_URL),true,$$(if $$($(1)_TEST_DATABASE_URL),$$($(1)_UP),true))
-.PHONY: $(1)-setup $(1)-doctor $(1)-services $(1)-dev $(1)-stop $(1)-status $(1)-logs $(1)-migrate $(1)-reset $(1)-check $(1)-test $(1)-format $(1)-build $(1)-smoke $(1)-test-remote $(1)-deploy $(1)-promote $(1)-versions $(1)-rollback $(1)-secrets $(1)-backup $(1)-provision $(1)-wipe $(1)-destroy $(1)-version $(1)-clean
+.PHONY: $(1)-setup $(1)-doctor $(1)-services $(1)-dev $(1)-stop $(1)-status $(1)-logs $(1)-migrate $(1)-reset $(1)-check $(1)-test $(1)-format $(1)-build $(1)-smoke $(1)-test-remote $(1)-deploy $(1)-distclean $(1)-promote $(1)-versions $(1)-rollback $(1)-secrets $(1)-backup $(1)-provision $(1)-wipe $(1)-destroy $(1)-version $(1)-clean
 
 $(call std_verb,$(1),setup,setup,Download the Go modules)
 $(1)-setup:
@@ -117,19 +192,18 @@ $(1)-dev:
 	$$($(1)_UP); \
 	cd $(2) && env -u DATABASE_URL $$($(1)_SEC) exec --env local -- env PORT=$$($(1)_PORT) $$($(1)_DEV_CMD)
 
-$(call std_verb,$(1),stop,dev,Stop the app on the part port and its services; their data stays)
+$(call std_verb,$(1),stop,dev,Stop the app of this project on the part port and its services; their data stays)
 $(1)-stop:
-	@pids=$$$$(lsof -ti tcp:$$($(1)_PORT) -sTCP:LISTEN 2>/dev/null || true); \
-	if [ -n "$$$$pids" ]; then kill $$$$pids && echo "$(1): stopped port $$($(1)_PORT)"; else echo "$(1): nothing listening on port $$($(1)_PORT)"; fi; \
-	$$(if $$($(1)_HAS_DC),$$($(1)_DC) stop,true)
+	@$$(call std_stop_port,$(1),$$($(1)_PORT)); \
+	$$(if $$($(1)_HAS_DC),$$(call std_docker_or,$(1),no services to stop) && $$($(1)_DC) stop,true)
 
 $(call std_verb,$(1),status,laravel-cloud,The services locally or the Laravel Cloud environment of ENV and what it runs)
 $(1)-status:
-	@$$(if $$(filter local,$$(ENV)),$$(if $$($(1)_HAS_DC),$$($(1)_DC) ps,echo "$(1): no compose file"),$$($(1)_LC) status $$($(1)_LC_ARGS))
+	@$$(if $$(filter local,$$(ENV)),$$(if $$($(1)_HAS_DC),$$(std_docker) && $$($(1)_DC) ps,echo "$(1): no compose file"),$$($(1)_LC) status $$($(1)_LC_ARGS))
 
 $(call std_verb,$(1),logs,dev,Follow the logs of the services locally or of the Laravel Cloud environment of ENV)
 $(1)-logs:
-	@$$(if $$(filter local,$$(ENV)),$$(if $$($(1)_HAS_DC),$$($(1)_DC) logs -f --tail 100,echo "$(1): no compose file"),$$($(1)_LC) logs $$($(1)_LC_ARGS))
+	@$$(if $$(filter local,$$(ENV)),$$(if $$($(1)_HAS_DC),$$(std_docker) && $$($(1)_DC) logs -f --tail 100,echo "$(1): no compose file"),$$($(1)_LC) logs $$($(1)_LC_ARGS))
 
 $(call std_extra,$(1),migrate,dev,Run the migrations on the local database (on Laravel Cloud they are the deploy command))
 $(1)-migrate:
@@ -141,6 +215,7 @@ $(call std_verb,$(1),reset,dev,Remove the local services with their data then st
 $(1)-reset:
 	@test "$(ENV)" = local || { echo "$(1)-reset is for ENV=local only"; exit 1; }; $$(call std_confirm,local) && { set -euo pipefail; \
 	test -n "$$($(1)_HAS_DC)" || { echo "$(1): no compose file, so nothing to reset: the database is yours to empty" >&2; exit 1; }; \
+	$$(std_docker); \
 	$$($(1)_DC) down --volumes; $(MAKE) --no-print-directory $(1)-migrate; }
 
 $(call std_verb,$(1),check,test,gofmt and go vet and the race-enabled tests against the test database)
@@ -227,4 +302,11 @@ $(call std_release,$(1),laravel-go,$(2),,)
 $(call std_verb,$(1),clean,dev,Remove the binary)
 $(1)-clean:
 	@rm -rf "$(2)/bin"
+
+# the Go module cache is shared by every project on this Mac and stays
+$(call std_verb,$(1),distclean,dev,Remove the binary and the packages of the dashboard; the shared Go module cache stays)
+$(1)-distclean: $(1)-clean
+
+$(if $($(1)_UI),$(call std_ui,$(1)))
+$(call std_hooks,$(1),,)
 endef

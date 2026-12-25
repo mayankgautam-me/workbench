@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind altium: an Altium Designer board (one *.PrjPcb per part dir). Altium is Windows only and licensed, so
 # nothing here runs Altium: the outputs come from the project's OutJob, run in Altium, into <dir>/outputs/ (never
@@ -11,7 +11,7 @@
 #   sheets/NN-Name.SchDoc  sheets/NN-Name.Harness   library/<Board>.SchLib .PcbLib (.IntLib)  library/models/*.step
 #   VERSION README.md CHANGELOG.md   outputs/ production/ (generated, ignored)
 # The BOM is the one the OutJob writes (1.5): outputs/**/*BOM*.csv, and its .xlsx when it writes one. build requires the
-# CSV, release attaches both, make <part>-bom hands the CSV to the bom skill. A bom/ folder left from 1.4 is a warning.
+# CSV, release attaches both, make <part>-bom-source hands the CSV to the bom skill. A bom/ folder left from 1.4 is a warning.
 # The documents of the board are Markdown in docs/<dir>/ at the project root.
 # Per-part settings: none needed. The revision is <dir>/VERSION; a release's files go to <dir>/release/<rev>/.
 # Global: GERBV (gerbv, optional: build renders the Gerbers with it when it is installed).
@@ -395,7 +395,7 @@ alt_bom = $(alt_sh) $(call alt_find,$(1),$(2)) \
   if [ -n "$$bom" ]; then bomrel="$(2)/outputs/$$(printf '%s' "$$bom" | sed "s|^$$out/||")"; else bomrel="$(2)/outputs/<the BOM CSV of the OutJob>"; fi; \
   printf '\n    use the bom skill on %s\n    (Altium project %s, fab JLCPCB)\n\n' "$$bomrel" "$$name.PrjPcb"; \
   if [ -n "$$bom" ]; then say "BOM: $$bomrel (from $$name.OutJob)"; \
-  else say "no BOM CSV in $(2)/outputs yet: run $$name.OutJob in Altium (its Bill of Materials output, as CSV), then make $(1)-bom"; fi; \
+  else say "no BOM CSV in $(2)/outputs yet: run $$name.OutJob in Altium (its Bill of Materials output, as CSV), then make $(1)-bom-source"; fi; \
   for e in "$$d"/[Bb][Oo][Mm]; do if [ -d "$$e" ]; then b=$$(basename "$$e"); warn "$(2)/$$b/: the BOM is the one the OutJob writes since 1.5: remove it (git rm -r $(2)/$$b)"; fi; done
 
 alt_version = $(alt_sh) d="$(CURDIR)/$(2)"; rev=; if [ -f "$$d/VERSION" ]; then rev=$$(head -n 1 "$$d/VERSION" | tr -d '[:space:]'); fi; \
@@ -482,7 +482,7 @@ alt_doctor = $(alt_sh) $(alt_host) say "$(1): altium"; \
     [ -e "$$f" ] || continue; if git check-ignore -q "$$f" 2>/dev/null; then :; else warn "$$(basename "$$f") is not ignored: add Altium's .gitignore lines (make $(1)-layout says which)"; fi; done; \
   if [ -d "$$d/outputs" ]; then ok "outputs in $(2)/outputs"; else warn "no $(2)/outputs yet: run the OutJob in Altium"; fi; \
   if have $(GERBV); then ok "gerbv (renders the Gerbers in build)"; else warn "gerbv not installed (optional): brew install gerbv"; fi; \
-  if have gh; then ok "gh (GitHub Release)"; else warn "gh missing, needed by make $(1)-release: brew install gh"; fi; \
+  if have gh; then ok "gh (GitHub Release)"; else warn "gh missing, needed by make $(1)-github-release: brew install gh"; fi; \
   $(call alt_lib_doctor,$(1),$(2)) \
   if [ "$$problems" -eq 0 ]; then ok "$(1) ready"; else die "$(1): $$problems problem(s), fixes above"; fi
 
@@ -490,7 +490,7 @@ define kind_altium
 # the part is started once its folder has an Altium project (std_started in common.mk)
 $(1)_START ?= *.PrjPcb
 
-.PHONY: $(1)-doctor $(1)-setup $(1)-check $(1)-lib-check $(1)-lib-ref $(1)-build $(1)-layout $(1)-bom $(1)-release $(1)-version $(1)-clean
+.PHONY: $(1)-doctor $(1)-setup $(1)-check $(1)-lib-check $(1)-lib-ref $(1)-build $(1)-layout $(1)-bom-source $(1)-version $(1)-clean
 
 $(call std_verb,$(1),doctor,hardware,Check git-lfs and the Altium layout and LFS and ignored previews read only)
 $(1)-doctor:
@@ -520,16 +520,12 @@ $(call std_extra,$(1),layout,hardware,Print the git mv commands and DocumentPath
 $(1)-layout:
 	@$$(call alt_layout,$(1),$(2))
 
-$(call std_extra,$(1),bom,hardware,Hand the OutJob BOM in $(2)/outputs to the bom skill for sourcing and pricing)
-$(1)-bom:
+$(call std_extra,$(1),bom-source,hardware,Hand the OutJob BOM in $(2)/outputs to the bom skill for sourcing and pricing)
+$(1)-bom-source:
 	@$$(call alt_bom,$(1),$(2))
 
-# A board is published as its GitHub Release, as a KiCad board is (release is github-release; make $(1)-bump tags).
+# A board is published as its GitHub Release, as a KiCad board is (make $(1)-bump tags).
 # The outputs are not committed, so the release is made where they are: make $(1)-github-release FORCE=1 after the tag.
-$(call std_verb,$(1),release,release,The GitHub Release of the board from the outputs here: same as $(1)-github-release)
-$(1)-release:
-	@$$(MAKE) --no-print-directory $(1)-github-release
-
 # release.sh reads a hardware kind's revision from <dir>/VERSION; altium passes hardware until release.sh lists altium.
 $(call std_release,$(1),altium,$(2),alt_release_assets,check build)
 

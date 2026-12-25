@@ -1,0 +1,127 @@
+# project-standard: every part command, once. name|kinds|CONFIRM|old names|meaning
+# @app, @cloud and @fw are the groups below; * is every kind. <platform>-x is make <part>-<platform>-x.
+# A command listed for a kind that does not define it is the name to use when a project adds it in make/local.mk.
+# scripts/commands.sh reads this file; tests/commands.bats checks it against the kinds.
+@app|app-flutter app-tauri app-electron app-xcode app-android
+@cloud|cloud-worker web-pages laravel-go docker go python js
+@fw|zephyr espidf pio arm-gcc silabs circuitpython
+## every part
+doctor|*|-|info signing check-xcode|read-only check that this Mac is ready
+setup|*|-|bootstrap|install what the part needs
+check|*|-|typecheck node-test|format check, lint, types and unit tests; changes no files
+test|*|-|host-test unit-test|unit tests; TEST= picks one
+test-e2e|*|-|e2e ui-check|a full journey on this machine
+format|*|-|fmt|rewrite the formatting
+build|*|-|-|compile here; publishes nothing
+clean|*|-|-|delete the build output; stops nothing and keeps data and release/
+distclean|*|-|clean-all|clean plus the downloaded packages
+deps-audit|*|-|audit|known security problems in the dependencies
+generate|*|-|generated codegen|rewrite the generated code
+generate-check|*|-|openapi-check contracts-check validators|fail when the generated code is out of date
+version|*|-|-|print the version
+bump|*|-|-|set the next version, commit and tag it
+release-assets|*|-|release-files|collect the release files into release/<version>
+github-release|*|-|release-publish|the GitHub Release of the part's tag
+release-latest|*|-|-|copy the part's Release into the Release latest
+release|app-flutter app-tauri app-xcode app-android docker python @fw|production|publish ota-deploy ota-publish|package and hand it to users: store, device update or registry; needs CHANNEL=
+## anything that runs: apps, cloud, web, services
+dev|@app @cloud|-|run-dev next-dev|run with live reload, with its services
+dev-ui|cloud-worker laravel-go docker go python|-|web-dev spa-dev fe-dev|only the dashboard the part serves (<part>_UI)
+serve|@cloud|-|-|run the built version here
+stop|@app @cloud|-|stack-stop fe-stop|stop only this part's processes; data stays
+status|@cloud|-|machine-status|what is running here, or with ENV what is deployed
+logs|@app @cloud|-|tail log|follow the logs, here or with ENV deployed
+services|cloud-worker laravel-go docker go python js|-|storage|start the Docker services of the part
+service-install|go python docker|-|service|run in the background at login
+service-remove|go python docker|-|unservice|undo service-install
+certs|@cloud|-|-|make the local HTTPS certificate
+certs-trust|@cloud|-|-|trust it on this Mac
+certs-untrust|@cloud|-|-|stop trusting it
+script|js app-electron|-|-|run any script of package.json: SCRIPT=
+reset|cloud-worker laravel-go docker|local|state-clean sessions-clean db-reset|delete the local data
+## apps: <platform> is macos, ios, android, linux or windows, from <part>_PLATFORMS
+<platform>-setup|@app|-|bootstrap-<platform> <platform>-sdk|build tools for that platform
+<platform>-dev|@app|-|<platform> <platform>-sim <platform>-emu <platform>-emulator <platform>-device|run with live reload; DEVICE= picks where
+<platform>-run|@app|-|run-<platform> <platform>-device-run|build and run without a dev server; MODE=debug, profile or release
+<platform>-build|@app|-|build-<platform>|build only
+<platform>-install|@app|-|<platform>-sign|build and install on this Mac or a device
+<platform>-package|@app|-|-|the signed store or download file; no upload
+<platform>-upload|@app|production|upload-<platform>|upload what package made; needs CHANNEL=
+<platform>-release|@app|production|release-<platform>|package and upload; needs CHANNEL=
+<platform>-logs|@app|-|-|follow the app's log
+<platform>-boot|app-flutter app-tauri app-xcode app-android|-|launch-<platform> launch-<platform>-sim launch-<platform>-emu|start a simulator or an emulator
+devices|@app|-|list emulators ios-sims|list the devices, simulators and emulators
+android-pair|app-flutter app-tauri app-android|-|pair pair-mdns|pair a phone over Wi-Fi
+toolchain|app-flutter|-|tools|install the framework itself, such as Flutter
+archive|app-xcode|-|-|archive the release build for the store
+icons|@app|-|-|remake the app icons
+splash|@app|-|-|remake the splash screens
+## firmware
+update|zephyr espidf pio silabs|-|-|show or change the pinned SDK version
+flash|@fw|-|uf2 flash-uf2 flash-encrypted|build, write and restart; never locks a chip
+flash-first|zephyr espidf pio arm-gcc silabs|fuse|-|first write to a blank chip
+flash-files|circuitpython pio|-|files|copy the files only
+erase|@fw|erase|-|erase the whole chip
+recover|@fw|erase|-|unlock a protected chip by erasing it
+factory-reset|@fw|erase|-|delete the user's data and keep the firmware
+reboot|@fw|-|-|restart the board
+bootloader|@fw|-|dfu|enter update mode
+ports|@fw|-|list-ports|list the serial ports and probes
+monitor|@fw|-|console|serial console
+debug|@fw|-|gdb|debugger through the probe
+size|@fw|-|-|section sizes
+power|zephyr silabs|-|-|current profile for DURATION= seconds
+power-live|silabs|-|-|stream the current
+power-avg|silabs|-|-|average current
+size-browse|@fw|-|puncover|what takes the space, in a browser
+partitions|@fw|-|partition|the flash layout
+config|zephyr espidf pio silabs|-|menuconfig|change the build settings
+test-device|@fw|-|board-test|tests on a real board; CONFIRM=erase when it replaces the product's firmware
+keygen|zephyr espidf silabs|-|-|make a signing key in the secrets repo
+fuse-show|zephyr espidf arm-gcc pio|-|fuse-summary ob-show|read the permanent settings
+fuse-burn|espidf|fuse|-|burn one permanent setting
+fuse-lockdown|espidf|fuse|lockdown|lock the chip for good
+provision-device|@fw|-|-|set up one unit: SERIAL=
+shell|zephyr espidf circuitpython|-|-|a shell in the build environment
+## Linux devices over ssh: HOST=; never part of make stop or make setup
+device-setup|go python @fw|-|-|prepare the device
+device-deploy|go python @fw|-|-|install the build on the device
+device-logs|go python @fw|-|-|follow the log on the device
+device-restart|go python @fw|-|-|restart the program
+device-stop|go python @fw|-|-|stop the program
+device-shell|go python @fw|-|-|a shell on the device
+device-flash|go python @fw|-|-|flash the board attached to the device
+device-erase|go python @fw|erase|-|erase the board attached to the device
+## boards
+new|hardware|-|-|start a board from the template
+render|hardware|-|-|3D renders
+ibom|hardware|-|-|interactive HTML BOM
+bom-source|hardware altium|-|bom|hand sourcing and pricing to the bom skill
+lib-check|altium|-|-|every part against the Altium library
+layout|altium|-|-|print the moves into the standard layout
+## cloud and web
+migrate|@cloud|-|payload-migrate|apply the database migrations
+seed|cloud-worker laravel-go python go|-|-|load fake data; never in production
+load-data|@cloud|-|-|load real reference data; safe to repeat
+backup|cloud-worker laravel-go|-|-|encrypted copy of the data
+restore|cloud-worker laravel-go|ENV|-|load a backup into an empty database
+wipe|cloud-worker laravel-go|ENV|hosted-wipe|back up, then empty everything
+wipe-data|cloud-worker laravel-go|ENV|data-wipe|the project's narrower erase
+db|cloud-worker laravel-go python go|-|psql sql|run SQL
+user-list|cloud-worker laravel-go python go|-|list-users|list the accounts
+user-add|cloud-worker laravel-go python go|-|create-user|add an account
+user-role|cloud-worker laravel-go python go|-|promote-user|change an account's role: ROLE=
+user-delete|cloud-worker laravel-go python go|-|delete-users|delete an account
+provision|cloud-worker web-pages laravel-go|ENV|-|create the missing cloud resources
+destroy|cloud-worker laravel-go|ENV|-|back up, then delete the cloud resources
+secrets|cloud-worker laravel-go|-|rotate-secrets|push the secrets the schema marks; ROTATE= for one new value
+access|cloud-worker web-pages|-|access-create|the Cloudflare Access application
+access-check|cloud-worker web-pages|-|access-paths access-steps|read-only check of Access
+deploy|cloud-worker web-pages laravel-go|production|-|put a running service on ENV
+smoke|cloud-worker web-pages laravel-go|-|-|health check and smoke tests
+test-remote|cloud-worker web-pages laravel-go|-|test-deployed|tests against the deployed ENV
+preview|cloud-worker web-pages|-|-|upload a version and smoke its preview address
+versions|cloud-worker web-pages laravel-go|-|-|list the deployed versions
+promote|cloud-worker web-pages laravel-go|production|-|deploy what passed on staging
+rollback|cloud-worker web-pages laravel-go|production|-|go back to the previous version
+prune-images|docker|prune|-|delete old images from the registry

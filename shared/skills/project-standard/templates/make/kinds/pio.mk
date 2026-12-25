@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind pio: a PlatformIO firmware part (platformio.ini in the part dir).
 #
@@ -6,7 +6,7 @@
 # PlatformIO is the one mise pins (mise.toml), not a per-project venv.
 #
 # One env per board: the targets that talk to a connected board (flash, erase, monitor, debug,
-# provision) run for exactly one env. With no PIO_ENV= and no <name>_PIO_ENV they read the
+# provision-device) run for exactly one env. With no PIO_ENV= and no <name>_PIO_ENV they read the
 # default_envs of platformio.ini (or PLATFORMIO_DEFAULT_ENVS), else its [env:*] sections, and refuse
 # when that is more than one: `default_envs = rev3, rev4` must never upload both images to one board.
 # build, check, test, size and clean still run every default env.
@@ -107,6 +107,12 @@ std_fw_doctor_end = if [ "$$problems" -eq 0 ]; then ok "$(1) ready"; else die "$
 # In a tag pipeline (CI_COMMIT_TAG set) only a <part>-v* tag releases the part; locally always true.
 std_fw_tag_ok = case "$${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}}" in ""|$(1)-v*) true;; *) false;; esac
 
+# $(call std_fw_release_gate,part) (1.21): starts <part>-release and ends in &&, so the release sits on the same shell line. In
+# this order: a tag of another part has nothing to do here (exit 0), CHANNEL=ota was typed on the command line (std_channel),
+# and there is an OTA bucket. Without a bucket nothing can be published, so the release fails instead of only saying so.
+std_fw_release_gate = if ! { $(call std_fw_tag_ok,$(1)); }; then echo "$(1): tag $${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}} is not a $(1) release, nothing to do"; exit 0; fi; \
+  $(call std_channel,$(1),ota) && { [ -n "$(strip $($(1)_OTA_BUCKET))" ] || { echo "error $(1): no OTA bucket, so nothing was published: set OTA_BUCKET (or $(1)_OTA_BUCKET) in make/project.mk" >&2; exit 1; }; } &&
+
 # Refuses releases outside staging and production (the OTA store is remote).
 std_fw_remote_env = $(STD_FW_SH) case "$(ENV)" in staging|production) ;; *) die "release uploads to the OTA store: run it with ENV=staging or ENV=production";; esac
 
@@ -131,20 +137,80 @@ std_fw_release_hook = say "running $(1)_RELEASE_HOOK"; $($(1)_RELEASE_HOOK)
 std_fw_noop = :
 
 # $(call std_fw_provision,part): SERIAL= is required; runs <part>_PROVISION (a shell command line
-# from make/project.mk, with SERIAL, PART, PORT and PROBE exported), else flashes only.
-std_fw_provision = $(STD_FW_SH) serial="$(SERIAL)"; \
+# from make/project.mk, with SERIAL, PART, PORT and PROBE exported). Without one it fails (1.21): a flash alone sets up no unit.
+std_fw_provision = $(STD_FW_SH) $(if $(strip $($(1)_PROVISION)),,die "$(1)_PROVISION is not set: set it in make/project.mk to the command that sets up one unit (it gets SERIAL PART PORT PROBE); make $(1)-flash only flashes";) serial="$(SERIAL)"; \
   [ -n "$$serial" ] || die "SERIAL= is required: the serial number of the device being provisioned"; \
   case "$$serial" in *[!A-Za-z0-9._-]*) die "SERIAL=$$serial: letters, digits, dot, dash and underscore only";; esac; \
   export SERIAL="$$serial" PART="$(1)" PORT="$(PORT)" PROBE="$(PROBE)"; \
   say "provisioning $(1) serial $$serial"; \
-  $(call $(if $($(1)_PROVISION),std_fw_provision_hook,std_fw_provision_default),$(1))
-std_fw_provision_hook = $($(1)_PROVISION)
-std_fw_provision_default = warn "$(1)_PROVISION is not set in make/project.mk: flashing only"; $(MAKE) --no-print-directory $(1)-flash
+  $($(1)_PROVISION)
 
 # $(call std_fw_hook,part,VAR,what): run the shell command line in VAR or explain that it is unset.
 std_fw_hook = $(STD_FW_SH) $(call $(if $($(2)),std_fw_hook_run,std_fw_hook_missing),$(1),$(2),$(3))
 std_fw_hook_run = say "running $(2)"; $($(2))
 std_fw_hook_missing = die "$(3): set $(2) in make/project.mk to the command that does it for this board"
+
+# $(call std_fw_hooks,part,verbs) (1.21): the board commands only a project can write. For each verb whose setting
+# <part>_<VAR> (STD_FW_HOOK_<verb>) is a shell command line in make/project.mk it declares <part>-<verb>, which runs that
+# command through std_fw_hook. An unset one is no command at all: make says there is no rule for it and help does not list
+# it. factory-reset needs CONFIRM=erase and flash-first CONFIRM=fuse. A test-device that replaces the firmware asks for it in
+# its own setting: <part>_TEST_DEVICE = $(call std_confirm,erase) && ...
+STD_FW_HOOK_factory-reset := FACTORY_RESET
+STD_FW_HOOK_bootloader := BOOTLOADER
+STD_FW_HOOK_partitions := PARTITIONS
+STD_FW_HOOK_size-browse := SIZE_BROWSE
+STD_FW_HOOK_flash-first := FLASH_FIRST
+STD_FW_HOOK_test-device := TEST_DEVICE
+STD_FW_HOOK_shell := SHELL
+STD_FW_HOOK_SAY_factory-reset := Delete the user data and keep the firmware and needs CONFIRM=erase
+STD_FW_HOOK_SAY_bootloader := Put the board in its update mode
+STD_FW_HOOK_SAY_partitions := Print the flash layout
+STD_FW_HOOK_SAY_size-browse := Show what takes the space in a browser
+STD_FW_HOOK_SAY_flash-first := First write to a blank chip which may lock it and needs CONFIRM=fuse
+STD_FW_HOOK_SAY_test-device := Run the tests on a real board
+STD_FW_HOOK_SAY_shell := Open a shell in the build environment
+STD_FW_HOOK_CONFIRM_factory-reset := erase
+STD_FW_HOOK_CONFIRM_flash-first := fuse
+define std_fw_hook_cmd
+$(call $(if $(filter test-device,$(2)),std_verb,std_extra),$(1),$(2),firmware,$(STD_FW_HOOK_SAY_$(2)))
+.PHONY: $(1)-$(2)
+$(1)-$(2):
+	@$(if $(STD_FW_HOOK_CONFIRM_$(2)),$$(call std_confirm,$(STD_FW_HOOK_CONFIRM_$(2))) && ){ $$(call std_fw_hook,$(1),$(1)_$(STD_FW_HOOK_$(2)),$(2)); }
+
+endef
+std_fw_hooks = $(foreach v,$(2),$(if $(strip $($(1)_$(STD_FW_HOOK_$(v)))),$(call std_fw_hook_cmd,$(1),$(v))))
+
+# $(call std_fw_board,part,reboot-helper,dir,hook-verbs) (1.21): the board commands every firmware kind has: <part>-ports,
+# <part>-reboot (the kind's own helper, called with part and dir) and the project's hooks among hook-verbs.
+define std_fw_board
+$(call std_extra,$(1),ports,firmware,List the serial ports and the debug probes read only)
+$(call std_extra,$(1),reboot,firmware,Restart the board through PORT or the probe and write nothing)
+.PHONY: $(1)-ports $(1)-reboot
+$(1)-ports:
+	@$$(call std_fw_ports_list,$(1))
+$(1)-reboot:
+	@$$(call $(2),$(1),$(3))
+
+$(call std_fw_hooks,$(1),$(4))
+endef
+
+# $(call std_fw_ports_list,part): every serial port, then what each probe tool that is installed lists. Listing only: nothing
+# here connects to a chip. J-Link and ST-Link probes come from probe-rs or nrfutil (JLinkExe and st-info touch the board).
+std_fw_ports_list = $(STD_FW_SH) say "$(1): serial ports"; list=$$(ports); \
+  if [ -n "$$list" ]; then printf '%s\n' "$$list" | sed 's/^/  /'; else warn "none (looked for $(STD_PORT_GLOB)): plug the board in"; fi; \
+  for t in 'probe-rs list' 'nrfutil device list' 'dfu-util -l'; do have "$${t%% *}" || continue; \
+    say "$$t"; $$t 2>&1 < /dev/null | sed 's/^/  /' || warn "$$t failed"; done
+# The esptool arguments that restart an Espressif chip on $$port: it connects, reads the MAC and resets into the firmware.
+STD_FW_ESPTOOL_RESET = -p "$$port" --after hard_reset --no-stub read_mac
+# $(call std_fw_no_reboot,part,why)
+std_fw_no_reboot = die "PROBE=$($(1)_P) cannot restart the board: $(2)"
+
+# <part>_FLASH_ERASES (1.21): the PROBE values with which make <part>-flash erases the whole chip, its bootloader with it (for
+# example openocd). std_fw_flash_refused,part is 1 when flash is to be refused: the PROBE is one of them and CONFIRM=erase was
+# not typed. <part>-flash then has no prerequisite (no setup and no build), and std_fw_flash_guard,part, at the start of the
+# shell line that flashes, refuses. Unset: both are empty.
+std_fw_flash_refused = $(if $(filter $($(1)_FLASH_ERASES),$($(1)_P)),$(if $(and $(filter command line,$(origin CONFIRM)),$(filter erase,$(CONFIRM)),$(filter 1,$(words $(CONFIRM)))),,1))
+std_fw_flash_guard = $(if $(call std_fw_flash_refused,$(1)),{ $(call std_refuse,flashing with PROBE=$($(1)_P) erases the whole chip and its bootloader with it ($(1)_FLASH_ERASES): this needs CONFIRM=erase on the make command line); };)
 
 # Per-environment defines (1.8). <part>_ENV_DEFINES_<env> := NAME=value NAME2="a string" in make/project.mk, for env
 # local, staging or production: C preprocessor defines that every compile of the part gets for ENV (make <part>-build
@@ -364,8 +430,20 @@ pio_flash = $(STD_FW_SH) $(pio_need) $(call pio_one_env,$(1),$(2),$(1)-flash) $(
 pio_monitor = $(STD_FW_SH) $(pio_need) $(call pio_one_env,$(1),$(2),$(1)-monitor) $(STD_FW_PORT) $(STD_FW_LOGGED) \
   logged "$(CURDIR)/$(2)/build/monitor.log" pio device monitor -d "$(CURDIR)/$(2)" -e "$$pio_env" -p "$$port"
 
-# Provision runs for one env too: it is exported as PIO_ENV to <part>_PROVISION and to the flash it falls back to.
-pio_provision = $(STD_FW_SH) $(call pio_one_env,$(1),$(2),$(1)-provision) export PIO_ENV="$$pio_env"; $(call std_fw_provision,$(1))
+# provision-device runs for one env too: it is exported as PIO_ENV to <part>_PROVISION.
+pio_provision = $(STD_FW_SH) $(call pio_one_env,$(1),$(2),$(1)-provision-device) export PIO_ENV="$$pio_env"; $(call std_fw_provision,$(1))
+
+# reboot: PlatformIO has no command for it, so an Espressif board (PROBE=esptool, or PROBE=pio with an espressif platform in
+# platformio.ini) is restarted with esptool, from PATH or else PlatformIO's own package; any other board is refused.
+pio_reboot = $(STD_FW_SH) \
+  case "$($(1)_P)" in \
+    esptool) ;; \
+    pio) grep -qE '^[[:space:]]*platform[[:space:]]*=.*espressif' "$(CURDIR)/$(2)/platformio.ini" 2>/dev/null || $(call std_fw_no_reboot,$(1),PlatformIO has no command for it and $(2)/platformio.ini names no espressif platform. Press reset);; \
+    *) $(call std_fw_no_reboot,$(1),pio restarts an Espressif board with PROBE=esptool);; \
+  esac; $(STD_FW_PORT) \
+  if have esptool; then set -- esptool; elif have esptool.py; then set -- esptool.py; \
+  else have pio || die "no esptool, and no pio to run its own (mise install)"; set -- pio pkg exec -p platformio/tool-esptoolpy -- esptool.py; fi; \
+  "$$@" $(STD_FW_ESPTOOL_RESET); ok "$(1): restarted"
 
 pio_release = $(STD_FW_SH) $(call std_fw_lock,$(CURDIR)/$(2)/.pio/build/$($(1)_E),make $(1)-release) $(call std_fw_env_check,$(1),$(CURDIR)/$(2)/.pio/build/$($(1)_E),$(CURDIR)/$(2)/.pio/build/$($(1)_E)/$($(1)_IMAGE)) f="$(CURDIR)/$(2)/.pio/build/$($(1)_E)/$($(1)_IMAGE)"; $(call std_fw_release,$(1),$(2),$(or $($(1)_E),firmware)-$($(1)_IMAGE))
 
@@ -386,13 +464,16 @@ pio_release_assets = $(STD_FW_SH) $(call pio_build_envs,$(1),$(2)) \
 # Per-part settings (make/project.mk, <part>_<VAR>), with their defaults:
 #   PIO_ENV        empty: the default_envs of platformio.ini; PIO_ENV= on the command line wins.
 #                  Release needs one env (its image is .pio/build/<env>/IMAGE); so do flash, erase,
-#                  monitor, debug and provision, which take the only default env when there is one.
+#                  monitor, debug and provision-device, which take the only default env when there is one.
 #   IMAGE          firmware.bin   the file release uploads
 #   TEST_ENV       native         the host env `make <part>-test` runs (pio test -e native)
 #   CHECK_SEVERITY high           pio check --fail-on-defect
 #   PROBE          pio            uploads use upload_protocol from platformio.ini
 #   ENV_DEFINES_<env>             C defines for ENV=<env> (local, staging, production), NAME=value words: every pio
 #                                 command gets them in PLATFORMIO_BUILD_FLAGS (-D...), on top of build_flags
+#   FACTORY_RESET, BOOTLOADER, PARTITIONS, SIZE_BROWSE, FLASH_FIRST, TEST_DEVICE   shell commands,
+#                  unset by default; each one that is set gives the part the command of that name (std_fw_hooks)
+#   FLASH_ERASES   the PROBE values whose flash erases the whole chip, such as openocd: flash then needs CONFIRM=erase
 #   PROVISION, OTA_BUCKET, OTA_PREFIX, WRANGLER, RELEASE_HOOK   as in the zephyr kind
 # PlatformIO itself is pinned in mise.toml ("pipx:platformio" = "6"); its packages live in ~/.platformio.
 
@@ -407,7 +488,7 @@ $(1)_CHECK_SEVERITY ?= high
 $(1)_PROBE ?= pio
 $(1)_PROVISION ?=
 $(1)_OTA_BUCKET ?= $$(OTA_BUCKET)
-# no OTA bucket (no Cloudflare in the project): <part>-release publishes nothing, and help leaves it out
+# no OTA bucket (no Cloudflare in the project): <part>-release fails (1.21), and help leaves it out
 STD_HELP_HIDE += $$(if $$(strip $$($(1)_OTA_BUCKET)),,$(1)-release)
 $(1)_OTA_PREFIX ?= $$(PROJECT)/$(1)/$$(ENV)
 $(1)_WRANGLER ?= npx --yes wrangler@4
@@ -415,7 +496,7 @@ $(1)_RELEASE_HOOK ?=
 $(1)_E = $$(or $$(PIO_ENV),$$($(1)_PIO_ENV))
 $(1)_P = $$(or $$(PROBE),$$($(1)_PROBE))
 
-.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-update $(1)-check $(1)-test $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-debug $(1)-release $(1)-version $(1)-size $(1)-config $(1)-provision
+.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-update $(1)-check $(1)-test $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-debug $(1)-release $(1)-version $(1)-size $(1)-config $(1)-provision-device
 
 $(call std_verb,$(1),doctor,firmware,Check pio and platformio.ini and ports read only)
 $(1)-doctor:
@@ -427,7 +508,8 @@ $(1)-setup:
 
 # The commands that run pio on the project install its platforms and libraries first when setup has not run since
 # platformio.ini last changed (std_ready in common.mk).
-$(call std_ready,$(1),$(2),pio_ready,check test build flash erase monitor debug size config)
+$(call std_ready,$(1),$(2),pio_ready,check test build erase monitor debug size config)
+# flash has it too, on its own line: a flash that is refused (std_fw_flash_refused) sets nothing up.
 
 $(call std_verb,$(1),update,firmware,Update the PlatformIO platforms and libraries within platformio.ini)
 $(1)-update:
@@ -446,8 +528,8 @@ $(1)-build:
 	@$$(call std_skip_unstarted,$(1),$(2),build) $$(call pio_build,$(1),$(2))
 
 $(call std_verb,$(1),flash,firmware,Upload one env with pio on PORT or the only port and NOBUILD is ignored as pio builds first)
-$(1)-flash:
-	@$$(call std_refuse_unstarted,$(1),$(2),flash) $$(call pio_flash,$(1),$(2))
+$(1)-flash: $$(if $$(call std_fw_flash_refused,$(1)),,$(1)-ready)
+	@$$(call std_fw_flash_guard,$(1)) $$(call std_refuse_unstarted,$(1),$(2),flash) $$(call pio_flash,$(1),$(2))
 
 $(call std_verb,$(1),erase,firmware,pio run -t erase for one env and needs CONFIRM=erase)
 $(1)-erase:
@@ -469,16 +551,18 @@ $(call std_extra,$(1),config,firmware,menuconfig for ESP-IDF based envs)
 $(1)-config:
 	@$$(call pio_run,$(1),$(2),-t menuconfig)
 
-$(call std_extra,$(1),provision,firmware,Per device setup SERIAL= for one env through $(1)_PROVISION else flash only)
-$(1)-provision:
+$(call std_fw_board,$(1),pio_reboot,$(2),factory-reset bootloader partitions size-browse flash-first test-device)
+
+$(call std_extra,$(1),provision-device,firmware,Per device setup SERIAL= for one env through $(1)_PROVISION which make/project.mk sets)
+$(1)-provision-device:
 	@$$(call pio_provision,$(1),$(2))
 
-$(call std_verb,$(1),release,release,Image of PIO_ENV to the OTA store as ver and latest with ENV= and PROMOTE=1 for stable)
+$(call std_verb,$(1),release,release,Image of PIO_ENV to the OTA store as ver and latest with CHANNEL=ota and ENV= and PROMOTE=1 for stable)
 $(1)-release:
-	@if [ -z "$$(strip $$($(1)_OTA_BUCKET))" ]; then echo "> $(1): no OTA bucket (no Cloudflare in this project): firmware publish skipped"; exit 0; fi; if $$(call std_fw_tag_ok,$(1)); then $(MAKE) --no-print-directory $(1)-release-run; else echo "$(1): tag $$$$CI_COMMIT_TAG is not a $(1) release, nothing to do"; fi
+	@$$(call std_fw_release_gate,$(1)) $(MAKE) --no-print-directory $(1)-release-run
 
 $(1)-release-run:
-	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(std_production_guard) && { $$(std_fw_remote_env); } && { $$(if $$($(1)_E),true,echo "release needs one env: set $(1)_PIO_ENV or pass PIO_ENV=" >&2; exit 1); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call pio_release,$(1),$(2)); }
+	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(call std_channel,$(1),ota) && $$(std_production_guard) && { $$(std_fw_remote_env); } && { $$(if $$($(1)_E),true,echo "release needs one env: set $(1)_PIO_ENV or pass PIO_ENV=" >&2; exit 1); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call pio_release,$(1),$(2)); }
 
 $(call std_verb,$(1),version,release,Firmware version from $(2)/VERSION)
 

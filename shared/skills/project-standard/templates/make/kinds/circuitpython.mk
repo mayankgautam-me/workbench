@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind circuitpython: a CircuitPython part (interpreter image built in Docker, code in src/).
 #
@@ -100,6 +100,12 @@ std_fw_doctor_end = if [ "$$problems" -eq 0 ]; then ok "$(1) ready"; else die "$
 # In a tag pipeline (CI_COMMIT_TAG set) only a <part>-v* tag releases the part; locally always true.
 std_fw_tag_ok = case "$${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}}" in ""|$(1)-v*) true;; *) false;; esac
 
+# $(call std_fw_release_gate,part) (1.21): starts <part>-release and ends in &&, so the release sits on the same shell line. In
+# this order: a tag of another part has nothing to do here (exit 0), CHANNEL=ota was typed on the command line (std_channel),
+# and there is an OTA bucket. Without a bucket nothing can be published, so the release fails instead of only saying so.
+std_fw_release_gate = if ! { $(call std_fw_tag_ok,$(1)); }; then echo "$(1): tag $${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}} is not a $(1) release, nothing to do"; exit 0; fi; \
+  $(call std_channel,$(1),ota) && { [ -n "$(strip $($(1)_OTA_BUCKET))" ] || { echo "error $(1): no OTA bucket, so nothing was published: set OTA_BUCKET (or $(1)_OTA_BUCKET) in make/project.mk" >&2; exit 1; }; } &&
+
 # Refuses releases outside staging and production (the OTA store is remote).
 std_fw_remote_env = $(STD_FW_SH) case "$(ENV)" in staging|production) ;; *) die "release uploads to the OTA store: run it with ENV=staging or ENV=production";; esac
 
@@ -124,20 +130,80 @@ std_fw_release_hook = say "running $(1)_RELEASE_HOOK"; $($(1)_RELEASE_HOOK)
 std_fw_noop = :
 
 # $(call std_fw_provision,part): SERIAL= is required; runs <part>_PROVISION (a shell command line
-# from make/project.mk, with SERIAL, PART, PORT and PROBE exported), else flashes only.
-std_fw_provision = $(STD_FW_SH) serial="$(SERIAL)"; \
+# from make/project.mk, with SERIAL, PART, PORT and PROBE exported). Without one it fails (1.21): a flash alone sets up no unit.
+std_fw_provision = $(STD_FW_SH) $(if $(strip $($(1)_PROVISION)),,die "$(1)_PROVISION is not set: set it in make/project.mk to the command that sets up one unit (it gets SERIAL PART PORT PROBE); make $(1)-flash only flashes";) serial="$(SERIAL)"; \
   [ -n "$$serial" ] || die "SERIAL= is required: the serial number of the device being provisioned"; \
   case "$$serial" in *[!A-Za-z0-9._-]*) die "SERIAL=$$serial: letters, digits, dot, dash and underscore only";; esac; \
   export SERIAL="$$serial" PART="$(1)" PORT="$(PORT)" PROBE="$(PROBE)"; \
   say "provisioning $(1) serial $$serial"; \
-  $(call $(if $($(1)_PROVISION),std_fw_provision_hook,std_fw_provision_default),$(1))
-std_fw_provision_hook = $($(1)_PROVISION)
-std_fw_provision_default = warn "$(1)_PROVISION is not set in make/project.mk: flashing only"; $(MAKE) --no-print-directory $(1)-flash
+  $($(1)_PROVISION)
 
 # $(call std_fw_hook,part,VAR,what): run the shell command line in VAR or explain that it is unset.
 std_fw_hook = $(STD_FW_SH) $(call $(if $($(2)),std_fw_hook_run,std_fw_hook_missing),$(1),$(2),$(3))
 std_fw_hook_run = say "running $(2)"; $($(2))
 std_fw_hook_missing = die "$(3): set $(2) in make/project.mk to the command that does it for this board"
+
+# $(call std_fw_hooks,part,verbs) (1.21): the board commands only a project can write. For each verb whose setting
+# <part>_<VAR> (STD_FW_HOOK_<verb>) is a shell command line in make/project.mk it declares <part>-<verb>, which runs that
+# command through std_fw_hook. An unset one is no command at all: make says there is no rule for it and help does not list
+# it. factory-reset needs CONFIRM=erase and flash-first CONFIRM=fuse. A test-device that replaces the firmware asks for it in
+# its own setting: <part>_TEST_DEVICE = $(call std_confirm,erase) && ...
+STD_FW_HOOK_factory-reset := FACTORY_RESET
+STD_FW_HOOK_bootloader := BOOTLOADER
+STD_FW_HOOK_partitions := PARTITIONS
+STD_FW_HOOK_size-browse := SIZE_BROWSE
+STD_FW_HOOK_flash-first := FLASH_FIRST
+STD_FW_HOOK_test-device := TEST_DEVICE
+STD_FW_HOOK_shell := SHELL
+STD_FW_HOOK_SAY_factory-reset := Delete the user data and keep the firmware and needs CONFIRM=erase
+STD_FW_HOOK_SAY_bootloader := Put the board in its update mode
+STD_FW_HOOK_SAY_partitions := Print the flash layout
+STD_FW_HOOK_SAY_size-browse := Show what takes the space in a browser
+STD_FW_HOOK_SAY_flash-first := First write to a blank chip which may lock it and needs CONFIRM=fuse
+STD_FW_HOOK_SAY_test-device := Run the tests on a real board
+STD_FW_HOOK_SAY_shell := Open a shell in the build environment
+STD_FW_HOOK_CONFIRM_factory-reset := erase
+STD_FW_HOOK_CONFIRM_flash-first := fuse
+define std_fw_hook_cmd
+$(call $(if $(filter test-device,$(2)),std_verb,std_extra),$(1),$(2),firmware,$(STD_FW_HOOK_SAY_$(2)))
+.PHONY: $(1)-$(2)
+$(1)-$(2):
+	@$(if $(STD_FW_HOOK_CONFIRM_$(2)),$$(call std_confirm,$(STD_FW_HOOK_CONFIRM_$(2))) && ){ $$(call std_fw_hook,$(1),$(1)_$(STD_FW_HOOK_$(2)),$(2)); }
+
+endef
+std_fw_hooks = $(foreach v,$(2),$(if $(strip $($(1)_$(STD_FW_HOOK_$(v)))),$(call std_fw_hook_cmd,$(1),$(v))))
+
+# $(call std_fw_board,part,reboot-helper,dir,hook-verbs) (1.21): the board commands every firmware kind has: <part>-ports,
+# <part>-reboot (the kind's own helper, called with part and dir) and the project's hooks among hook-verbs.
+define std_fw_board
+$(call std_extra,$(1),ports,firmware,List the serial ports and the debug probes read only)
+$(call std_extra,$(1),reboot,firmware,Restart the board through PORT or the probe and write nothing)
+.PHONY: $(1)-ports $(1)-reboot
+$(1)-ports:
+	@$$(call std_fw_ports_list,$(1))
+$(1)-reboot:
+	@$$(call $(2),$(1),$(3))
+
+$(call std_fw_hooks,$(1),$(4))
+endef
+
+# $(call std_fw_ports_list,part): every serial port, then what each probe tool that is installed lists. Listing only: nothing
+# here connects to a chip. J-Link and ST-Link probes come from probe-rs or nrfutil (JLinkExe and st-info touch the board).
+std_fw_ports_list = $(STD_FW_SH) say "$(1): serial ports"; list=$$(ports); \
+  if [ -n "$$list" ]; then printf '%s\n' "$$list" | sed 's/^/  /'; else warn "none (looked for $(STD_PORT_GLOB)): plug the board in"; fi; \
+  for t in 'probe-rs list' 'nrfutil device list' 'dfu-util -l'; do have "$${t%% *}" || continue; \
+    say "$$t"; $$t 2>&1 < /dev/null | sed 's/^/  /' || warn "$$t failed"; done
+# The esptool arguments that restart an Espressif chip on $$port: it connects, reads the MAC and resets into the firmware.
+STD_FW_ESPTOOL_RESET = -p "$$port" --after hard_reset --no-stub read_mac
+# $(call std_fw_no_reboot,part,why)
+std_fw_no_reboot = die "PROBE=$($(1)_P) cannot restart the board: $(2)"
+
+# <part>_FLASH_ERASES (1.21): the PROBE values with which make <part>-flash erases the whole chip, its bootloader with it (for
+# example openocd). std_fw_flash_refused,part is 1 when flash is to be refused: the PROBE is one of them and CONFIRM=erase was
+# not typed. <part>-flash then has no prerequisite (no setup and no build), and std_fw_flash_guard,part, at the start of the
+# shell line that flashes, refuses. Unset: both are empty.
+std_fw_flash_refused = $(if $(filter $($(1)_FLASH_ERASES),$($(1)_P)),$(if $(and $(filter command line,$(origin CONFIRM)),$(filter erase,$(CONFIRM)),$(filter 1,$(words $(CONFIRM)))),,1))
+std_fw_flash_guard = $(if $(call std_fw_flash_refused,$(1)),{ $(call std_refuse,flashing with PROBE=$($(1)_P) erases the whole chip and its bootloader with it ($(1)_FLASH_ERASES): this needs CONFIRM=erase on the make command line); };)
 
 # Per-environment defines (1.8). <part>_ENV_DEFINES_<env> := NAME=value NAME2="a string" in make/project.mk, for env
 # local, staging or production: C preprocessor defines that every compile of the part gets for ENV (make <part>-build
@@ -257,8 +323,7 @@ endif
 
 # --- circuitpython helpers ----------------------------------------------------------------------
 
-cpy_need_docker = have docker || die "docker not found: brew install --cask docker (or orbstack)"; \
-  docker info >/dev/null 2>&1 || die "the Docker daemon is not running: start Docker";
+cpy_need_docker = $(std_docker);
 # Ready for std_ready: the build image exists (a local docker call, no network; no docker or no daemon is not ready,
 # and setup then says what is missing).
 cpy_ready = docker image inspect "$($(1)_IMAGE)"
@@ -303,18 +368,24 @@ cpy_flash = $(STD_FW_SH) img="$(CURDIR)/$(2)/build/$($(1)_IMAGE_FILE)"; [ -f "$$
 cpy_erase = $(STD_FW_SH) $(STD_FW_PORT) et=esptool; have esptool || et=esptool.py; have "$$et" || die "esptool not found: brew install esptool"; \
   "$$et" --chip $($(1)_CHIP) -p "$$port" erase_flash; ok "$(1): flash erased (CIRCUITPY is formatted again on the next boot)"
 
-cpy_deploy = $(STD_FW_SH) src="$(CURDIR)/$(2)/src"; vol="$($(1)_VOLUME)"; \
+# reboot: esptool on the board's port; a UF2 board has no command for it.
+cpy_reboot = $(STD_FW_SH) \
+  case "$($(1)_P)" in esptool) ;; *) $(call std_fw_no_reboot,$(1),press reset (circuitpython restarts it with PROBE=esptool));; esac; $(STD_FW_PORT) \
+  et=esptool; have esptool || et=esptool.py; have "$$et" || die "esptool not found: brew install esptool"; \
+  "$$et" --chip $($(1)_CHIP) $(STD_FW_ESPTOOL_RESET); ok "$(1): restarted"
+
+cpy_flash_files = $(STD_FW_SH) src="$(CURDIR)/$(2)/src"; vol="$($(1)_VOLUME)"; \
   [ -d "$$src" ] || die "no $(2)/src"; [ -d "$$vol" ] || die "$$vol is not mounted: plug the board in (it shows up as CIRCUITPY)"; \
   say "copying $(2)/src to $$vol"; cp -R "$$src/." "$$vol/"; sync; ok "$(1): code on $$vol (the board reloads it)"
 
 cpy_doctor = $(STD_FW_SH) say "$(1): circuitpython $($(1)_CP_VERSION), board $($(1)_BOARD)"; \
-  if have docker; then if docker info >/dev/null 2>&1; then ok "docker"; else bad "the Docker daemon is not running"; fi; else bad "docker: brew install --cask docker"; fi; \
+  if msg=$$( ( $(std_docker) ) 2>&1 ); then ok "docker"; else bad "$${msg\#error }"; fi; \
   if [ -f "$(CURDIR)/$($(1)_DOCKERFILE)" ]; then ok "$($(1)_DOCKERFILE)"; else bad "no $($(1)_DOCKERFILE)"; fi; \
   if have docker && docker image inspect "$($(1)_IMAGE)" >/dev/null 2>&1; then ok "image $($(1)_IMAGE)"; else warn "image $($(1)_IMAGE) not built: make $(1)-setup"; fi; \
   if [ -n "$($(1)_BOARD)" ]; then ok "board $($(1)_BOARD)"; else bad "no board: set $(1)_BOARD"; fi; \
   $(call std_doctor_started,$(1),$(2)) \
   if [ "$($(1)_P)" = esptool ]; then if have esptool || have esptool.py; then ok "esptool"; else bad "esptool: brew install esptool"; fi; fi; \
-  if [ -d "$($(1)_VOLUME)" ]; then ok "$($(1)_VOLUME) mounted"; else warn "$($(1)_VOLUME) not mounted (needed by make $(1)-deploy)"; fi; \
+  if [ -d "$($(1)_VOLUME)" ]; then ok "$($(1)_VOLUME) mounted"; else warn "$($(1)_VOLUME) not mounted (needed by make $(1)-flash-files)"; fi; \
   $(std_fw_ports_check) \
   $(call std_fw_doctor_end,$(1))
 
@@ -345,7 +416,10 @@ cpy_release_assets = $(STD_FW_SH) $(call cpy_need_board,$(1)) $(call std_rel_beg
 #   PROBE        esptool    esptool (with CHIP, default esp32s3) or uf2 (copies to UF2_VOLUME)
 #   VOLUME       /Volumes/CIRCUITPY;  UF2_VOLUME  /Volumes/BOOT
 #   MONITOR      tio -b BAUD (BAUD 115200), the REPL;  PROVISION, OTA_*, WRANGLER, RELEASE_HOOK
-# `make <part>-deploy` copies the code; it is an extra, so `make deploy` (cloud) never touches a board.
+#   FACTORY_RESET, BOOTLOADER, PARTITIONS, SIZE_BROWSE, TEST_DEVICE, SHELL   shell commands,
+#                unset by default; each one that is set gives the part the command of that name (std_fw_hooks)
+#   FLASH_ERASES the PROBE values whose flash erases the whole chip, such as openocd: flash then needs CONFIRM=erase
+# `make <part>-flash-files` copies the code only.
 # No ENV_DEFINES_<env> (1.8): the part's code is Python, copied as it is, with no compile step to take C defines;
 # per-environment settings belong in the code's own files (settings.toml).
 
@@ -368,14 +442,14 @@ $(1)_BAUD ?= 115200
 $(1)_MONITOR ?= tio -b $$($(1)_BAUD)
 $(1)_PROVISION ?=
 $(1)_OTA_BUCKET ?= $$(OTA_BUCKET)
-# no OTA bucket (no Cloudflare in the project): <part>-release publishes nothing, and help leaves it out
+# no OTA bucket (no Cloudflare in the project): <part>-release fails (1.21), and help leaves it out
 STD_HELP_HIDE += $$(if $$(strip $$($(1)_OTA_BUCKET)),,$(1)-release)
 $(1)_OTA_PREFIX ?= $$(PROJECT)/$(1)/$$(ENV)
 $(1)_WRANGLER ?= npx --yes wrangler@4
 $(1)_RELEASE_HOOK ?=
 $(1)_P = $$(or $$(PROBE),$$($(1)_PROBE))
 
-.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-check $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-deploy $(1)-release $(1)-version $(1)-provision
+.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-check $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-flash-files $(1)-release $(1)-version $(1)-provision-device
 
 $(call std_verb,$(1),doctor,firmware,Check Docker and the build image and board and CIRCUITPY read only)
 $(1)-doctor:
@@ -398,31 +472,33 @@ $(1)-build:
 	@$$(call std_skip_unstarted,$(1),$(2),build) $$(call cpy_build,$(1),$(2))
 
 $(call std_verb,$(1),flash,firmware,Flash the CircuitPython image with esptool or uf2 and NOBUILD=1 to skip the build)
-$(1)-flash: $$(if $$(NOBUILD),,$(1)-build)
-	@$$(call std_refuse_unstarted,$(1),$(2),flash) $$(call cpy_flash,$(1),$(2))
+$(1)-flash: $$(if $$(call std_fw_flash_refused,$(1)),,$$(if $$(NOBUILD),,$(1)-build))
+	@$$(call std_fw_flash_guard,$(1)) $$(call std_refuse_unstarted,$(1),$(2),flash) $$(call cpy_flash,$(1),$(2))
 
 $(call std_verb,$(1),erase,firmware,Erase the whole flash and CIRCUITPY with it and needs CONFIRM=erase)
 $(1)-erase:
 	@$$(call std_confirm,erase) && { $$(call cpy_erase,$(1),$(2)); }
 
-$(call std_extra,$(1),deploy,firmware,Copy $(2)/src to the CIRCUITPY drive)
-$(1)-deploy:
-	@$$(call cpy_deploy,$(1),$(2))
+$(call std_extra,$(1),flash-files,firmware,Copy $(2)/src to the CIRCUITPY drive)
+$(1)-flash-files:
+	@$$(call cpy_flash_files,$(1),$(2))
 
 $(call std_verb,$(1),monitor,firmware,Serial REPL on PORT or the only port and logged to $(2)/build/monitor.log)
 $(1)-monitor:
 	@$$(call cpy_monitor,$(1),$(2))
 
-$(call std_extra,$(1),provision,firmware,Per device setup SERIAL= through $(1)_PROVISION else flash only)
-$(1)-provision:
+$(call std_fw_board,$(1),cpy_reboot,$(2),factory-reset bootloader partitions size-browse test-device shell)
+
+$(call std_extra,$(1),provision-device,firmware,Per device setup SERIAL= through $(1)_PROVISION which make/project.mk sets)
+$(1)-provision-device:
 	@$$(call std_fw_provision,$(1))
 
-$(call std_verb,$(1),release,release,CircuitPython image to the OTA store as ver and latest with ENV= and PROMOTE=1 for stable)
+$(call std_verb,$(1),release,release,CircuitPython image to the OTA store as ver and latest with CHANNEL=ota and ENV= and PROMOTE=1 for stable)
 $(1)-release:
-	@if [ -z "$$(strip $$($(1)_OTA_BUCKET))" ]; then echo "> $(1): no OTA bucket (no Cloudflare in this project): firmware publish skipped"; exit 0; fi; if $$(call std_fw_tag_ok,$(1)); then $(MAKE) --no-print-directory $(1)-release-run; else echo "$(1): tag $$$$CI_COMMIT_TAG is not a $(1) release, nothing to do"; fi
+	@$$(call std_fw_release_gate,$(1)) $(MAKE) --no-print-directory $(1)-release-run
 
 $(1)-release-run:
-	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(std_production_guard) && { $$(std_fw_remote_env); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call cpy_release,$(1),$(2)); }
+	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(call std_channel,$(1),ota) && $$(std_production_guard) && { $$(std_fw_remote_env); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call cpy_release,$(1),$(2)); }
 
 $(call std_verb,$(1),version,release,Code version from $(2)/VERSION)
 

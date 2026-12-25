@@ -1,6 +1,6 @@
-# project-standard ci-templates v1.20: docker (an image built with buildx and pushed to ghcr.io with GITHUB_TOKEN, labelled
+# project-standard ci-templates v1.21: docker (an image built with buildx and pushed to ghcr.io with GITHUB_TOKEN, labelled
 # org.opencontainers.image.source so the package is linked to the repository and inherits its access).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/docker.yml@v1.20.
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/docker.yml@v1.21.
 
 on:
   workflow_call:
@@ -291,7 +291,7 @@ jobs:
       - name: Push the staging image
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" ENV=staging
+        run: make "$PART-release" ENV=staging CHANNEL=registry
 
   release:
     if: ${{ inputs.run_release && !failure() && !cancelled() }}

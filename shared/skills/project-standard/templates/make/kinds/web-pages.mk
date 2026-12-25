@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind web-pages: a static site, an Astro site, a Vite app or a Next.js static export, served by Cloudflare Pages.
 #
@@ -13,6 +13,9 @@
 #   <name>_ACCESS_PATH   the path under it (default: empty, the whole host)
 #   <name>_ACCESS_EMAIL_DOMAINS, <name>_ACCESS_EMAILS   who may sign in: email domains and single addresses (spaces)
 #   <name>_ACCESS_SESSION   the application's session duration (default 24h)
+#
+# Since 1.21 also: <name>_SERVE (what make <name>-serve runs; default: the preview, start or serve script of
+# package.json) and the hooks <name>_GENERATE, _GENERATE_CHECK, _LOAD_DATA and _TEST_E2E (commands run from the root).
 #
 # The framework comes from the files: astro.config.mjs/.js/.ts/.cjs is astro, next.config.* is next, vite.config.* is
 # vite, anything else is static. astro check runs in <name>-check when @astrojs/check is in the part's package.json.
@@ -30,6 +33,46 @@
 # workflow (release.yml) checks, builds and deploys production (make <name>-deploy ENV=production CONFIRM=production),
 # then makes the GitHub Release (<name>-github-release) with the CHANGELOG notes only, no files. A push to main deploys
 # staging (the Pages preview branch) unless the part is production-only.
+
+# --- run here (1.21) ---------------------------------------------------------------------------
+# The same block in the kinds cloud-worker web-pages laravel-go docker go python js; the first one read defines it.
+ifndef STD_RUN_HERE
+STD_RUN_HERE := 1
+
+# Shell text that defines `ours PID`: true for a process of this project, one whose working directory or command line is
+# under the project folder. Whatever else holds a part's port (another project, a container) is left alone.
+std_ours_fn = root=$$(pwd -P); ours() { local c a; c=$$(lsof -a -p "$$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'); case "$$c/" in ("$$root"/*) return 0 ;; esac; a=" $$(ps -o command= -p "$$1" 2>/dev/null)"; case "$$a" in (*[\ =]"$$root"/* | *[\ =]"$(CURDIR)"/*) return 0 ;; esac; return 1; };
+# std_stop_port part,port
+std_stop_port = $(std_ours_fn) seen=; for p in $$(lsof -ti tcp:$(2) -sTCP:LISTEN 2>/dev/null); do seen=1; if ours "$$p"; then kill "$$p" && echo "$(1): stopped port $(2)"; else echo "$(1): port $(2) is held by a program outside this project (pid $$p), left alone"; fi; done; [ -n "$$seen" ] || echo "$(1): nothing listening on port $(2)"
+# std_stop_proc part,pattern,port : wrangler dev itself, which would outlive the server it started
+std_stop_proc = $(std_ours_fn) for p in $$(pgrep -f "$(2)" 2>/dev/null); do if ours "$$p" && kill "$$p" 2>/dev/null; then echo "$(1): stopped wrangler dev on port $(3)"; sleep 1; fi; done
+# std_local_status part,port
+std_local_status = if [ -n "$$(lsof -ti tcp:$(2) -sTCP:LISTEN 2>/dev/null)" ]; then echo "$(1): listening on port $(2): http://localhost:$(2)"; else echo "$(1): nothing listening on port $(2) (http://localhost:$(2))"; fi
+
+# std_sh part,SETTING : run the command in <part>_<SETTING> from the project root with PART, ENV and PORT set.
+std_sh = PART="$(1)" ENV="$(ENV)" PORT="$($(1)_PORT)" bash -c $(call std_sq,$($(1)_$(2)))
+
+# Project hooks, declared only when make/project.mk sets them.
+# std_hook part,verb,SETTING,group,description,prerequisites
+define std_hook
+$(call std_verb,$(1),$(2),$(4),$(5))
+.PHONY: $(1)-$(2)
+$(1)-$(2): $(6)
+	@$(if $(filter LOAD_DATA,$(3)),$$(call std_production_guard) && )$$(call std_sh,$(1),$(3))
+endef
+# std_hooks part,prerequisites,has-own-test-e2e
+define std_hooks
+$(if $($(1)_GENERATE),$(call std_hook,$(1),generate,GENERATE,test,Rewrite the generated code,$(2)))
+$(if $($(1)_GENERATE_CHECK),$(call std_hook,$(1),generate-check,GENERATE_CHECK,test,Fail when the generated code is out of date,$(2)))
+$(if $($(1)_GENERATE_CHECK),$(1)-check: $(1)-generate-check)
+$(if $($(1)_LOAD_DATA),$(call std_hook,$(1),load-data,LOAD_DATA,dev,Load real reference data (safe to repeat; CONFIRM=production for production),$(2)))
+$(if $($(1)_TEST_E2E),$(if $(3),,$(call std_hook,$(1),test-e2e,TEST_E2E,test,A full journey on this machine,$(2))))
+endef
+
+# std_serve part,dir : <part>_SERVE, else the script preview, start or serve of package.json.
+std_serve = test "$(ENV)" = local || { echo "$(1)-serve runs locally, drop ENV=$(ENV)"; exit 1; }; $(if $($(1)_SERVE),$(call std_sh,$(1),SERVE),$(call std_serve_script,$(1),$(2)))
+std_serve_script = if [ -f "$(2)/package.json" ]; then for s in preview start serve; do if $(call std_node_has,$(2),$$s); then cd "$(2)" && PORT="$($(1)_PORT)" $(call std_node_run,$(2)) "$$s"; exit $$?; fi; done; fi; echo "$(1): nothing to serve: add a preview or start or serve script to $(2)/package.json or set $(1)_SERVE in make/project.mk" >&2; exit 1
+endif
 
 define kind_web-pages
 $(1)_FRAMEWORK := $(if $(wildcard $(addprefix $(2)/astro.config.,mjs js ts cjs)),astro,$(if $(wildcard $(2)/next.config.*),next,$(if $(wildcard $(2)/vite.config.*),vite,static)))
@@ -50,7 +93,7 @@ $(1)_ACCESS_ARGS = --part $(1) --dir $(2) --host "$$(or $$($(1)_ACCESS_HOST_$$(E
 $(1)_BRANCH := $(if $(filter production,$(ENV)),main,staging)
 $(1)_EXEC ?= $$(call std_node_exec,$(2))
 $(1)_LINT_CMD := $(if $(wildcard $(2)/biome.json),$$($(1)_EXEC) biome check .,$(if $(wildcard $(2)/eslint.config.*),$$($(1)_EXEC) eslint .,echo "lint skipped (no biome.json or eslint config)"))
-.PHONY: $(1)-setup $(1)-dev $(1)-check $(1)-test $(1)-format $(1)-build $(1)-deploy $(1)-test-remote $(1)-smoke $(1)-provision $(1)-access $(1)-access-check $(1)-doctor $(1)-logs $(1)-status $(1)-versions $(1)-clean $(1)-distclean
+.PHONY: $(1)-setup $(1)-dev $(1)-stop $(1)-serve $(1)-check $(1)-test $(1)-format $(1)-build $(1)-deploy $(1)-test-remote $(1)-smoke $(1)-provision $(1)-access $(1)-access-check $(1)-doctor $(1)-logs $(1)-status $(1)-versions $(1)-clean $(1)-distclean
 
 $(call std_verb,$(1),setup,setup,Install the site packages with the package manager of the lockfile (npm or pnpm or Bun))
 $(1)-setup:
@@ -58,7 +101,7 @@ $(1)-setup:
 
 # The commands that run the site's packages install them first when node_modules is missing or older than
 # package.json or the lockfile (std_ready in common.mk). A site without package.json is always ready.
-$(call std_ready,$(1),$(2),std_node_ready,dev check test format build deploy smoke test-remote provision status versions logs)
+$(call std_ready,$(1),$(2),std_node_ready,dev serve check test format build deploy smoke test-remote provision $(if $(filter local,$(ENV)),,status) versions logs)
 
 $(call std_verb,$(1),dev,dev,Run the framework dev server or wrangler pages dev on the part port)
 $(1)-dev:
@@ -71,6 +114,15 @@ $(1)-dev:
 	  vite) cd $(2) && $$($(1)_EXEC) vite --port $$($(1)_PORT) --strictPort ;; \
 	  *) $$(call std_node_bin,$(2),wrangler) pages dev $$($(1)_OUT) --port $$($(1)_PORT) ;; \
 	esac
+
+$(call std_verb,$(1),stop,dev,Stop the dev or serve process of this project on the part port)
+$(1)-stop:
+	@$$(call std_stop_proc,$(1),wrangler.* pages dev .*--port $$($(1)_PORT)( |$$$$),$$($(1)_PORT)); \
+	$$(call std_stop_port,$(1),$$($(1)_PORT))
+
+$(call std_extra,$(1),serve,dev,Run the built site here: <part>_SERVE or the preview or start or serve script)
+$(1)-serve:
+	@$$(call std_serve,$(1),$(2))
 
 $(call std_verb,$(1),check,test,Lint typecheck and unit tests of the site and astro check when @astrojs/check is installed)
 $(1)-check:
@@ -139,9 +191,10 @@ $(1)-provision:
 	out=$$$$($$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) pages project create $$($(1)_PAGES) --production-branch main 2>&1) || { printf '%s\n' "$$$$out" | grep -qi 'already exists' || { printf '%s\n' "$$$$out"; exit 1; }; }; \
 	echo "$(1): Pages project $$($(1)_PAGES) is ready"; }
 
-$(call std_verb,$(1),status,cloudflare,Show the Pages project or the Worker deployments of this site in ENV)
+$(call std_verb,$(1),status,cloudflare,The local dev server or with ENV the Pages project or the Worker deployments)
 $(1)-status:
-	@if [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) versions list --env $(ENV); \
+	@if [ "$(ENV)" = local ]; then $$(call std_local_status,$(1),$$($(1)_PORT)); \
+	elif [ "$$($(1)_TARGET)" = worker ]; then cd $(2) && $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) versions list --env $(ENV); \
 	else $$($(1)_SEC) exec --env $(ENV) -- $$(call std_node_bin,$(2),wrangler) pages project list; fi
 
 $(call std_verb,$(1),versions,deploy,List the recent Pages deployments of ENV)
@@ -176,6 +229,8 @@ $(1)-version:
 	@printf '%s %s\n' "$(1)" "$$$$($$(STD_RELEASE) version --part $(1) --kind web-pages --part-dir $(2) 2>/dev/null || echo 'none yet (make $(1)-bump sets it)')"
 
 $(call std_release,$(1),web-pages,$(2),,)
+
+$(call std_hooks,$(1),$(1)-ready,)
 
 $(call std_verb,$(1),clean,dev,Remove the build output of the site)
 $(1)-clean:

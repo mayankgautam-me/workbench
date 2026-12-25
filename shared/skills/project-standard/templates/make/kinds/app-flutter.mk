@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind app-flutter: a Flutter application (iOS, Android, and desktop or web targets).
 #
@@ -12,10 +12,18 @@
 #                           or both; the scaffold writes it as the release job's store input. Empty: no upload (1.10)
 #   <name>_STORE_ARGS       extra flutter build arguments of the store builds (release TARGET=appbundle and ios), such as
 #                           the app's --dart-define flags; may be set in make/local.mk, read when the recipe runs (1.10)
-#   <name>_ANDROID_PACKAGES the SDK packages android-sdk installs (default platform-tools; sdkmanager or android CLI names)
+#   <name>_ANDROID_PACKAGES the SDK packages android-setup installs (default platform-tools; sdkmanager or android CLI names)
+#   <name>_PLATFORMS        the platforms of the app, of macos ios android linux windows (default: ios android) (1.21)
+#   <name>_SIM              the iOS simulator ios-boot starts (default: iPhone 17 Pro)
+#   <name>_APPS             the folder macos-install copies the app into (default: /Applications)
 #
 # Command line:  TARGET=apk|appbundle|ios|macos|linux|web   (build, dev, release; default apk, release default appbundle)
 #                DEVICE=<id>  TRACK=<play track, default internal>  TEST=<name>  FLUTTER_ARGS='...'
+#                CHANNEL=testflight|play (release and upload: testflight is ios, play is android)  MODE=debug|profile|release (run)
+#
+# Per platform (1.21): make <part>-<platform>-<verb> for each of <part>_PLATFORMS, such as <part>-ios-run. package makes the
+# signed ipa or aab (macos, linux, windows: the release-assets files) and uploads nothing; upload sends what package made.
+# dev with TARGET=ios or android and no DEVICE takes the first such device of flutter devices.
 #
 # Flutter comes from .fvm/flutter_sdk when that exists, else from mise when mise.toml names flutter,
 # else from PATH. Signing keys come from the central secrets: the App Store API key (keys/appstore-api-key)
@@ -92,12 +100,77 @@ app_flutter_release_assets = set -euo pipefail; $(call std_rel_begin,$(1),app-fl
 app_flutter_ready = if [ -f "$(2)/ios/Podfile" ] && command -v pod >/dev/null 2>&1; then [ -f "$(2)/ios/Pods/Manifest.lock" ] || exit 1; fi; \
   $(call std_fresh,$(2),.dart_tool/.std-setup .dart_tool/package_config.json,pubspec.yaml pubspec.lock)
 
+# app_flutter_pick part,platform : the shell variable dev, when empty, is set to a device of the platform.
+app_flutter_pick = if [ -z "$$dev" ]; then $(if $(filter ios android,$(2)),dev=$$($($(1)_FL) devices --machine | awk -F'"' -v want="$(2)" '$$2 == "id" { id = $$4 } $$2 == "targetPlatform" && index($$4, want) == 1 { print id; exit }'); [ -n "$$dev" ] || { echo "$(1): no $(2) device or simulator: make $(1)-$(2)-boot or connect one" >&2; exit 1; },dev=$(2)); fi
+
+# The command in front of the Play bundle build: the upload key, when the secrets hold it, with the production values.
+app_flutter_upload_signed = $(if $(wildcard $(SECRETS_DIR)/$(PROJECT)/keys/android-upload-keystore.sops),$($(1)_SEC) exec --env production -- $($(1)_SEC) with-file android-upload-keystore -- env ANDROID_KEYSTORE_FILE={},)
+
+# release and upload: TARGET and CHANNEL must name the same store.
+app_flutter_agree = case "$(or $(TARGET),appbundle)/$(CHANNEL)" in (ios/testflight | appbundle/play) ;; (ios/* | appbundle/*) echo "$(1): CHANNEL=$(CHANNEL) does not go with TARGET=$(or $(TARGET),appbundle): ios is testflight and appbundle is play" >&2; exit 1 ;; (*) echo "$(1): release TARGET must be ios or appbundle" >&2; exit 1 ;; esac
+
+# The commands of one platform of the part (part, dir, platform).
+define app_flutter_platform
+$(call std_platform,$(1),$(3),dev,Run the app on $(3) with hot reload (DEVICE= picks where),TARGET=$(3))
+$(call std_platform,$(1),$(3),build,Build the $(3) app in release mode,TARGET=$(if $(filter android,$(3)),apk,$(3)))
+$(call std_platform_h,$(1),$(3),run,Build and run on $(3) without hot reload (MODE=debug or profile or release and DEVICE=))
+$(1)-$(3)-run:
+	@$$(call std_host,$(3)) set -euo pipefail; cd $(2); $$(call std_mode,$(1)); dev="$$(DEVICE)"; $$(call app_flutter_pick,$(1),$(3)); \
+	if [ "$$$$mode" = debug ]; then set -- --debug --no-hot; else set -- "--$$$$mode"; fi; \
+	$$($(1)_FL) run "$$$$@" -d "$$$$dev" $$(FLUTTER_ARGS)
+ifneq ($(filter $(3),ios android),)
+$(call std_platform_h,$(1),$(3),install,Build the release app and install it on a $(3) device (DEVICE=))
+$(1)-$(3)-install:
+	@$$(call std_host,$(3)) set -euo pipefail; cd $(2); dev="$$(DEVICE)"; $$(call app_flutter_pick,$(1),$(3)); \
+	$$($(1)_FL) build $(if $(filter ios,$(3)),ios,apk) --release; $$($(1)_FL) install -d "$$$$dev"
+$(call std_platform_h,$(1),$(3),package,Build the signed $(if $(filter ios,$(3)),ipa,app bundle) for the store without uploading)
+$(1)-$(3)-package:
+	@$$(call std_host,$(3)) $$(MAKE) --no-print-directory $(1)-package-run TARGET=$(if $(filter ios,$(3)),ios,appbundle)
+$(call std_platform_h,$(1),$(3),upload,Upload what $(3)-package made (CHANNEL=$(if $(filter ios,$(3)),testflight,play)))
+$(1)-$(3)-upload:
+	@$$(call std_host,$(3)) $$(MAKE) --no-print-directory $(1)-upload-run TARGET=$(if $(filter ios,$(3)),ios,appbundle)
+$(call std_platform,$(1),$(3),release,Package and upload (CHANNEL=$(if $(filter ios,$(3)),testflight,play)),TARGET=$(if $(filter ios,$(3)),ios,appbundle))
+$(call std_platform_h,$(1),$(3),boot,Start $(if $(filter ios,$(3)),the iOS simulator,an Android emulator) (DEVICE= picks which))
+$(1)-$(3)-boot:
+	@$$(call std_host,$(3)) $(if $(filter ios,$(3)),$$(call std_ios_boot,$$(or $$(DEVICE),$$($(1)_SIM))),$$(call std_android_boot,$(1)))
+else
+$(call std_platform_h,$(1),$(3),package,Build the release files of $(3) into release/)
+$(1)-$(3)-package:
+	@$$(call std_host,$(3)) $$(MAKE) --no-print-directory $(1)-release-assets PLATFORM=$(if $(filter linux,$(3)),$$(STD_HOST_PLATFORM),$(3))
+	@echo "$(1): the $(3) files are in $(2)/release/<version>"
+endif
+ifeq ($(3),macos)
+$(call std_platform_h,$(1),macos,install,Build the release app and copy it to $(1)_APPS)
+$(1)-macos-install:
+	@$$(call std_host,macos) set -euo pipefail; cd $(2); $$($(1)_FL) build macos --release; \
+	app=$$$$(ls -d build/macos/Build/Products/Release/*.app 2>/dev/null | sed -n 1p || true); $$(call std_mac_install,$(1),$$($(1)_APPS))
+endif
+ifneq ($(filter $(3),ios android macos),)
+$(call std_platform,$(1),$(3),logs,Follow the app log on $(3),TARGET=$(3))
+endif
+ifeq ($(3),android)
+$(call std_platform_h,$(1),android,setup,Install the Android SDK packages of $(1)_ANDROID_PACKAGES and point flutter at it)
+$(1)-android-setup:
+	@$$(call std_android_sdk,$$($(1)_ANDROID_PACKAGES)); $$($(1)_FL) config --android-sdk "$$$$sdk" >/dev/null; echo "$(1): flutter uses the Android SDK at $$$$sdk"
+$(call std_extra,$(1),android-pair,setup,Pair a phone over wireless debugging with PAIR=host:port then type the code)
+.PHONY: $(1)-android-pair
+$(1)-android-pair:
+	@test -n "$(PAIR)" || { echo "$(1)-android-pair needs PAIR=host:port from the phone"; exit 1; }
+	@adb pair $(PAIR)
+endif
+
+endef
+
 define kind_app-flutter
 $(1)_FL := $(call app_flutter_prefix,$(2))flutter
 $(1)_DT := $(call app_flutter_prefix,$(2))dart
 $(1)_SEC := $(CURDIR)/$(STD_BIN)/secrets.sh
 $(1)_ANDROID_PACKAGES ?= platform-tools
-.PHONY: $(1)-android-sdk $(1)-setup $(1)-doctor $(1)-dev $(1)-check $(1)-test $(1)-format $(1)-build $(1)-release $(1)-logs $(1)-version $(1)-clean $(1)-distclean
+$(1)_SIM ?= iPhone 17 Pro
+$(1)_APPS ?= /Applications
+$(eval $(1)_PLATFORMS ?= ios android)
+$(if $(filter-out $(STD_PLATFORMS),$($(1)_PLATFORMS)),$(error $(1)_PLATFORMS: app-flutter has macos ios android linux windows))
+.PHONY: $(1)-package-run $(1)-upload-run $(1)-stop $(1)-devices $(1)-setup $(1)-doctor $(1)-dev $(1)-check $(1)-test $(1)-format $(1)-build $(1)-release $(1)-logs $(1)-version $(1)-clean $(1)-distclean
 
 $(call std_verb,$(1),setup,setup,Fetch the Flutter packages and the iOS pods when a Podfile and pod exist)
 $(1)-setup:
@@ -108,7 +181,7 @@ $(1)-setup:
 
 # The commands that need the packages fetch them first when .dart_tool is missing or older than pubspec.yaml or
 # pubspec.lock, or the pods are missing where a Podfile and pod exist (std_ready in common.mk).
-$(call std_ready,$(1),$(2),app_flutter_ready,dev check test build release)
+$(call std_ready,$(1),$(2),app_flutter_ready,dev check test build release package-run $(addsuffix -run,$($(1)_PLATFORMS)) $(addsuffix -install,$(filter ios android macos,$($(1)_PLATFORMS))))
 # release-assets builds too, unless NOBUILD=1 (then it only collects what is built)
 $(1)-release-assets: $$(if $$(NOBUILD),,$(1)-ready)
 
@@ -116,9 +189,18 @@ $(call std_verb,$(1),doctor,setup,Flutter doctor read only)
 $(1)-doctor:
 	@$$($(1)_FL) doctor -v
 
-$(call std_verb,$(1),dev,dev,Run the app on DEVICE or the default device with hot reload)
+$(call std_verb,$(1),dev,dev,Run the app with hot reload on DEVICE or a device of TARGET or the default device)
 $(1)-dev:
-	@cd $(2) && $$($(1)_FL) run $(if $(DEVICE),-d $(DEVICE)) $(FLUTTER_ARGS)
+	@set -euo pipefail; cd $(2); dev="$(DEVICE)"; $(if $(filter $(STD_PLATFORMS),$(TARGET)),$$(call app_flutter_pick,$(1),$(TARGET));) \
+	$$(call std_dev_record,.dart_tool/.std-dev.pid); exec $$($(1)_FL) run $$$${dev:+-d "$$$$dev"} $(FLUTTER_ARGS)
+
+$(call std_verb,$(1),stop,dev,Stop the flutter run that this part's dev started)
+$(1)-stop:
+	@$$(call std_dev_stop,$(1),$(2)/.dart_tool/.std-dev.pid,)
+
+$(call std_extra,$(1),devices,dev,List the devices and simulators and emulators flutter sees)
+$(1)-devices:
+	@cd $(2) && $$($(1)_FL) devices && $$($(1)_FL) emulators
 
 $(call std_verb,$(1),check,test,Format check analyze and tests of the app)
 $(1)-check:
@@ -142,31 +224,51 @@ $(call std_verb,$(1),build,app,Build TARGET apk appbundle ios macos linux or web
 $(1)-build:
 	@cd $(2) && $$($(1)_FL) build $(or $(TARGET),apk) --release $(if $(filter ios,$(TARGET)),--no-codesign)
 
-$(call std_verb,$(1),release,release,Build and upload TARGET ios to TestFlight or appbundle to the Play track TRACK)
+$(call std_verb,$(1),release,release,Package and upload TARGET ios with CHANNEL=testflight or appbundle with CHANNEL=play to the Play track TRACK)
 $(1)-release:
-	@set -euo pipefail; $$(call std_confirm,production); cd $(2); \
+	@$$(call std_channel,$(1),testflight play) && $$(call std_confirm,production) && $$(call app_flutter_agree,$(1)) && $(MAKE) --no-print-directory $(1)-package-run
+	@$$(call std_channel,$(1),testflight play) && $$(call std_confirm,production) && $(MAKE) --no-print-directory $(1)-upload-run
+
+# The signed store file of TARGET (not a command: <part>-ios-package and <part>-android-package).
+$(1)-package-run:
+	@set -euo pipefail; cd $(2); \
 	case "$(or $(TARGET),appbundle)" in \
 	  ios) \
 	    test -n "$($(1)_ASC_KEY_ID)" -a -n "$($(1)_ASC_ISSUER)" || { echo "$(1): set $(1)_ASC_KEY_ID and $(1)_ASC_ISSUER in make/project.mk"; exit 1; }; \
 	    $$($(1)_FL) build ios --config-only --release $$($(1)_STORE_ARGS); \
-	    $$(call std_confirm,production) && $$($(1)_SEC) with-file appstore-api-key -- bash $(CURDIR)/$(STD_BIN)/store-ios.sh --key {} --key-id "$($(1)_ASC_KEY_ID)" --issuer "$($(1)_ASC_ISSUER)" ;; \
+	    $$($(1)_SEC) with-file appstore-api-key -- bash $(CURDIR)/$(STD_BIN)/store-ios.sh --key {} --key-id "$($(1)_ASC_KEY_ID)" --issuer "$($(1)_ASC_ISSUER)" --no-upload ;; \
 	  appbundle) \
-	    test -n "$($(1)_APP_ID)" || { echo "$(1): set $(1)_APP_ID in make/project.mk"; exit 1; }; \
 	    $$(if $$(wildcard $$(SECRETS_DIR)/$$(PROJECT)/keys/android-upload-keystore.sops),,echo "$(1): no keys/android-upload-keystore in the secrets: the bundle is signed by the Gradle settings alone" >&2;) \
-	    $$(if $$(wildcard $$(SECRETS_DIR)/$$(PROJECT)/keys/android-upload-keystore.sops),$$($(1)_SEC) exec --env production -- $$($(1)_SEC) with-file android-upload-keystore -- env ANDROID_KEYSTORE_FILE={}) $$($(1)_FL) build appbundle --release $$($(1)_STORE_ARGS); \
-	    aab=build/app/outputs/bundle/release/app-release.aab; \
-	    test -f "$$$$aab" || { echo "$(1): no aab was built"; exit 1; }; \
-	    $$(call std_confirm,production) && $$($(1)_SEC) with-file play-service-account -- fastlane supply --json_key {} --package_name "$($(1)_APP_ID)" --track $(or $(TRACK),internal) --aab "$$$$aab" --skip_upload_metadata --skip_upload_changelogs --skip_upload_images --skip_upload_screenshots ;; \
+	    $$(call app_flutter_upload_signed,$(1)) $$($(1)_FL) build appbundle --release $$($(1)_STORE_ARGS); \
+	    test -f build/app/outputs/bundle/release/app-release.aab || { echo "$(1): no aab was built"; exit 1; }; \
+	    echo "$(1): $(2)/build/app/outputs/bundle/release/app-release.aab" ;; \
 	  *) echo "$(1): release TARGET must be ios or appbundle"; exit 1 ;; \
 	esac
 
-$(call std_extra,$(1),android-sdk,setup,Install the Android SDK packages of $(1)_ANDROID_PACKAGES with the android CLI or sdkmanager and point flutter at it)
-$(1)-android-sdk:
-	@$$(call std_android_sdk,$$($(1)_ANDROID_PACKAGES)); $$($(1)_FL) config --android-sdk "$$$$sdk" >/dev/null; echo "$(1): flutter uses the Android SDK at $$$$sdk"
+# Upload what package-run made (not a command: <part>-ios-upload and <part>-android-upload).
+$(1)-upload-run:
+	@$$(call std_channel,$(1),testflight play) && $$(call std_confirm,production) && $$(call app_flutter_agree,$(1)); set -euo pipefail; cd $(2); \
+	case "$(or $(TARGET),appbundle)" in \
+	  ios) \
+	    test -n "$($(1)_ASC_KEY_ID)" -a -n "$($(1)_ASC_ISSUER)" || { echo "$(1): set $(1)_ASC_KEY_ID and $(1)_ASC_ISSUER in make/project.mk"; exit 1; }; \
+	    ipa=$$$$(ls build/ios/ipa/*.ipa 2>/dev/null | sed -n 1p || true); \
+	    test -n "$$$$ipa" || { echo "$(1): no ipa in $(2)/build/ios/ipa: run make $(1)-ios-package first" >&2; exit 1; }; \
+	    $$(call std_confirm,production) && $$($(1)_SEC) with-file appstore-api-key -- sh -c 'd=$$$$(mktemp -d); trap "rm -rf \"$$$$d\"" EXIT; cp "$$$$1" "$$$$d/AuthKey_$($(1)_ASC_KEY_ID).p8"; API_PRIVATE_KEYS_DIR="$$$$d" xcrun altool --upload-app --type ios -f "$$$$2" --apiKey "$($(1)_ASC_KEY_ID)" --apiIssuer "$($(1)_ASC_ISSUER)"' sh {} "$$$$ipa" ;; \
+	  appbundle) \
+	    test -n "$($(1)_APP_ID)" || { echo "$(1): set $(1)_APP_ID in make/project.mk"; exit 1; }; \
+	    aab=build/app/outputs/bundle/release/app-release.aab; \
+	    test -f "$$$$aab" || { echo "$(1): no $(2)/$$$$aab: run make $(1)-android-package first" >&2; exit 1; }; \
+	    $$(call std_confirm,production) && $$($(1)_SEC) with-file play-service-account -- fastlane supply --json_key {} --package_name "$($(1)_APP_ID)" --track $(or $(TRACK),internal) --aab "$$$$aab" --skip_upload_metadata --skip_upload_changelogs --skip_upload_images --skip_upload_screenshots ;; \
+	esac
 
-$(call std_verb,$(1),logs,dev,Follow the app log on the Android device or the iOS simulator by TARGET)
+$(foreach q,$($(1)_PLATFORMS),$(call app_flutter_platform,$(1),$(2),$(q)))
+
+$(call std_verb,$(1),logs,dev,Follow the app log on the Android device or the iOS simulator or this Mac by TARGET)
 $(1)-logs:
-	@if [ "$(or $(TARGET),android)" = ios ]; then xcrun simctl spawn booted log stream --level debug --predicate 'process == "Runner"'; else adb logcat -s flutter; fi
+	@if [ "$(or $(TARGET),android)" = ios ]; then xcrun simctl spawn booted log stream --level debug --predicate 'process == "Runner"'; \
+	elif [ "$(TARGET)" = macos ]; then n=$$$$(sed -n 's/^PRODUCT_NAME *= *//p' $(2)/macos/Runner/Configs/AppInfo.xcconfig | sed -n 1p); \
+	  test -n "$$$$n" || { echo "$(1): no PRODUCT_NAME in $(2)/macos/Runner/Configs/AppInfo.xcconfig" >&2; exit 1; }; /usr/bin/log stream --level debug --predicate "process == \"$$$$n\""; \
+	else adb logcat -s flutter; fi
 
 $(call std_verb,$(1),version,setup,Print the version and build number from pubspec.yaml)
 $(1)-version:

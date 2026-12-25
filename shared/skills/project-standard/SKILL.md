@@ -274,6 +274,17 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.20 to v1.21: command names change and the old ones are gone, so do it in one change: re-copy the managed files (a
+   new one, `make/bin/dev.sh`), set every `uses:` line to `@v1.21`, then run `scripts/commands.sh <dir>` (the audit runs it
+   too) and work until it reports nothing. It names every doc, script and workflow line that calls a command the project does
+   not have, with the new name, and what to change in `make/local.mk`: an old name becomes the standard one; a command the
+   kind now has goes, its extras moving to the kind's hook (`reference/tools.md`); a command that is really the project's own
+   is declared in `make/project.mk` (`LOCAL_GROUPS := <first word>`, `LOCAL_COMMANDS := <name>`); a guarded line that holds
+   `$(MAKE)` is split. `HISTORY_DOCS := docs/old/` keeps old write-ups out of the report. The installed app part is named
+   `app`: renaming a part also renames its `<part>_*` settings in `make/project.mk` (a leftover one is ignored without a
+   word), its folder in `docs/`, its jobs and tag pattern in both workflows, its component in `PLAN.md`, and any required
+   check in the branch protection; ask first. Set `<part>_PLATFORMS`. Every call of `<part>-release`, by a person or a
+   workflow, gets `CHANNEL=`.
    From v1.19 to v1.20: re-copy the managed files and set every `uses:` line to `@v1.20`. The firmware workflows now pass
    `ENV=production` to `<part>-github-release`. A firmware part (zephyr, espidf, pio, arm-gcc, circuitpython, silabs) makes
    its GitHub Release files from a production build only: `<part>-release-assets` and `<part>-github-release` refuse any

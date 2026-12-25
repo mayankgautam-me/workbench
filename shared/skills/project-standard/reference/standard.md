@@ -92,7 +92,7 @@ hardware/
 ```
 
 The BOM is the one the OutJob writes, `outputs/**/*BOM*.csv` (and its `.xlsx` when it writes one), never a committed
-copy (1.5): `make <part>-build` requires the CSV, the Release attaches both, and `make <part>-bom` hands the CSV to the
+copy (1.5): `make <part>-build` requires the CSV, the Release attaches both, and `make <part>-bom-source` hands the CSV to the
 `bom` skill. A `bom/` folder left from 1.4 is a warning (check, doctor, audit) to remove it.
 
 "Managed" files start with the line
@@ -338,8 +338,8 @@ project needs; a prune is undone the same way, by the next `setup` of the projec
 
 | Command | Does |
 |---|---|
-| `make dev` | Starts the local stack: compose services, `wrangler dev` with local D1 / KV / R2 and migrations applied, frontends, the app on a simulator when asked. `make <part>-dev` starts one part. |
-| `make stop` | Stops what `dev` started, including processes still holding the project's ports. |
+| `make dev` | Starts the local stack: compose services, `wrangler dev` with local D1 / KV / R2 and migrations applied, frontends, the app on a simulator when asked. Several parts run at the same time, each line with its part's name; Ctrl-C stops them all and one that fails stops the others (1.21). `DEV_PARTS := api web` in `make/project.mk` picks which. `make <part>-dev` starts one part. |
+| `make stop` | Stops what `dev` started, including the project's own processes still holding its ports. Data stays. |
 | `make status` | What runs, on which port, and the state of the local data. |
 | `make logs` | Follows the logs of the running parts. |
 | `make reset CONFIRM=local` | Wipes local state (`.wrangler/state`, compose volumes), then re-migrates and re-seeds. |
@@ -571,7 +571,9 @@ There is no rollback in its CLI or API:
 | `<part>-debug` | GDB through the probe. |
 | `<part>-size` / `<part>-config` | RAM / ROM report / menuconfig. |
 | `<part>-keygen` | The signing key, created in the secrets repo. |
-| `<part>-provision SERIAL=` | Per-device setup: identity, certificates, modem firmware, first flash. |
+| `<part>-provision-device SERIAL=` | Per-device setup: identity, certificates, modem firmware, first flash, through `<part>_PROVISION`; it fails when that is not set (1.21). |
+| `<part>-ports` / `<part>-reboot` | List the serial ports and probes, read only / restart the board and write nothing (1.21). |
+| `<part>-factory-reset`, `-bootloader`, `-partitions`, `-size-browse`, `-flash-first`, `-test-device` | Exist when `make/project.mk` sets `<part>_FACTORY_RESET` and so on (1.21). `factory-reset` needs `CONFIRM=erase`, `flash-first` `CONFIRM=fuse`. `<part>_FLASH_ERASES := openocd` names the probes whose flash erases the whole chip: flash then needs `CONFIRM=erase`. |
 | `<part>-power DURATION=` | Current profile (zephyr, silabs): the samples into `build/power.csv`, and the sample count, duration, average, minimum and maximum current (and average power when the voltage is known) printed and kept in `build/power.txt`. zephyr: `POWER=ppk2` (Nordic Power Profiler Kit II, through the `ppk2-api` python package) or `joulescope`, through `<part>_POWER_PYTHON`. silabs: Simplicity Commander's energy monitor (AEM) on the kit. |
 | `<part>-power-live` / `<part>-power-avg` | silabs: the AEM current and voltage streamed at `AEM_RATE_HZ` / the average over `AEM_WINDOW_MS`. |
 | `<part>-release` | Signed OTA image to the OTA store (`OTA_BUCKET` in `make/project.mk`) as `<ver>/` and `latest/`; `PROMOTE=1` marks it stable. In CI: the production job of `release.yml` (`confirm` = `production`). The GitHub Release is separate (4.12). With no OTA bucket (`OTA_BUCKET` and `<part>_OTA_BUCKET` empty: a project without Cloudflare) it prints `> <part>: no OTA bucket (no Cloudflare in this project): firmware publish skipped` and exits 0, `make help` leaves it out (`ALL=1` lists it), and `scaffold.sh` writes no `<part>-production` job for the firmware parts when the project has no Cloudflare part and its `project.mk` sets no OTA bucket. |
@@ -697,7 +699,7 @@ image, the OTA image and the symbols of one version. `<part>-release-assets` and
 `ENV=production` (`STD_RELEASE_ENV_<kind>` in each firmware kind, checked by `std_release_env` in `common.mk`) and refuse
 any other before they build or package anything: `error <part>: its release files are a build for ENV=production and
 this is ENV=local (ENV is local unless given: a development build): run make <part>-release-assets ENV=production`.
-Staging is refused too: a staging image goes to the staging OTA store with `make <part>-release ENV=staging`, never
+Staging is refused too: a staging image goes to the staging OTA store with `make <part>-release CHANNEL=ota ENV=staging`, never
 into the version's GitHub Release. Then, before copying a file, release-assets checks the build as a release does
 (`std_fw_assets_check`: the folder's lock, a record of its images, the stamp's `ENV` and defines, every recorded image
 unchanged). circuitpython takes `ENV=production` too; its build has no stamp, so nothing more is checked. From a Mac:
@@ -708,7 +710,7 @@ make <part>-release-assets ENV=production NOBUILD=1  # packages an existing prod
 ```
 
 **One run per build folder, the image checked before it is used (1.12).** Two runs for different envs in one build
-folder at once (`make <part>-release ENV=staging` and `ENV=production` in two terminals) once shipped staging's image
+folder at once (`make <part>-release CHANNEL=ota ENV=staging` and `ENV=production` in two terminals) once shipped staging's image
 as production's: the staging run rebuilt the folder while the production run built and uploaded from it. Now:
 
 - Every build, flash and release holds the build folder's lock from before its env check to its stamp, flash or
@@ -751,8 +753,8 @@ run); only the check and the upload share the recipe line.
 | `<part>-new NAME=` | A board from the template: title block, JLCPCB rules and stackup, library wired in. |
 | `<part>-check` | ERC, then DRC with schematic parity; non-zero exit on errors. |
 | `<part>-build` | Gerbers, drill, positions, BOM, schematic PDF, STEP, WRL and iBOM into `outputs/`. |
-| `<part>-bom` | Hands sourcing and pricing to the `bom` skill. |
-| `<part>-release` | The board's GitHub Release, the same as `<part>-github-release` (4.12): the fab zip (also kept as `production/<Board>_v<rev>.zip`) and every output attached to the Release. Since v7 the tag `<part>-v<rev>` comes from `make <part>-bump`, not from release. |
+| `<part>-bom-source` | Hands sourcing and pricing to the `bom` skill. |
+| `<part>-github-release` | The board's GitHub Release (4.12; `<part>-release` until 1.21): the fab zip (also kept as `production/<Board>_v<rev>.zip`) and every output attached to the Release. Since v7 the tag `<part>-v<rev>` comes from `make <part>-bump`, not from this command. |
 
 A hardware part with no `*.kicad_pro` yet is not started: check and build print `> <part>: not started yet (no
 *.kicad_pro in <dir>): check skipped` and exit 0, doctor warns, release refuses (4.1, Parts not started yet).
@@ -781,8 +783,8 @@ packages them.
 | `<part>-lib-check` | The library's `tools/check.py project <dir>/<Board>.PrjPcb --root <library>`, from `<dir>/.venv` (`WARN=1` adds `--warn`). Without the library checked out it fails with the `git submodule update --init` command. |
 | `<part>-layout` | Prints the `git mv` commands and the `DocumentPath=` edits that move an existing project into the layout; moves nothing. |
 | `<part>-build` | Verifies the OutJob's outputs in `outputs/` (Gerber or ODB++, drill, pick and place, a BOM CSV `*BOM*.csv`, PDF), renders the Gerbers with gerbv when it is installed, and writes the fab zip `production/<Board>_v<rev>.zip`. |
-| `<part>-bom` | Hands the OutJob's BOM (`outputs/**/*BOM*.csv`) to the `bom` skill for sourcing and pricing; run the OutJob in Altium first (1.5). |
-| `<part>-release` / `<part>-github-release` | The board's GitHub Release from the outputs here (4.12). |
+| `<part>-bom-source` | Hands the OutJob's BOM (`outputs/**/*BOM*.csv`) to the `bom` skill for sourcing and pricing; run the OutJob in Altium first (1.5). |
+| `<part>-github-release` | The board's GitHub Release from the outputs here (4.12). |
 | `<part>-clean` | Removes `outputs/`, which only the OutJob in Altium makes again. `make teardown` never removes it (it removes `production/` and `release/`). |
 
 The `.gitattributes` lines for Altium's binaries are `lockable` (`*.SchDoc filter=lfs diff=lfs merge=lfs -text
@@ -845,7 +847,9 @@ number, and each major revision keeps its own files in the Release `latest`. A b
 | Command | Does |
 |---|---|
 | `<part>-dev` / `-build` / `-logs` | Same for Flutter, Tauri, Electron (no logs), Xcode and Android. |
-| `<part>-release TARGET=ios\|android\|macos\|linux` | Signs with keys from the secrets repo and uploads (TestFlight, Play, the OTA bucket), notarizes, or builds deb / AppImage. Needs `CONFIRM=production`. |
+| `<part>-<platform>-<verb>` (1.21) | The same names in every app: platform `macos`, `ios`, `android`, `linux` or `windows`, from `<part>_PLATFORMS`; verb `setup`, `dev`, `run`, `build`, `install`, `package` (the signed store or download file, no upload), `upload`, `release` (package and upload), `logs`, `boot`. A kind declares only what it can do. |
+| `<part>-ios-release CHANNEL=testflight`, `<part>-android-release CHANNEL=play\|ota` | Signs with keys from the secrets repo and uploads. Refuses without `CHANNEL=` and `CONFIRM=production`, both typed. |
+| `<part>-stop`, `<part>-devices`, `<part>-android-pair` | Stop only this project's own dev processes; list devices, simulators and emulators; pair a phone over Wi-Fi. |
 | `<part>-build` / `<part>-release` (docker) | buildx for amd64 and arm64; release pushes `ghcr.io/<owner>/<image>:<sha>` (and `:<version>` on the tag `<part>-v<version>`). Every build and push carries the OCI labels `org.opencontainers.image.source` (the repository: `GITHUB_REPOSITORY` in CI, else the GitHub `origin`), `.revision`, `.version` (on the tag) and `.created`, and the same annotations on the pushed index when buildx has `--annotation`: the label links the ghcr.io package to its repository, so it inherits the repository's access. The registry is `DOCKER_REGISTRY`, the project owner's `ghcr.io/<owner>` in lowercase (section 9). |
 | `<part>-setup` / `<part>-doctor` (docker) | setup also logs docker in to ghcr.io with gh's token (`gh auth token`, on stdin; not in CI, which logs in with `GITHUB_TOKEN`); doctor warns when gh's token lacks `write:packages` (`gh auth refresh -s write:packages`) or docker has no ghcr.io login. |
 | `<part>-prune-images` (docker) | Lists the image's versions in ghcr.io that are untagged or tagged only with git shas and older than 30 days (`KEEP_DAYS=`), never a platform manifest of a version that stays; `CONFIRM=prune` deletes them. |
@@ -983,7 +987,7 @@ saying so, a missing required one fails):
 | app-android | `-android.apk` (one apk; ABI splits are refused), `.aab` and `-android-mapping.txt` (workflow artifact only), from `assembleRelease bundleRelease` |
 | docker | `image.json`: registry, image, tag (the version), digest and platforms of the image the release pushed. The image stays in `ghcr.io/<owner>` |
 | go | `<part>-<version>-<os>-<arch>` for `<part>_PLATFORMS` (default linux and darwin, amd64 and arm64) |
-| python | the wheel and the sdist of the version (PyPI only with `make <part>-release PUBLISH=1 CONFIRM=production`) |
+| python | the wheel and the sdist of the version (PyPI only with `make <part>-release CHANNEL=pypi CONFIRM=production`) |
 
 **Publishing stays manual, except where the tag is the step.** The GitHub Release is automatic on the tag; what reaches
 a device or a store is not. In `release.yml` those jobs stay, each behind a `workflow_dispatch` run with `confirm` set to
@@ -1575,6 +1579,24 @@ the project's owner's, 5.1), `STD_CONFIG` (default `~/.config/project-standard`)
 Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) and the number in a project's `make/VERSION`, its managed
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
+
+- **1.21** (2026-12-25): the same kind of work has the same command name in every project. `make/VERSION`, the managed headers
+  and the workflows' `@v1.21` say 1.21; `mayankgautam-me/ci-templates` gets the tag `v1.21` and keeps `v1.20` to `v1.0`.
+  - Why: projects had written some 200 commands of their own for work the standard had no name for, each with another name.
+  - `reference/commands.tsv` is the one list of part commands: name, kinds, guard, old names, meaning.
+  - Apps: `<part>-<platform>-<verb>` (4.11), `stop`, `devices`, `android-pair`. The installed app part is named `app`.
+  - Everything that hands something to users asks for `CHANNEL=` as well as `CONFIRM=`: `<part>-release` of apps, firmware
+    (`ota`), docker (`registry`) and python (`pypi`).
+  - Renamed, the old name is gone: `fuse-summary` -> `fuse-show`, `provision` (firmware) -> `provision-device`, `deploy`
+    (circuitpython) -> `flash-files`, `bom` -> `bom-source`, `release` (boards) -> `github-release`, `run` (js, electron) ->
+    `script`, `android-sdk` -> `android-setup`, `pair` -> `android-pair`.
+  - `make dev` runs the parts at the same time (4.2). A verb no part has fails instead of looking done. A stopped Docker says
+    what to open. `docker` `clean` no longer stops the stack.
+  - New hooks and settings: section 4.2 and `reference/tools.md`, per kind.
+  - `scripts/commands.sh <dir>`, also run by the audit: the commands a project's docs, scripts and workflows name but do not
+    exist, old names in `make/local.mk`, commands of its own it does not declare (`LOCAL_GROUPS`, `LOCAL_COMMANDS`), and
+    guarded recipe lines that `make -n` would run. `HISTORY_DOCS` lists the documents that are history.
+  - Update from 1.20: SKILL.md, update, step 4.
 
 - **1.20** (2026-12-21): a firmware release can no longer package a development build. `make/VERSION`, the managed
   headers and the workflows' `@v1.20` say 1.20; `mayankgautam-me/ci-templates` gets the tag `v1.20` and keeps `v1.19` to

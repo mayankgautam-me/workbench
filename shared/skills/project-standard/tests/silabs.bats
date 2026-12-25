@@ -280,23 +280,32 @@ firmware_PROBE_ID := 440123456'
   [[ "$output" == *"no samples"* ]]
 }
 
-@test "silabs release: refuses ENV=local, uploads the .rps as <ver>/ and latest/ with ENV=staging, skips without a bucket" {
+@test "silabs release: refuses ENV=local, uploads the .rps as <ver>/ and latest/ with ENV=staging, fails without a bucket" {
   slproject
-  run make firmware-release ENV=local
+  run make firmware-release CHANNEL=ota ENV=local
   [ "$status" -ne 0 ]
-  run make firmware-release ENV=production
+  run make firmware-release CHANNEL=ota ENV=production
   [ "$status" -ne 0 ]
   [[ "$output" == *"CONFIRM=production"* ]]
-  run make firmware-release ENV=staging
+  run make firmware-release CHANNEL=ota ENV=staging
   [ "$status" -eq 0 ]
   a="$(argv npx)"
   [[ "$a" == *"ota-bucket/demo/firmware/staging/1.2.0/firmware.rps"* ]]
   [[ "$a" == *"ota-bucket/demo/firmware/staging/latest/firmware.rps"* ]]
   [[ "$a" == *$'--file\n'"$(OUT)/app.rps"* ]]
   [[ "$output" == *"unsigned image"* ]]
-  run make firmware-release ENV=staging OTA_BUCKET=
+  rm "$STUB_LOG/npx.argv"
+  run make firmware-release CHANNEL=ota ENV=staging OTA_BUCKET=
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no OTA bucket"*"set OTA_BUCKET (or firmware_OTA_BUCKET)"* ]]
+  run make firmware-release ENV=staging
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"firmware-release needs CHANNEL="* ]]
+  GITHUB_REF_NAME=api-v1 run make firmware-release CHANNEL=ota ENV=staging OTA_BUCKET=
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no OTA bucket"* ]]
+  run make -n firmware-release CHANNEL=ota CONFIRM=production ENV=production
+  [ "$status" -eq 0 ]
+  [ ! -f "$STUB_LOG/npx.argv" ]
 }
 
 @test "silabs release-assets: hex, out, rps and map in release/<ver> with SHA256SUMS" {
@@ -499,7 +508,7 @@ firmware_PROBE_ID := 440123456'
   [[ "$output" == *"no post_build in app.slcp: no .rps"* ]] || false
   [ -f "$(OUT)/app.hex" ] && [ ! -f "$(OUT)/app.rps" ]
   # the generated makefile gets no POST_BUILD_EXE (it has no post-build rule to give it to)
-  run make firmware-release ENV=staging NOBUILD=1 SILABS_COMMANDER_PATHS=
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1 SILABS_COMMANDER_PATHS=
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"no app.rps in $(OUT): app.slcp has no post_build, so the build makes none. add post_build: with profile: wiseconnect_soc under it (two lines at the top level) to app.slcp"*"Nothing was uploaded"* ]] || false
@@ -631,10 +640,70 @@ firmware_ENV_DEFINES_production := CLOUD_URL="wss://api.example.com/d/ws"'
   [ "$status" -ne 0 ]
   [[ "$output" == *"was made for ENV=staging"* ]] || false
   [ ! -f "$STUB_LOG/commander.argv" ]
-  run make firmware-release ENV=production CONFIRM=production NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -ne 0 ]
   [ ! -f "$STUB_LOG/npx.argv" ]
   run make firmware-flash ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$(argv commander)" == *"flash"* ]] || false
+}
+
+@test "1.21: silabs reboot restarts through Commander or J-Link, ports lists the serial ports, provision-device fails without a hook" {
+  slproject 'firmware_DEVICE := SiWG917
+firmware_PROBE_ID := 440012345
+firmware_JLINK_DEVICE := SiWG917M111'
+  run make firmware-reboot
+  [ "$status" -eq 0 ]
+  [ "$(argv commander)" = $'device\nreset\n--device\nSiWG917\n--serialno\n440012345\n--' ]
+  stub_cmd JLinkExe 'printf "%s\n" "$@" >"$STUB_LOG/JLinkExe.argv"; cat "${@: -1}" >"$STUB_LOG/jlink.cmd"'
+  run make firmware-reboot PROBE=jlink
+  [ "$status" -eq 0 ]
+  [[ "$(argv JLinkExe)" == $'-device\nSiWG917M111\n'*$'-SelectEmuBySN\n440012345\n'* ]] || false
+  [ "$(cat "$STUB_LOG/jlink.cmd")" = $'r\ng\nexit' ]
+  run make firmware-reboot PROBE=openocd
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"PROBE=openocd cannot restart the board"* ]] || false
+  : >"$PORTS_DIR/cu.usbmodem1"
+  run make firmware-ports
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$PORTS_DIR/cu.usbmodem1"* ]] || false
+  run make firmware-provision-device SERIAL=CD-1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"firmware_PROVISION is not set"* ]] || false
+  run make firmware-provision SERIAL=CD-1
+  [[ "$output" == *"No rule to make target"* ]] || false
+}
+
+@test "1.21: silabs FLASH_ERASES refuses before the build, and a hook command exists only when set" {
+  slproject 'firmware_FLASH_ERASES := commander'
+  run make firmware-flash
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"this needs CONFIRM=erase"* ]] || false
+  [ -z "$(ls "$STUB_LOG")" ]
+  run make firmware-flash CONFIRM=erase
+  [ "$status" -eq 0 ]
+  [[ "$(argv commander)" == *$'flash\n'"$(OUT)/app.hex"* ]] || false
+  run make firmware-flash-first CONFIRM=fuse
+  [[ "$output" == *"No rule to make target"* ]] || false
+  echo 'firmware_FLASH_FIRST = echo FIRST-WRITE' >>make/project.mk
+  run make firmware-flash-first
+  [ "$status" -ne 0 ]
+  run make firmware-flash-first CONFIRM=fuse
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"FIRST-WRITE"* ]] || false
+}
+
+@test "1.21: silabs check runs the host unit tests after the build, and fails with them" {
+  slproject
+  run make firmware-check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"firmware: no host tests"* ]] || false
+  mkdir -p firmware/test
+  printf 'all:\n\t@echo HOST-TESTS\n' >firmware/test/Makefile
+  run make firmware-check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"with -Werror"*"HOST-TESTS"* ]] || false
+  printf 'all:\n\t@exit 1\n' >firmware/test/Makefile
+  run make firmware-check
+  [ "$status" -ne 0 ]
 }

@@ -176,3 +176,16 @@ models() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"freecadcmd not found"* ]]
 }
+
+@test "1.21: mechanical has no release command any more (github-release is the one), and distclean does what clean does" {
+  meproject
+  models
+  run make mechanical-release
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"No rule to make target"* ]] || false
+  mkdir -p mechanical/outputs
+  run make mechanical-distclean
+  [ "$status" -eq 0 ]
+  [ ! -d mechanical/outputs ]
+  [ -f mechanical/Enclosure.FCStd ]
+}

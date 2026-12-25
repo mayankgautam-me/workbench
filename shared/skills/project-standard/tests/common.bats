@@ -136,10 +136,13 @@ EOF
   [[ "$output" == *"PART=nope is not a part"* ]]
 }
 
-@test "a verb that no part has is a quiet no-op" {
+@test "a verb no part has: format is a quiet no-op, stop fails instead of looking done (1.21)" {
   run make format
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no part has 'format'"* ]]
+  [[ "$output" == *"no part has 'format'"* ]] || false
+  run make stop
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"no part has 'stop': nothing was done"* ]] || false
 }
 
 @test "flash with two firmware parts exits 2 and lists them" {
@@ -225,10 +228,10 @@ endef'
   # make check and make build alone still cover every part
   run make build
   [[ "$output" == *"BUILD fw-a"*"BUILD fw-b"*"BUILD cloud-api"* ]]
-  # a part with no deploy: deploy says so, and checks and builds nothing
+  # a part with no deploy: deploy fails and says so (1.21), and checks and builds nothing
   run make deploy ENV=staging PART=fw-a
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"no part has 'deploy'"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"no part has 'deploy': nothing was done"* ]] || false
   [[ "$output" != *"BUILD"* ]]
 }
 
@@ -243,8 +246,10 @@ endef'
   [ "$status" -ne 0 ]
   run make test-remote ENV=production
   [ "$status" -ne 0 ]
+  # staging passes the guard: these parts have no rollback, and that is what it says
   run make rollback ENV=staging
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"no part has 'rollback': nothing was done"* ]] || false
 }
 
 @test "promote always needs CONFIRM=production and runs the parts with ENV=production" {
@@ -1102,7 +1107,7 @@ PARTS := cloud-api:cloud-worker:cloud/api'
   stub_cmd docker '[ "$1" = info ] && exit 1; exit 0'
   PATH="$STUBS:/usr/bin:/bin" run make ci-local JOB=x
   [ "$status" -ne 0 ]
-  [[ "$output" == *"Docker daemon is not running"* ]]
+  [[ "$output" == *"Docker is not running: open OrbStack"* ]]
   [ ! -s "$STUB_LOG/act.argv" ]
   stub_cmd docker 'exit 0'
   rm -rf .github

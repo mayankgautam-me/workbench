@@ -113,7 +113,7 @@ fw_stamp() {
   run make help
   [ "$status" -eq 0 ]
   for t in firmware-build firmware-flash firmware-keygen firmware-recover esp-fuse-burn esp-fuse-lockdown \
-    fw2-test iface-flash cpy-deploy firmware-release; do
+    fw2-test iface-flash cpy-flash-files firmware-release firmware-ports firmware-reboot esp-partitions esp-fuse-show cpy-provision-device; do
     [[ "$output" == *"$t"* ]] || { echo "missing $t"; false; }
   done
 }
@@ -355,7 +355,7 @@ zephyr_image() {
 @test "release with ENV=production without CONFIRM refuses and uploads nothing" {
   zephyr_proj
   zephyr_built
-  run make firmware-release ENV=production NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=production NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"CONFIRM=production"* ]]
   [ ! -f "$STUB_LOG/npx.argv" ]
@@ -365,7 +365,7 @@ zephyr_image() {
 @test "release refuses ENV=local" {
   zephyr_proj
   zephyr_built
-  run make firmware-release NOBUILD=1
+  run make firmware-release CHANNEL=ota NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"ENV=staging or ENV=production"* ]]
   [ ! -f "$STUB_LOG/npx.argv" ]
@@ -374,7 +374,7 @@ zephyr_image() {
 @test "release uploads <ver>/ and latest/ under secrets.sh exec, stable/ with PROMOTE=1" {
   zephyr_proj
   zephyr_built staging
-  run make firmware-release ENV=staging NOBUILD=1 PROMOTE=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1 PROMOTE=1
   [ "$status" -eq 0 ]
   grep -q '^exec --env staging -- bash -c' "$STUB_LOG/secrets.calls"
   a="$(argv npx)"
@@ -387,11 +387,11 @@ zephyr_image() {
 @test "in a tag pipeline release acts only on its own <part>-v* tag" {
   zephyr_proj
   zephyr_built staging
-  CI_COMMIT_TAG=hardware-v3 run make firmware-release ENV=staging NOBUILD=1
+  CI_COMMIT_TAG=hardware-v3 run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$output" == *"not a firmware release"* ]]
   [ ! -f "$STUB_LOG/npx.argv" ]
-  CI_COMMIT_TAG=firmware-v1.4.2 run make firmware-release ENV=staging NOBUILD=1
+  CI_COMMIT_TAG=firmware-v1.4.2 run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$(argv npx)" == *"1.4.2/dfu_application.zip"* ]]
 }
@@ -399,24 +399,28 @@ zephyr_image() {
 @test "release with ENV=production CONFIRM=production goes through" {
   zephyr_proj
   zephyr_built production
-  run make firmware-release ENV=production CONFIRM=production NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$(argv npx)" == *"demo/firmware/production/1.4.2/dfu_application.zip"* ]]
   [[ "$(argv npx)" != *"stable/"* ]]
 }
 
-@test "no OTA bucket (no Cloudflare): every firmware kind's release skips the publish with exit 0 and help leaves it out" {
+@test "no OTA bucket (no Cloudflare): every firmware kind's release fails and says what to set (1.21), and help leaves it out" {
   fwproject 'firmware:zephyr esp:espidf fw2:pio iface:arm-gcc cpy:circuitpython' 'firmware_BOARD := nrf52840dk/nrf52840
 OTA_BUCKET :='
   for p in firmware esp fw2 iface cpy; do
-    run make "$p-release" ENV=production CONFIRM=production
+    run make "$p-release" CHANNEL=ota ENV=production CONFIRM=production
+    [ "$status" -ne 0 ] || { echo "$p: $output"; false; }
+    [[ "$output" == *"error $p: no OTA bucket, so nothing was published: set OTA_BUCKET (or ${p}_OTA_BUCKET) in make/project.mk"* ]] || false
+    # another part's tag is still nothing to do, bucket or not
+    GITHUB_REF_NAME=other-v1.0.0 run make "$p-release" CHANNEL=ota ENV=production CONFIRM=production
     [ "$status" -eq 0 ] || { echo "$p: $output"; false; }
-    [ "$output" = "> $p: no OTA bucket (no Cloudflare in this project): firmware publish skipped" ]
+    [ "$output" = "$p: tag other-v1.0.0 is not a $p release, nothing to do" ]
   done
-  # nothing built, nothing unlocked, nothing uploaded; the root release fans out to the same skip
+  # nothing built, nothing unlocked, nothing uploaded
   [ ! -f "$STUB_LOG/west.argv" ] && [ ! -f "$STUB_LOG/npx.argv" ] && [ ! -f "$STUB_LOG/secrets.calls" ]
-  run make release ENV=production CONFIRM=production
-  [ "$status" -eq 0 ]
+  run make release CHANNEL=ota ENV=production CONFIRM=production
+  [ "$status" -ne 0 ]
   [ ! -f "$STUB_LOG/npx.argv" ]
   run make help
   [ "$status" -eq 0 ]
@@ -432,7 +436,7 @@ OTA_BUCKET :='
   zephyr_proj
   zephyr_built staging
   printf 'OTA_BUCKET :=\nfirmware_OTA_BUCKET := own-bucket\n' >>make/project.mk
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$(argv npx)" == *"own-bucket/demo/firmware/staging/1.4.2/dfu_application.zip"* ]]
   run make help
@@ -442,12 +446,12 @@ OTA_BUCKET :='
 @test "provision needs SERIAL and runs the <part>_PROVISION hook with SERIAL exported" {
   zephyr_proj
   echo 'firmware_PROVISION = echo "provisioned $$SERIAL" > $(CURDIR)/prov.out' >>make/project.mk
-  run make firmware-provision
+  run make firmware-provision-device
   [ "$status" -ne 0 ]
   [[ "$output" == *"SERIAL= is required"* ]]
-  run make firmware-provision 'SERIAL=a;rm'
+  run make firmware-provision-device 'SERIAL=a;rm'
   [ "$status" -ne 0 ]
-  run make firmware-provision SERIAL=CG-0042
+  run make firmware-provision-device SERIAL=CG-0042
   [ "$status" -eq 0 ]
   [ "$(cat prov.out)" = "provisioned CG-0042" ]
 }
@@ -610,7 +614,7 @@ pio_two_revs() {
   pio_two_revs
   local t
   rm -f "$STUB_LOG/script.argv"
-  for t in fw-flash 'fw-erase CONFIRM=erase' fw-monitor fw-debug 'fw-provision SERIAL=CD-1'; do
+  for t in fw-flash 'fw-erase CONFIRM=erase' fw-monitor fw-debug 'fw-provision-device SERIAL=CD-1'; do
     rm -f "$STUB_LOG/pio.argv"
     # shellcheck disable=SC2086
     run make $t
@@ -674,14 +678,14 @@ pio_two_revs() {
   [ ! -f "$STUB_LOG/pio.argv" ]
 }
 
-@test "pio provision runs for one env and hands it to the hook and to the flash fallback" {
+@test "pio provision-device runs for one env and hands it to the hook; without a hook it fails and flashes nothing" {
   pio_two_revs
-  run make fw-provision SERIAL=CD-1 PIO_ENV=rev3
-  [ "$status" -eq 0 ]
-  [[ "$(argv pio)" == *$'-e\nrev3\n-t\nupload'* ]]
-  [[ "$(argv pio)" != *rev4* ]]
+  run make fw-provision-device SERIAL=CD-1 PIO_ENV=rev3
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"fw_PROVISION is not set"* ]]
+  [ ! -f "$STUB_LOG/pio.argv" ]
   echo 'fw_PROVISION = echo "$$SERIAL $$PIO_ENV" > $(CURDIR)/prov.out' >>make/project.mk
-  run make fw-provision SERIAL=CD-2 PIO_ENV=rev4
+  run make fw-provision-device SERIAL=CD-2 PIO_ENV=rev4
   [ "$status" -eq 0 ]
   [ "$(cat prov.out)" = "CD-2 rev4" ]
 }
@@ -763,7 +767,7 @@ pio_two_revs() {
 
 # --- circuitpython ------------------------------------------------------------------------------
 
-@test "circuitpython builds in Docker for the board and deploy copies src to the volume" {
+@test "circuitpython builds in Docker for the board and flash-files copies src to the volume" {
   fwproject 'cpy:circuitpython' "cpy_BOARD := pianni_orphea
 cpy_VOLUME := $BATS_TEST_TMPDIR/CIRCUITPY"
   mkdir -p cpy/src cpy/boards/pianni_orphea cpy/build
@@ -777,11 +781,11 @@ cpy_VOLUME := $BATS_TEST_TMPDIR/CIRCUITPY"
   [[ "$a" == *"BOARD=pianni_orphea"* ]]
   # the image's own user can write build/ on Linux (v35): the folder is open to everyone
   [[ "$(stat -f %Lp cpy/build 2>/dev/null || stat -c %a cpy/build)" == 777 ]]
-  run make cpy-deploy
+  run make cpy-flash-files
   [ "$status" -ne 0 ]
   [[ "$output" == *"not mounted"* ]]
   mkdir -p "$BATS_TEST_TMPDIR/CIRCUITPY"
-  run make cpy-deploy
+  run make cpy-flash-files
   [ "$status" -eq 0 ]
   [ "$(cat "$BATS_TEST_TMPDIR/CIRCUITPY/code.py")" = 'print(1)' ]
 }
@@ -790,8 +794,8 @@ cpy_VOLUME := $BATS_TEST_TMPDIR/CIRCUITPY"
   fwproject 'cpy:circuitpython' "cpy_BOARD := x
 cpy_VOLUME := $BATS_TEST_TMPDIR/CIRCUITPY"
   run make -pn 2>/dev/null
-  [[ "$output" != *"STD_VERB_deploy := cpy-deploy"* ]]
-  [[ "$output" != *"STD_VERB_deploy = cpy-deploy"* ]]
+  [[ "$output" != *"STD_VERB_deploy := cpy-flash-files"* ]]
+  [[ "$output" != *"STD_VERB_deploy = cpy-flash-files"* ]]
 }
 
 # --- setup on demand (std_ready) ---------------------------------------------------------------
@@ -906,7 +910,7 @@ cpy_VOLUME := $BATS_TEST_TMPDIR/CIRCUITPY"
   run make firmware-flash
   [ "$status" -ne 0 ]
   [[ "$output" == *"firmware: not started yet (no CMakeLists.txt in firmware): nothing to flash"* ]]
-  run make firmware-release ENV=staging
+  run make firmware-release CHANNEL=ota ENV=staging
   [ "$status" -ne 0 ]
   [[ "$output" == *"nothing to release"* ]]
   run make firmware-release-assets
@@ -1145,7 +1149,7 @@ fw_ENV_DEFINES_staging := N=1'
   echo zip >"$B/dfu_application.zip"
   echo hex >"$B/merged.hex"
   fw_stamp "$B" merged.hex dfu_application.zip
-  run make firmware-release ENV=production CONFIRM=production NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"was made for ENV=staging, and firmware_ENV_DEFINES_production differs: build it again with ENV=production"* ]] || false
   [ ! -f "$STUB_LOG/npx.argv" ]
@@ -1153,7 +1157,7 @@ fw_ENV_DEFINES_staging := N=1'
   [ "$status" -ne 0 ]
   [ ! -f "$STUB_LOG/probe-rs.argv" ]
   # the ENV it was built for goes through
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$(argv npx)" == *"demo/firmware/staging/1.4.2/dfu_application.zip"* ]] || false
   run make firmware-flash ENV=staging NOBUILD=1
@@ -1167,7 +1171,7 @@ fw_ENV_DEFINES_staging := N=1'
   [ "$status" -eq 0 ]
   # the stub west makes no image: put one where the rebuild for production leaves it
   stub_cmd west 'printf "%s\n" "$@" >>"$STUB_LOG/west.argv"; d=; p=; for a in "$@"; do [ "$p" = -d ] && d="$a"; p="$a"; done; [ -z "$d" ] || { mkdir -p "$d"; echo zip >"$d/dfu_application.zip"; }'
-  run make firmware-release ENV=production CONFIRM=production
+  run make firmware-release CHANNEL=ota ENV=production CONFIRM=production
   [ "$status" -eq 0 ]
   [ "$(head -n 1 "$B/std-env")" = "env=production" ]
   argv west | grep -qxF -- "-Dfirmware_EXTRA_CPPFLAGS='-DCLOUD_URL=\"wss://api.example.com/d/ws\"' '-DLOG_LEVEL=1'"
@@ -1178,22 +1182,22 @@ fw_ENV_DEFINES_staging := N=1'
   envdef_zephyr
   zephyr_built
   rm -f "$B/std-env" "$B/std-env.sha256"
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"was made for ENV=unknown"* ]] || false
   printf 'firmware_ENV_DEFINES_staging :=\n' >>make/project.mk
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"has no record of its images (std-env.sha256; a build from before 1.12"* ]] || false
   [ ! -f "$STUB_LOG/npx.argv" ]
   # 1.20: the stamp's ENV must be the one released
   fw_stamp "$B" dfu_application.zip
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"was made for ENV=local, not ENV=staging"* ]] || false
   rm -f "$B/std-env"
   FW_ENV=staging fw_stamp "$B" dfu_application.zip
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
 }
 
@@ -1206,10 +1210,10 @@ fw_ENV_DEFINES_staging := N=1'
 firmware-ota:
 	@$(STD_FW_SH) $(call std_fw_image_check,firmware,$(firmware_BUILD),$(firmware_BUILD)/dfu_application.zip) echo "$(ENV) $$image_sha" >>"$$STUB_LOG/ota.log"
 EOF
-  run make firmware-release ENV=production CONFIRM=production NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"the build in $B was made for ENV=local, not ENV=production: build it again with ENV=production (without NOBUILD=1)"* ]] || false
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"was made for ENV=local, not ENV=staging"* ]] || false
   [ ! -f "$STUB_LOG/npx.argv" ]
@@ -1232,7 +1236,7 @@ EOF
   # a production build goes to production
   rm -f "$B/std-env"
   FW_ENV=production fw_stamp "$B" merged.hex dfu_application.zip
-  run make firmware-release ENV=production CONFIRM=production NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$(argv npx)" == *"demo/firmware/production/1.4.2/dfu_application.zip"* ]] || false
   run make firmware-ota ENV=production NOBUILD=1
@@ -1318,7 +1322,7 @@ fw_ENV_DEFINES_production := $ENV_PRODUCTION"
     [ "$(python3 -c 'import shlex, sys; print("\n".join(shlex.split(sys.argv[1])))' "$flags" | tail -n +2)" = "$(staging_defines)" ]
   fi
   [ "$(head -n 1 fw/.pio/build/esp32dev/std-env)" = "env=staging" ]
-  run make fw-release ENV=production CONFIRM=production NOBUILD=1
+  run make fw-release CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"was made for ENV=staging"* ]] || false
   [ ! -f "$STUB_LOG/npx.argv" ]
@@ -1329,7 +1333,7 @@ fw_ENV_DEFINES_production := $ENV_PRODUCTION"
   [ "$status" -eq 0 ]
   [ "$(shell_split "$(cat "$STUB_LOG/pio.flags")")" = "$(printf '%s\n' '-DCLOUD_URL="wss://api.example.com/d/ws"' '-DLOG_LEVEL=1')" ]
   [ "$(head -n 1 fw/.pio/build/esp32dev/std-env)" = "env=production" ]
-  run make fw-release ENV=production CONFIRM=production NOBUILD=1
+  run make fw-release CHANNEL=ota ENV=production CONFIRM=production NOBUILD=1
   [ "$status" -eq 0 ]
 }
 
@@ -1384,6 +1388,7 @@ iface_ENV_DEFINES_production := $ENV_PRODUCTION"
 
 @test "1.8: the shared firmware helper block (env defines among them) is the same in every firmware kind" {
   ref="$(awk '/^ifndef STD_FW_HELPERS/,/^endif/' "$STD_TEMPLATES/kinds/espidf.mk")"
+  [[ "$ref" == *"std_fw_flash_guard ="* && "$ref" == *"define std_fw_board"* ]] || false
   [[ $ref == *"std_fw_env_sh = "* ]] || false
   for k in zephyr pio arm-gcc circuitpython silabs; do
     [ "$(awk '/^ifndef STD_FW_HELPERS/,/^endif/' "$STD_TEMPLATES/kinds/$k.mk")" = "$ref" ] || { echo "differs: $k"; false; }
@@ -1497,7 +1502,7 @@ fw_lockdir() { printf '%s/std-fw-lock-%s' "${TMPDIR%/}" "$(printf '%s' "$1" | ck
   [ "$status" -ne 0 ]
   [[ "$output" == *"is in use by another run"* ]] || false
   [[ "$(argv idf.py)" != *$'\nflash'* ]] || false
-  STD_FW_LOCK_WAIT=0 run make esp-release ENV=staging NOBUILD=1
+  STD_FW_LOCK_WAIT=0 run make esp-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"is in use by another run"* ]] || false
   [ ! -f "$STUB_LOG/npx.argv" ]
@@ -1595,13 +1600,299 @@ EOF
   run make firmware-build ENV=staging
   [ "$status" -eq 0 ]
   grep -q '  dfu_application.zip$' "$B/std-env.sha256"
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -eq 0 ]
   [[ "$output" == *"sha256 $(shasum -a 256 "$B/dfu_application.zip" | cut -d' ' -f1)"* ]] || false
   rm -f "$STUB_LOG/npx.argv"
   echo other >"$B/dfu_application.zip"
-  run make firmware-release ENV=staging NOBUILD=1
+  run make firmware-release CHANNEL=ota ENV=staging NOBUILD=1
   [ "$status" -ne 0 ]
   [[ "$output" == *"$B/dfu_application.zip is not the image the build for ENV=staging made"* ]] || false
   [ ! -f "$STUB_LOG/npx.argv" ]
+}
+
+# --- 1.21: one set of command names -------------------------------------------------------------
+
+@test "1.21: the old names are gone, with no alias" {
+  fwproject 'firmware:zephyr esp:espidf fw:pio iface:arm-gcc cpy:circuitpython' 'firmware_BOARD := nrf52840dk/nrf52840'
+  for t in esp-fuse-summary cpy-deploy firmware-provision esp-provision fw-provision iface-provision cpy-provision; do
+    run make "$t" SERIAL=CD-1
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"No rule to make target"* ]] || { echo "$t: $output"; false; }
+  done
+}
+
+@test "1.21: espidf fuse-show reads the eFuses and partitions prints the table through idf.py, or runs the project's hook" {
+  esp_proj
+  stub_recorder python
+  : >"$PORTS_DIR/cu.usbmodem1"
+  run make esp-fuse-show
+  [ "$status" -eq 0 ]
+  [[ "$(argv python)" == *$'espefuse\n--chip\nesp32c6\n-p\n'"$PORTS_DIR/cu.usbmodem1"$'\nsummary\n--' ]] || false
+  run make esp-partitions
+  [ "$status" -eq 0 ]
+  [[ "$(argv idf.py)" == *$'\npartition-table\n--' ]] || false
+  rm "$STUB_LOG/idf.py.argv"
+  run make esp-partitions 'esp_PARTITIONS=echo OWN-TABLE'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"OWN-TABLE"* ]] || false
+  [ ! -f "$STUB_LOG/idf.py.argv" ]
+}
+
+@test "1.21: release needs CHANNEL=ota typed on the command line in every firmware kind, and uploads nothing without it" {
+  fwproject 'firmware:zephyr esp:espidf fw:pio iface:arm-gcc cpy:circuitpython' 'firmware_BOARD := nrf52840dk/nrf52840
+fw_PIO_ENV := rev3'
+  mkdir -p iface cpy/src
+  : >iface/CMakeLists.txt
+  for p in firmware esp fw iface cpy; do
+    for a in '' CHANNEL=store 'CHANNEL=ota store'; do
+      run make "$p-release" ENV=production CONFIRM=production ${a:+"$a"}
+      [ "$status" -ne 0 ]
+      [[ "$output" == *"$p-release needs CHANNEL= on the make command line; one of: ota"* ]] || { echo "$p $a: $output"; false; }
+    done
+    CHANNEL=ota run make "$p-release" ENV=production CONFIRM=production
+    [ "$status" -ne 0 ]
+    # the inner target has the guard too
+    run make "$p-release-run" ENV=production CONFIRM=production
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"needs CHANNEL="* ]] || false
+    run make "$p-release" CHANNEL=ota ENV=production
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"CONFIRM=production"* ]] || { echo "$p: $output"; false; }
+  done
+  [ -z "$(ls "$STUB_LOG")" ]
+}
+
+@test "1.21: make -n of release, flash and the hooks runs nothing" {
+  fwproject 'firmware:zephyr esp:espidf fw:pio iface:arm-gcc cpy:circuitpython' 'firmware_BOARD := nrf52840dk/nrf52840
+firmware_CHIP := nRF52840_xxAA
+fw_PIO_ENV := rev3
+esp_FLASH_FIRST = idf.py first
+esp_PROVISION = $(MAKE) esp-flash'
+  for p in firmware esp fw iface cpy; do
+    run make -n "$p-release" CHANNEL=ota CONFIRM=production ENV=production
+    [ "$status" -eq 0 ] || { echo "$p: $output"; false; }
+    run make -n "$p-flash"
+    [ "$status" -eq 0 ] || { echo "$p: $output"; false; }
+    run make -n "$p-reboot"
+    [ "$status" -eq 0 ]
+  done
+  run make -n esp-flash-first CONFIRM=fuse
+  [ "$status" -eq 0 ]
+  run make -n esp-provision-device SERIAL=CD-1
+  [ "$status" -eq 0 ]
+  rm -f "$STUB_LOG/docker.argv" # cpy-ready asks whether the image exists, through a line make -n runs
+  [ -z "$(ls "$STUB_LOG")" ] || { ls "$STUB_LOG"; false; }
+}
+
+@test "1.21: provision-device fails in every kind when <part>_PROVISION is not set, and flashes nothing" {
+  fwproject 'firmware:zephyr esp:espidf iface:arm-gcc cpy:circuitpython' 'firmware_BOARD := nrf52840dk/nrf52840'
+  for p in firmware esp iface cpy; do
+    run make "$p-provision-device" SERIAL=CD-1
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"${p}_PROVISION is not set: set it in make/project.mk"* ]] || { echo "$p: $output"; false; }
+  done
+  [ -z "$(ls "$STUB_LOG")" ]
+}
+
+@test "1.21: ports lists every serial port and what the probe tools see, and none is fine" {
+  fwproject 'firmware:zephyr esp:espidf fw:pio iface:arm-gcc cpy:circuitpython'
+  for p in firmware esp fw iface cpy; do
+    run make "$p-ports"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"none (looked for"* ]] || false
+  done
+  rm -f "$STUB_LOG"/*.argv
+  : >"$PORTS_DIR/cu.usbmodem1"
+  : >"$PORTS_DIR/cu.usbmodem2"
+  echo '[0]: J-Link (VID: 1366)' >"$STUB_LOG/probe-rs.out"
+  echo 1 >"$STUB_LOG/dfu-util.rc"
+  run make iface-ports
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$PORTS_DIR/cu.usbmodem1"*"$PORTS_DIR/cu.usbmodem2"*"[0]: J-Link"*"dfu-util -l failed"* ]] || false
+  [ "$(argv probe-rs)" = $'list\n--' ]
+  [ "$(argv nrfutil)" = $'device\nlist\n--' ]
+  [ "$(argv dfu-util)" = $'-l\n--' ]
+  [ ! -f "$STUB_LOG/st-flash.argv" ] && [ ! -f "$STUB_LOG/JLinkExe.argv" ]
+}
+
+@test "1.21: reboot restarts through the probe in zephyr and arm-gcc, and a probe that cannot is refused" {
+  fwproject 'firmware:zephyr iface:arm-gcc' 'firmware_CHIP := nRF9151_xxAA
+firmware_OPENOCD_ARGS := -f z.cfg
+firmware_DEVICE := SiWG917
+iface_CHIP := STM32F042G6Ux
+iface_PROBE_ID := 0483:3748
+iface_OPENOCD_ARGS := -f i.cfg'
+  stub_recorder commander
+  check() { # part probe tool argv
+    rm -f "$STUB_LOG"/*.argv
+    run make "$1-reboot" "PROBE=$2"
+    [ "$status" -eq 0 ] || { echo "$1 $2: $output"; return 1; }
+    [ "$(argv "$3")" = "$4"$'\n--' ] || { echo "$1 $2: $(argv "$3")"; return 1; }
+    [ "$(ls "$STUB_LOG" | grep -c argv)" -eq 1 ] || return 1
+  }
+  check firmware probe-rs probe-rs $'reset\n--chip\nnRF9151_xxAA'
+  check firmware jlink nrfutil $'device\nreset'
+  check firmware nrfutil nrfutil $'device\nreset'
+  check firmware openocd openocd $'-f\nz.cfg\n-c\ninit; reset run; shutdown'
+  check firmware commander commander $'device\nreset\n--device\nSiWG917'
+  check iface probe-rs probe-rs $'reset\n--chip\nSTM32F042G6Ux\n--probe\n0483:3748'
+  check iface stlink st-flash reset
+  check iface openocd openocd $'-f\ni.cfg\n-c\ninit; reset run; shutdown'
+  rm -f "$STUB_LOG"/*.argv
+  for t in 'iface-reboot PROBE=dfu' 'firmware-reboot PROBE=dfu'; do
+    # shellcheck disable=SC2086
+    run make $t
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"PROBE=dfu cannot restart the board"* ]] || false
+  done
+  [ -z "$(find "$STUB_LOG" -name "*.argv")" ]
+}
+
+@test "1.21: reboot of an Espressif board uses esptool on the only port; several ports stop; other boards are refused" {
+  fwproject 'esp:espidf fw:pio cpy:circuitpython'
+  stub_recorder python
+  : >"$PORTS_DIR/cu.usbmodem1"
+  tail=$'-p\n'"$PORTS_DIR/cu.usbmodem1"$'\n--after\nhard_reset\n--no-stub\nread_mac\n--'
+  run make esp-reboot
+  [ "$status" -eq 0 ]
+  [ "$(argv python)" = $'-m\nesptool\n--chip\nesp32c6\n'"$tail" ]
+  run make cpy-reboot
+  [ "$status" -eq 0 ]
+  [ "$(argv esptool)" = $'--chip\nesp32s3\n'"$tail" ]
+  rm "$STUB_LOG/esptool.argv"
+  printf '[env:a]\nplatform = espressif32@6.9.0\n' >fw/platformio.ini
+  run make fw-reboot
+  [ "$status" -eq 0 ]
+  [ "$(argv esptool)" = "$tail" ]
+  rm -f "$STUB_LOG"/*.argv
+  : >"$PORTS_DIR/cu.usbmodem2"
+  for p in esp cpy fw; do
+    run make "$p-reboot"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"several serial ports"* ]] || { echo "$p: $output"; false; }
+  done
+  rm "$PORTS_DIR/cu.usbmodem2"
+  printf '[env:a]\nplatform = ststm32\n' >fw/platformio.ini
+  for t in fw-reboot 'cpy-reboot PROBE=uf2' 'esp-reboot PROBE=jlink' 'fw-reboot PROBE=stlink'; do
+    # shellcheck disable=SC2086
+    run make $t
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"cannot restart the board"* ]] || { echo "$t: $output"; false; }
+  done
+  [ ! -f "$STUB_LOG/python.argv" ] && [ ! -f "$STUB_LOG/esptool.argv" ]
+}
+
+@test "1.21: factory-reset, bootloader, partitions, size-browse, flash-first, test-device and shell exist only when the project sets them" {
+  fwproject 'firmware:zephyr esp:espidf fw:pio iface:arm-gcc cpy:circuitpython' 'firmware_BOARD := nrf52840dk/nrf52840'
+  cp make/project.mk project.mk.unset
+  run make help ALL=1
+  unset_help="$output"
+  for p in firmware esp fw iface cpy; do
+    for h in factory-reset:FACTORY_RESET bootloader:BOOTLOADER partitions:PARTITIONS size-browse:SIZE_BROWSE \
+      flash-first:FLASH_FIRST test-device:TEST_DEVICE shell:SHELL; do
+      t="$p-${h%%:*}"
+      [ "$t" != esp-partitions ] || continue
+      run make "$t" CONFIRM=erase
+      [ "$status" -ne 0 ]
+      [[ "$output" == *"No rule to make target"* ]] || { echo "$t: $output"; false; }
+      [[ "$unset_help" != *"$t "* ]] || { echo "$t is in help"; false; }
+      # the kinds that do not have the command do not take the setting either
+      case "$t" in cpy-flash-first | fw-shell | iface-shell) want=no ;; *) want=yes ;; esac
+      cp project.mk.unset make/project.mk
+      printf '%s_%s = echo "HOOK %s, $$PORT"\n' "$p" "${h#*:}" "$t" >>make/project.mk
+      case "${h%%:*}" in factory-reset) c=erase ;; flash-first) c=fuse ;; *) c='' ;; esac
+      if [ "$want" = yes ] && [ -n "$c" ]; then
+        run make "$t"
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"CONFIRM=$c"* && "$output" != *HOOK* ]] || { echo "$t: $output"; false; }
+        run make "$t" CONFIRM=production
+        [ "$status" -ne 0 ]
+        [[ "$output" != *HOOK* ]] || false
+      fi
+      run make "$t" PORT=/dev/x ${c:+CONFIRM=$c}
+      if [ "$want" = yes ]; then
+        [ "$status" -eq 0 ] || { echo "$t: $output"; false; }
+        [[ "$output" == *"HOOK $t, /dev/x"* ]] || { echo "$t: $output"; false; }
+        run make help ALL=1
+        [[ "$output" == *"$t "* ]] || { echo "$t is not in help"; false; }
+      else
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"No rule to make target"* ]] || { echo "$t: $output"; false; }
+      fi
+      cp project.mk.unset make/project.mk
+    done
+  done
+}
+
+@test "1.21: several hooks of one part are all declared, a failing hook fails, and the root test-device reaches it" {
+  zephyr_proj
+  printf 'firmware_FACTORY_RESET = echo RESET\nfirmware_BOOTLOADER = false\nfirmware_TEST_DEVICE = $(call std_confirm,erase) && echo ON-BOARD\nfirmware_SHELL = echo SHELL-HERE\n' >>make/project.mk
+  run make firmware-factory-reset CONFIRM=erase
+  [ "$status" -eq 0 ]
+  run make firmware-shell
+  [[ "$output" == *"SHELL-HERE"* ]] || false
+  run make firmware-bootloader
+  [ "$status" -ne 0 ]
+  run make test-device
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"CONFIRM=erase"* && "$output" != *ON-BOARD* ]] || false
+  run make test-device CONFIRM=erase
+  [ "$status" -eq 0 ]
+  [[ "$output" == *ON-BOARD* ]] || false
+}
+
+@test "1.21: <part>_FLASH_ERASES: a flash that erases the chip refuses before setup and build without CONFIRM=erase, in every kind" {
+  fwproject 'firmware:zephyr esp:espidf fw:pio iface:arm-gcc cpy:circuitpython' 'firmware_BOARD := nrf52840dk/nrf52840
+firmware_FLASH_ERASES := openocd jlink
+esp_FLASH_ERASES := esptool
+fw_FLASH_ERASES := pio
+iface_FLASH_ERASES := openocd
+cpy_FLASH_ERASES := esptool
+cpy_BOARD := x'
+  mkdir -p iface cpy/src
+  printf 'build:\n\t@echo BUILT-IFACE\n' >iface/Makefile
+  # not set up either: a refused flash installs nothing
+  rm -rf "$STD_TOOLCHAINS/ncs-v3.2.1/.std-updated" "$STD_TOOLCHAINS/esp-idf-v5.5" fw/.pio
+  for t in 'firmware-flash PROBE=openocd' esp-flash fw-flash 'iface-flash PROBE=openocd' cpy-flash; do
+    for c in '' CONFIRM=production; do
+      # shellcheck disable=SC2086
+      run make $t $c
+      [ "$status" -ne 0 ]
+      [[ "$output" == *"erases the whole chip and its bootloader with it (${t%%-*}_FLASH_ERASES): this needs CONFIRM=erase"* ]] || { echo "$t: $output"; false; }
+      [[ "$output" != *"not set up yet"* && "$output" != *BUILT-IFACE* ]] || { echo "$t: $output"; false; }
+    done
+    # make -i does not get past the guard either: it is on the line that flashes
+    # shellcheck disable=SC2086
+    run make -i $t
+    # shellcheck disable=SC2086
+    CONFIRM=erase run make $t
+    [ "$status" -ne 0 ]
+  done
+  [ -z "$(ls "$STUB_LOG")" ] || { ls "$STUB_LOG"; false; }
+}
+
+@test "1.21: <part>_FLASH_ERASES: CONFIRM=erase flashes, and a PROBE that is not listed needs none" {
+  fwproject 'iface:arm-gcc' 'iface_FLASH_ERASES := openocd
+iface_OPENOCD_ARGS := -f i.cfg
+iface_CHIP := STM32F042G6Ux'
+  mkdir -p iface/build
+  printf '.PHONY: build\nbuild:\n\t@mkdir -p build; touch build/iface.elf\n' >iface/Makefile
+  run make iface-flash PROBE=openocd CONFIRM=erase
+  [ "$status" -eq 0 ]
+  [[ "$(argv openocd)" == *'program "'"$P/iface/build/iface.elf"'" verify reset exit'* ]] || false
+  run make iface-flash
+  [ "$status" -eq 0 ]
+  [[ "$(argv probe-rs)" == *"download"* ]] || false
+}
+
+@test "1.21: circuitpython says to open OrbStack when Docker is off, in setup, build and doctor" {
+  fwproject 'cpy:circuitpython' 'cpy_BOARD := x'
+  mkdir -p cpy/src
+  stub_cmd docker 'exit 1'
+  for v in setup build doctor; do
+    run make "cpy-$v"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Docker is not running: open OrbStack"* ]] || { echo "$v: $output"; false; }
+  done
 }

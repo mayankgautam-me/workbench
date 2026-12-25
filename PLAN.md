@@ -415,6 +415,13 @@ needs: [instructions, detect, bootstrap]
 - [x] 1.20: a firmware part makes its release files from a production build only (release-assets and github-release refuse another ENV; NOBUILD checks the stamped ENV; a build for another ENV is made from scratch; workflows pass ENV=production) {#std-120-release-env}
 - [x] 1.20: docs, version 1.20, bats tests {#std-120-verify}
 - [x] Commit, push and publish ci-templates v1.20 {#std-120-publish}
+- [x] 1.21: one list of commands (reference/commands.tsv), root dev runs every part at once, a verb no part has fails, platform commands and release CHANNEL helpers in common.mk {#std-121-core}
+- [x] 1.21: apps: <part>-<platform>-<verb> for flutter, tauri, electron, xcode and android {#std-121-apps}
+- [x] 1.21: firmware and boards: renamed and new commands, release needs CHANNEL {#std-121-firmware}
+- [x] 1.21: cloud, web and services: stop, dev-ui, services, distclean, Docker-off message {#std-121-cloud}
+- [x] 1.21: scripts/commands.sh finds old command names in docs, scripts and CI; the audit reads make/local.mk {#std-121-audit}
+- [x] 1.21: docs, SKILL.md update notes, version 1.21, CI templates, full bats suite {#std-121-verify}
+- [x] Commit, push and publish ci-templates v1.21 {#std-121-publish}
 
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks

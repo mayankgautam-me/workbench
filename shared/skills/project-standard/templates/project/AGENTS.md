@@ -45,9 +45,9 @@ A project-standard project (version in `make/VERSION`). Parts are listed in `mak
 | Secrets | `make secrets-init`, `secrets-set`, `secrets-edit`, `secrets-list`, `secrets-check`, `secrets-keygen`, `secrets-rotate`, `secrets-ci` |
 | Deploy | `make deploy ENV=staging` (CI on a push to main), production from a part's release tag in CI (`make deploy ENV=production CONFIRM=production` for a hotfix by hand), `make smoke ENV=`, `make test-remote ENV=staging`, `make preview`, `make versions`, `make rollback` |
 | CI | `make ci-setup` (once, you run it), `make ci-lint`, `make ci-status`, `make ci-logs`, `make ci-run`, `make ci-local JOB=` |
-| Firmware | `<part>-build`, `-flash`, `-erase`, `-monitor`, `-debug`, `-size`, `-config`, `-release` |
-| Hardware | `<part>-setup`, `-new NAME=`, `-check`, `-build`, `-bom`, `-release` |
-| Apps | `<part>-dev`, `-build`, `-logs`, `-release TARGET=` |
+| Firmware | `<part>-build`, `-flash`, `-erase`, `-reboot`, `-ports`, `-monitor`, `-debug`, `-size`, `-config`, `-release CHANNEL=ota` |
+| Hardware | `<part>-setup`, `-new NAME=`, `-check`, `-build`, `-bom-source`, `-github-release` |
+| Apps | `<part>-<platform>-dev`, `-run`, `-build`, `-install`, `-package`, `-upload CHANNEL=`, `-release CHANNEL=` (platform: `macos`, `ios`, `android`, `linux`, `windows`), `<part>-devices`, `<part>-stop` |
 | Release | `make version`, `make <part>-bump LEVEL=patch`, `make <part>-release-assets`, `make clean`, `make distclean` |
 
 ## Releasing a part

@@ -386,17 +386,22 @@ web_CHECK := lint nosuch test'
   has_pmF "[-t] [x; touch $R/pwned-test; \$(touch $R/pwned-sub) \`touch $R/pwned-tick\` 'q\" z]"
 }
 
-@test "js run passes SCRIPT= as one argument: shell metacharacters in it are not executed; it is required" {
+@test "js script passes SCRIPT= as one argument: shell metacharacters in it are not executed; it is required" {
   mknode 'PARTS := web:js:web'
   pkg web "$SCRIPTS_ALL"
   : >web/bun.lock
-  run make web-run
+  run make web-script
   [ "$status" -ne 0 ]
   [[ "$output" == *"SCRIPT= is required"* ]]
   no_pm_line '\[run\]'
-  run make web-run "SCRIPT=build; touch $R/pwned-script; \$\$(touch $R/pwned-sub) \`touch $R/pwned-tick\` 'q\" z"
+  run make web-script "SCRIPT=build; touch $R/pwned-script; \$\$(touch $R/pwned-sub) \`touch $R/pwned-tick\` 'q\" z"
   [ ! -e "$R/pwned-script" ] && [ ! -e "$R/pwned-sub" ] && [ ! -e "$R/pwned-tick" ]
   has_pmF "bun @web [run] [build; touch $R/pwned-script; \$(touch $R/pwned-sub) \`touch $R/pwned-tick\` 'q\" z]"
+  # the old name is gone
+  : >"$STUB_LOG/pm.log"
+  run make web-run SCRIPT=build
+  [ "$status" -ne 0 ]
+  no_pm_line '\[run\]'
 }
 
 @test "js dev: only locally, PORT is PORT_BASE plus the offset, the dev args follow (npm: after --)" {
@@ -471,6 +476,17 @@ web_OUT := dist build'
   [ -d "$P/make" ]
 }
 
+@test "js <part>_TEST_E2E replaces the test:e2e script" {
+  mknode 'PARTS := web:js:web
+web_TEST_E2E := echo "e2e $$PART" >>e2e.log'
+  pkg web '{"scripts":{"test:e2e":"x"}}'
+  : >web/bun.lock
+  run make web-test-e2e
+  [ "$status" -eq 0 ]
+  grep -qx 'e2e web' e2e.log
+  no_pm_line '\[test:e2e\]'
+}
+
 @test "js distclean also removes node_modules of the part" {
   mknode 'PARTS := web:js:web'
   pkg web "$SCRIPTS_ALL"
@@ -539,7 +555,7 @@ $1"
   mkdir -p desk/release
 }
 
-@test "electron check, test, build and run use the lockfile's package manager like js; build is unsigned" {
+@test "electron check, test, build and script use the lockfile's package manager like js; build is unsigned" {
   mkelectron ''
   run make desk-check
   [ "$status" -eq 0 ]
@@ -549,7 +565,7 @@ $1"
   run make desk-build
   [ "$status" -eq 0 ]
   has_pm '^bun @desk \[run\] \[build\]'
-  run make desk-run "SCRIPT=dist; touch $R/pwned \$\$(touch $R/pwned2)"
+  run make desk-script "SCRIPT=dist; touch $R/pwned \$\$(touch $R/pwned2)"
   [ ! -e "$R/pwned" ] && [ ! -e "$R/pwned2" ]
   has_pmF "bun @desk [run] [dist; touch $R/pwned \$(touch $R/pwned2)]"
 }
@@ -574,6 +590,50 @@ $1"
   mkdir -p desk/node_modules/electron/dist
   run make desk-doctor
   [[ "$output" != *"the Electron binary is not downloaded"* ]]
+}
+
+@test "electron setup downloads Electron's binary when it is missing, but not in CI" {
+  mkelectron ''
+  mkdir -p desk/node_modules/electron
+  echo 'require("fs").mkdirSync("dist")' >desk/node_modules/electron/install.js
+  CI=true run make desk-setup
+  [ "$status" -eq 0 ]
+  [ ! -d desk/node_modules/electron/dist ]
+  run env -u CI make desk-setup
+  [ "$status" -eq 0 ]
+  [ -d desk/node_modules/electron/dist ]
+}
+
+@test "electron platform commands: package runs the installer script; run opens the unpacked app; old run is gone" {
+  mkelectron ''
+  uname_is Darwin
+  stub_cmd open 'echo "open $*" >>"$STUB_LOG/open.log"'
+  build_files dist release/Desk-1.2.0.dmg
+  run make desk-macos-package
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"desk: the macos files are in desk/release/<version>"* ]] || false
+  has_pm '^bun @desk \[run\] \[dist\]'
+  mkdir -p desk/release/mac-arm64/Desk.app
+  run make desk-macos-run
+  [ "$status" -eq 0 ]
+  grep -qx 'open release/mac-arm64/Desk.app' "$STUB_LOG/open.log" || false
+  uname_is Linux
+  mkdir -p desk/release/linux-unpacked
+  printf '#!/bin/bash\necho ran >>"$STUB_LOG/open.log"\n' >desk/release/linux-unpacked/desk
+  chmod +x desk/release/linux-unpacked/desk
+  run make desk-linux-run desk_PLATFORMS=linux
+  [ "$status" -eq 0 ]
+  grep -qx ran "$STUB_LOG/open.log" || false
+  uname_is Darwin
+  run make desk-run SCRIPT=dev
+  [ "$status" -ne 0 ]
+  run make desk-linux-build
+  [ "$status" -ne 0 ]
+  run make help
+  [[ "$output" == *"desk-macos-package"* ]] || false
+  [[ "$output" != *"desk-linux-"* && "$output" != *"desk-macos-release"* ]] || false
+  run make desk-stop
+  [[ "$output" == *"desk: nothing is running"* ]] || false
 }
 
 @test "electron version is the version of package.json, and bump rewrites it there only" {
@@ -1065,7 +1125,7 @@ scaffold_mk() {
   d="$R/new"
   scaffold "$d" --part desk:app-electron
   [ -f "$d/.github/workflows/release.yml" ]
-  grep -q 'app-electron.yml@v1.20' "$d/.github/workflows/release.yml"
+  grep -q 'app-electron.yml@v1.21' "$d/.github/workflows/release.yml"
   ! grep -q 'confirm: production' "$d/.github/workflows/release.yml"
   ! grep -q 'store:' "$d/.github/workflows/release.yml"
 }
@@ -1095,7 +1155,7 @@ scaffold_mk() {
   sa_setup
   d="$R/new"
   scaffold "$d" --part web:js
-  grep -q 'js.yml@v1.20' "$d/.github/workflows/checks.yml"
+  grep -q 'js.yml@v1.21' "$d/.github/workflows/checks.yml"
   ! grep -q 'SECRETS_DEPLOY_KEY' "$d/.github/workflows/checks.yml"
   ! grep -q 'deploy_staging' "$d/.github/workflows/checks.yml"
   ! grep -q 'confirm: production' "$d/.github/workflows/release.yml"
@@ -1151,7 +1211,7 @@ scaffold_mk() {
   sa_setup
   d="$R/new"
   scaffold "$d" --part web:js --part desk:app-electron
-  sed -i.bak '1s/v1\.20/v1.16/' "$d/make/kinds/js.mk"
+  sed -i.bak '1s/v1\.21/v1.16/' "$d/make/kinds/js.mk"
   rm -f "$d/make/kinds/js.mk.bak"
   run "$STD_SKILL_DIR/scripts/audit.sh" "$d"
   [ "$status" -eq 1 ]

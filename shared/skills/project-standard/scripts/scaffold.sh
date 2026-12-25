@@ -33,7 +33,7 @@
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.20
+readonly STD_VERSION=1.21
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
@@ -591,24 +591,24 @@ readme_build() {
       ;;
     app-flutter)
       echo "Create it here with \`flutter create --org <org> .\` (from this folder), then use \`make $p-dev\`,"
-      echo "\`make $p-build\`, \`make $p-release TARGET=ios|android CONFIRM=production\` from the project root."
+      echo "\`make $p-build\`, \`make $p-ios-release CHANNEL=testflight CONFIRM=production\` and \`make $p-android-release CHANNEL=play CONFIRM=production\` from the project root."
       ;;
     app-tauri)
       echo "Create it here with \`pnpm create tauri-app\`, then use \`make $p-dev\`, \`make $p-build\`,"
-      echo "\`make $p-release TARGET=macos|linux CONFIRM=production\` from the project root."
+      echo "\`make $p-macos-package\` (the installer) from the project root. \`${p}_PLATFORMS\` in \`make/project.mk\` lists its platforms."
       ;;
     app-xcode)
       echo "Create the Xcode project in this folder, then use \`make $p-build\`, \`make $p-dev\` (simulator) and"
-      echo "\`make $p-release TARGET=ios|macos CONFIRM=production\` from the project root. A Mac app or command line tool:"
+      echo "\`make $p-ios-release CHANNEL=testflight CONFIRM=production\` from the project root. A Mac app or command line tool:"
       echo "\`${p}_PLATFORM := macos\` in \`make/project.mk\` (\`make $p-dev\` then runs it here)."
       ;;
     app-android)
       echo "Create the Gradle project in this folder (Android Studio, New Project), then use \`make $p-build\` and"
-      echo "\`make $p-release TARGET=android CONFIRM=production\` from the project root."
+      echo "\`make $p-android-release CHANNEL=play CONFIRM=production\` from the project root."
       ;;
     docker)
       echo "Put the \`Dockerfile\` (and \`compose.yaml\` for \`make dev\`) here. \`make $p-build\` builds it for amd64"
-      echo "and arm64, \`make $p-release\` pushes it."
+      echo "and arm64, \`make $p-release CHANNEL=registry\` pushes it."
       ;;
     app-electron)
       echo "Create it here (\`npm create electron-vite\`, \`create-electron-app\` or by hand), then use \`make $p-dev\` and"
@@ -639,7 +639,7 @@ readme_build() {
     js)
       echo "\`make $p-dev\`, \`make $p-check\`, \`make $p-test\` and \`make $p-build\` run the scripts of \`package.json\` with the"
       echo "package manager of the lockfile (this folder's, or the project root's when this is a package of a workspace);"
-      echo "\`make $p-run SCRIPT=<name>\` runs any other one."
+      echo "\`make $p-script SCRIPT=<name>\` runs any other one."
       ;;
     go)
       echo "Create the module here with \`go mod init <module>\`, then \`make $p-check\` runs gofmt, go vet and"
@@ -729,7 +729,7 @@ readme_config() {
     altium)
       echo "The layout is fixed (\`<Board>.PrjPcb\`, \`.SchDoc\`, \`.PcbDoc\` and \`.OutJob\` here, \`sheets/\`,"
       echo "\`library/\`); \`make $p-check\` enforces it. The revision is \`VERSION\`. The BOM is the one the OutJob writes"
-      echo "to \`outputs/\` (\`*BOM*.csv\`, and its \`.xlsx\`), not a committed file: \`make $p-bom\` hands it to the \`bom\` skill."
+      echo "to \`outputs/\` (\`*BOM*.csv\`, and its \`.xlsx\`), not a committed file: \`make $p-bom-source\` hands it to the \`bom\` skill."
       echo
       echo "Parts come from the shared Altium library, a git submodule at \`$(altium_library)\` (\`ALTIUM_LIBRARY\`;"
       echo "the repository is \`ALTIUM_LIBRARY_PROJECT\`, by default \`<owner>/altium-library\`). \`make $p-setup\` adds it,"
@@ -807,9 +807,9 @@ readme_release() {
   case $k in
     zephyr | espidf | pio | arm-gcc | circuitpython | silabs)
       if fw_publishes; then
-        echo "The OTA upload stays manual, $manual (locally: \`make $p-release ENV=production CONFIRM=production\`)."
+        echo "The OTA upload stays manual, $manual (locally: \`make $p-release CHANNEL=ota ENV=production CONFIRM=production\`)."
       else
-        echo "No OTA upload: the project has no OTA bucket (no Cloudflare), so \`make $p-release\` skips the publish."
+        echo "No OTA upload: the project has no OTA bucket (no Cloudflare), so \`make $p-release\` refuses."
         echo "Set \`OTA_BUCKET\` in \`make/project.mk\` and scaffold the workflows again to publish."
       fi
       ;;
@@ -844,7 +844,7 @@ readme_release() {
       echo "The workflow pushes the image to ghcr.io tagged \`:<version>\` and records its digest in the Release."
       ;;
     python)
-      echo "PyPI only by hand, $manual (locally: \`make $p-release PUBLISH=1 CONFIRM=production\`)."
+      echo "PyPI only by hand, $manual (locally: \`make $p-release CHANNEL=pypi CONFIRM=production\`)."
       ;;
   esac
 }
@@ -953,7 +953,7 @@ _Which bootloader, how to enter it (button, command, pin), how images are signed
 
 ## Updating
 
-_\`make $p-flash\` over the probe or USB, and the over-the-air path (\`make $p-release\`)._
+_\`make $p-flash\` over the probe or USB, and the over-the-air path (\`make $p-release CHANNEL=ota\`)._
 
 ## Recovery
 
@@ -1002,7 +1002,7 @@ EOF
       local stackup_src="the board's \`.kicad_pcb\` (Board Setup, Physical Stackup)"
       [[ $k != altium ]] || stackup_src="the board's \`.PcbDoc\` (Layer Stack Manager)"
       cat <<EOF
-_How this board is fabricated and assembled. \`make $p-release\` publishes the fab files._
+_How this board is fabricated and assembled. \`make $p-build\` makes the fab files, \`make $p-github-release\` attaches them to the Release._
 
 ## Fabrication
 
@@ -1221,8 +1221,8 @@ _Certificates, provisioning profiles, keystores: their names in \`secrets.schema
 
 ## Channels
 
-_TestFlight / App Store, Play tracks, the OTA channel, direct downloads: what \`make $p-release TARGET=\` publishes
-where._
+_TestFlight / App Store, Play tracks, the OTA channel, direct downloads: what \`make $p-<platform>-release CHANNEL=\`
+publishes where._
 
 ## Permissions
 
@@ -1258,7 +1258,7 @@ or Xcode settings must read the environment (not wired by default). Each unsigne
 
 _iOS: no ipa in the Release; the dSYMs zip is, and the TestFlight build number is written into the Release notes.
 Android: the release apk is linked; the aab and the mapping file are workflow artifacts (kept 7 days), not release files. Stores are
-never published from a tag: \`make $p-release\` with \`CONFIRM=production\` is the manual step._
+never published from a tag: \`make $p-<platform>-release\` with \`CHANNEL=\` and \`CONFIRM=production\` is the manual step._
 
 ## Updates
 
@@ -1449,7 +1449,7 @@ project_docs() {
     printf '_The order and the checks of a release. A push to main deploys staging (not a production-only part);\n'
     printf 'the part'"'"'s tag (`make <part>-bump`, `make release-push`) deploys production, then makes its GitHub\n'
     printf 'Release. By hand: `make <part>-deploy ENV=production CONFIRM=production`, or release.yml from the\n'
-    printf 'Actions tab with part and confirm `production`; an image: `make <part>-release`._\n\n'
+    printf 'Actions tab with part and confirm `production`; an image: `make <part>-release CHANNEL=registry`._\n\n'
     printf '## Rollback\n\n'
     printf '_How to go back: `make versions ENV=production`, `make rollback ENV=production CONFIRM=production`,\n'
     printf 'and what a rollback does not undo (migrations, data)._\n\n'
@@ -1808,7 +1808,7 @@ ci_owner_check() {
 # ci_has_production KIND: the kind has a step that goes to production by hand (OTA, store, deploy, PyPI).
 # fw_publishes: the firmware parts publish OTA, so they get a production job: the project has a Cloudflare part
 # (cloud-worker, web-pages) or an existing make/project.mk sets OTA_BUCKET (or <part>_OTA_BUCKET). Without either,
-# make <part>-release skips the publish, so release.yml gets no production job for them.
+# make <part>-release refuses (1.21), so release.yml gets no production job for them.
 fw_publishes() {
   local k
   for k in "${P_KINDS[@]}"; do

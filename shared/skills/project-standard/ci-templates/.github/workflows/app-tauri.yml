@@ -1,5 +1,5 @@
-# project-standard ci-templates v1.20: app-tauri (a Tauri 2 app; Linux, Windows and macOS release files, iOS and Android published by hand).
-# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-tauri.yml@v1.20.
+# project-standard ci-templates v1.21: app-tauri (a Tauri 2 app; Linux, Windows and macOS release files, iOS and Android published by hand).
+# Called by a project's .github/workflows/checks.yml and release.yml as uses: mayankgautam-me/ci-templates/.github/workflows/app-tauri.yml@v1.21.
 
 on:
   workflow_call:
@@ -923,7 +923,7 @@ jobs:
       - name: Publish to TestFlight (production)
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" CONFIRM=production
+        run: make "$PART-release" CHANNEL=testflight CONFIRM=production
 
   publish-android:
     if: ${{ inputs.confirm == 'production' && !failure() && !cancelled() }}
@@ -1046,7 +1046,7 @@ jobs:
       - name: Publish to Play or OTA (production)
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: make "$PART-release" CONFIRM=production
+        run: make "$PART-release" CHANNEL=ota CONFIRM=production
       - name: Keep unlinked
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

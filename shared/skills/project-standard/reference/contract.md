@@ -137,13 +137,25 @@ endef
 2. appends `group|<part>-<verb>|description` to `STD_HELP`.
 
 Extras (not one of the fixed verbs) use `std_extra` (`part,target-suffix,group,description`): help
-only, no fan-out. Kinds must only use these fixed verbs for fan-out:
+only, no fan-out. Every name a kind declares is a row of `reference/commands.tsv` (tests/commands.bats), which also holds the
+old names projects used. Kinds must only use these fixed verbs for fan-out:
 
 ```
 doctor setup update dev stop status logs reset check test test-e2e test-device format build
 deploy smoke test-remote preview promote versions rollback release version clean distclean
 flash erase monitor debug
 ```
+
+A root verb that no part has fails with exit 2 (`no part has 'x': nothing was done`), except `STD_FAN_OPTIONAL` (doctor
+setup update check test build clean distclean format smoke version), which only say so (1.21).
+
+Shared pieces since 1.21: `$(call std_channel,part,channels)` refuses unless one of those `CHANNEL=` values was typed;
+`$(std_docker)` stops with what to open when Docker is off; `$(call std_platform,part,platform,verb,description,arguments)`
+declares `<part>-<platform>-<verb>` as `<part>-<verb>` with those arguments, `std_platform_h` only its help, and
+`$(call std_host,platform)` starts a recipe that needs that platform's machine. A kind sets the default of
+`<part>_PLATFORMS` with `$(eval $(1)_PLATFORMS ?= ...)` before it reads it. A recipe line that holds `$(MAKE)` runs under
+`make -n`: never put it on a line that also writes to a board, uploads or publishes; use a line of its own or
+`$(STD_SUBMAKE)`.
 
 `teardown` and `prune` are root targets only, not verbs: no kind defines them. `teardown` runs the hidden
 `std-teardown-clean` (every part's `distclean`, then `clean` for the parts whose kind has no `distclean`) and lists the

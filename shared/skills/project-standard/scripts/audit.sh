@@ -344,6 +344,19 @@ for mk in make/project.mk make/local.mk; do
   done
 done
 
+# The make commands (1.21): the ones the docs, scripts and workflows name but the project does not have, old names in
+# make/local.mk, commands of its own it does not declare, and recipe lines make -n would run. scripts/commands.sh finds them.
+if ((STANDARD == 1)) && [[ -f "$DIR/make/common.mk" && -f "$DIR/make/project.mk" && -f "$SKILL_DIR/reference/commands.tsv" ]]; then
+  cmd_rc=0
+  "$SKILL_DIR/scripts/commands.sh" "$DIR" --records >"$WORK/commands" 2>"$WORK/commands.err" || cmd_rc=$?
+  if ((cmd_rc > 1)); then
+    add warn commands Makefile "the commands could not be checked: $(tail -1 "$WORK/commands.err")" "fix what make help reports, then run the audit again"
+  fi
+  while IFS="$US" read -r sev path msg fix; do
+    add "$sev" commands "$path" "$msg" "$fix"
+  done <"$WORK/commands"
+fi
+
 # ---------------------------------------------------------------------------------------------
 # 2b. hardware build outputs in git: outputs/ (make <part>-build) and production/ (make <part>-release, which
 # attaches the fab zip to the GitHub Release) are generated. The hardware folders are the hardware parts'

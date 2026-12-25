@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind hardware: a KiCad board (one .kicad_pro per part dir), driven by kicad-cli.
 #
@@ -31,7 +31,7 @@
 # KICAD_LIBRARY_PROJECT (owner/name of the shared library's repository; make/project.mk wins over the user config,
 # default <owner>/kicad-library) is where make ci-setup adds the KiCad deploy key; doctor prints it. The revision is <dir>/VERSION, else the rev of the board's title block.
 # Outputs go to <dir>/outputs/, the fab zip to <dir>/production/<Board>_v<rev>.zip, a release's files to
-# <dir>/release/<rev>/. make <part>-bump sets VERSION and tags <part>-v<rev>; <part>-release is the GitHub Release.
+# <dir>/release/<rev>/. make <part>-bump sets VERSION and tags <part>-v<rev>; <part>-github-release makes the GitHub Release.
 # Fonts (1.10): on macOS every kicad-cli call runs with FONTCONFIG_FILE set to a minimal config (the system and user font
 # folders, written once to $TMPDIR/project-standard-kicad-fonts.conf). KiCad's bundled fontconfig otherwise reads
 # Homebrew's newer /opt/homebrew/etc/fonts/conf.d and prints dozens of "Fontconfig warning" lines per ERC and DRC. Nothing
@@ -263,7 +263,7 @@ hw_doctor = $(hw_sh) say "$(1): hardware, KiCad $(KICAD_VERSION)"; \
   $(call hw_doctor_lib_$(if $(filter local,$($(1)_LIBRARY)),local,shared),$(1),$(2)) \
   if [ -n "$(KICAD_IBOM)" ] && [ -f "$(KICAD_IBOM)" ]; then ok "InteractiveHtmlBom"; else warn "InteractiveHtmlBom not found: build skips the iBOM"; fi; \
   if git lfs version >/dev/null 2>&1; then ok "git-lfs"; else warn "git-lfs missing (STEP, WRL and zips go to LFS): brew install git-lfs"; fi; \
-  if have gh; then ok "gh (GitHub Release)"; else warn "gh missing, needed by make $(1)-release: brew install gh"; fi; \
+  if have gh; then ok "gh (GitHub Release)"; else warn "gh missing, needed by make $(1)-github-release: brew install gh"; fi; \
   if [ "$$problems" -eq 0 ]; then ok "$(1) ready"; else die "$(1): $$problems problem(s), fixes above"; fi
 
 hw_bom = $(hw_sh) $(call hw_find,$(1),$(2)) \
@@ -283,7 +283,7 @@ $(1)_TEMPLATE ?= $$(STD_SKILL_DIR)/templates/hardware
 # empty: the shared library (KICAD_LIBRARY_DIR); local: the board's own sym-lib-table and fp-lib-table
 $(1)_LIBRARY ?=
 
-.PHONY: $(1)-doctor $(1)-setup $(1)-check $(1)-build $(1)-release $(1)-clean $(1)-version $(1)-new $(1)-bom $(1)-ibom $(1)-render
+.PHONY: $(1)-doctor $(1)-setup $(1)-check $(1)-build $(1)-clean $(1)-distclean $(1)-version $(1)-new $(1)-bom-source $(1)-ibom $(1)-render
 
 $(call std_verb,$(1),doctor,hardware,Check kicad-cli and the library variables and iBOM and warn when KiCad has the board open)
 $(1)-doctor:
@@ -313,16 +313,12 @@ $(call std_extra,$(1),render,hardware,3D renders of the top and bottom into $(2)
 $(1)-render:
 	@$$(call hw_render,$(1),$(2))
 
-$(call std_extra,$(1),bom,hardware,Hand sourcing and pricing to the bom skill)
-$(1)-bom:
+$(call std_extra,$(1),bom-source,hardware,Hand sourcing and pricing to the bom skill)
+$(1)-bom-source:
 	@$$(call hw_bom,$(1),$(2))
 
-# A board is published as its GitHub Release (the release workflow of tag <part>-v<rev>): release is
-# github-release (since v7; make $(1)-bump makes the tag, which release no longer does).
-$(call std_verb,$(1),release,release,The GitHub Release of the board: same as $(1)-github-release)
-$(1)-release:
-	@$$(MAKE) --no-print-directory $(1)-github-release
-
+# A board is published as its GitHub Release (the release workflow of tag <part>-v<rev>); make
+# $(1)-bump makes the tag. There is no $(1)-release: it was a second name of github-release (1.21).
 $(call std_release,$(1),hardware,$(2),hw_release_assets,check build)
 
 $(call std_verb,$(1),version,release,Board revision from $(2)/VERSION or the title block)
@@ -332,4 +328,7 @@ $(1)-version:
 $(call std_verb,$(1),clean,hardware,Remove $(2)/outputs)
 $(1)-clean:
 	@rm -rf "$$(CURDIR)/$(2)/outputs"
+
+$(call std_verb,$(1),distclean,hardware,The same as clean as this part downloads nothing)
+$(1)-distclean: $(1)-clean
 endef

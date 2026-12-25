@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind arm-gcc: a bare-metal arm-none-eabi firmware part (CubeMX export, libopencm3, own Makefile).
 #
@@ -102,6 +102,12 @@ std_fw_doctor_end = if [ "$$problems" -eq 0 ]; then ok "$(1) ready"; else die "$
 # In a tag pipeline (CI_COMMIT_TAG set) only a <part>-v* tag releases the part; locally always true.
 std_fw_tag_ok = case "$${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}}" in ""|$(1)-v*) true;; *) false;; esac
 
+# $(call std_fw_release_gate,part) (1.21): starts <part>-release and ends in &&, so the release sits on the same shell line. In
+# this order: a tag of another part has nothing to do here (exit 0), CHANNEL=ota was typed on the command line (std_channel),
+# and there is an OTA bucket. Without a bucket nothing can be published, so the release fails instead of only saying so.
+std_fw_release_gate = if ! { $(call std_fw_tag_ok,$(1)); }; then echo "$(1): tag $${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}} is not a $(1) release, nothing to do"; exit 0; fi; \
+  $(call std_channel,$(1),ota) && { [ -n "$(strip $($(1)_OTA_BUCKET))" ] || { echo "error $(1): no OTA bucket, so nothing was published: set OTA_BUCKET (or $(1)_OTA_BUCKET) in make/project.mk" >&2; exit 1; }; } &&
+
 # Refuses releases outside staging and production (the OTA store is remote).
 std_fw_remote_env = $(STD_FW_SH) case "$(ENV)" in staging|production) ;; *) die "release uploads to the OTA store: run it with ENV=staging or ENV=production";; esac
 
@@ -126,20 +132,80 @@ std_fw_release_hook = say "running $(1)_RELEASE_HOOK"; $($(1)_RELEASE_HOOK)
 std_fw_noop = :
 
 # $(call std_fw_provision,part): SERIAL= is required; runs <part>_PROVISION (a shell command line
-# from make/project.mk, with SERIAL, PART, PORT and PROBE exported), else flashes only.
-std_fw_provision = $(STD_FW_SH) serial="$(SERIAL)"; \
+# from make/project.mk, with SERIAL, PART, PORT and PROBE exported). Without one it fails (1.21): a flash alone sets up no unit.
+std_fw_provision = $(STD_FW_SH) $(if $(strip $($(1)_PROVISION)),,die "$(1)_PROVISION is not set: set it in make/project.mk to the command that sets up one unit (it gets SERIAL PART PORT PROBE); make $(1)-flash only flashes";) serial="$(SERIAL)"; \
   [ -n "$$serial" ] || die "SERIAL= is required: the serial number of the device being provisioned"; \
   case "$$serial" in *[!A-Za-z0-9._-]*) die "SERIAL=$$serial: letters, digits, dot, dash and underscore only";; esac; \
   export SERIAL="$$serial" PART="$(1)" PORT="$(PORT)" PROBE="$(PROBE)"; \
   say "provisioning $(1) serial $$serial"; \
-  $(call $(if $($(1)_PROVISION),std_fw_provision_hook,std_fw_provision_default),$(1))
-std_fw_provision_hook = $($(1)_PROVISION)
-std_fw_provision_default = warn "$(1)_PROVISION is not set in make/project.mk: flashing only"; $(MAKE) --no-print-directory $(1)-flash
+  $($(1)_PROVISION)
 
 # $(call std_fw_hook,part,VAR,what): run the shell command line in VAR or explain that it is unset.
 std_fw_hook = $(STD_FW_SH) $(call $(if $($(2)),std_fw_hook_run,std_fw_hook_missing),$(1),$(2),$(3))
 std_fw_hook_run = say "running $(2)"; $($(2))
 std_fw_hook_missing = die "$(3): set $(2) in make/project.mk to the command that does it for this board"
+
+# $(call std_fw_hooks,part,verbs) (1.21): the board commands only a project can write. For each verb whose setting
+# <part>_<VAR> (STD_FW_HOOK_<verb>) is a shell command line in make/project.mk it declares <part>-<verb>, which runs that
+# command through std_fw_hook. An unset one is no command at all: make says there is no rule for it and help does not list
+# it. factory-reset needs CONFIRM=erase and flash-first CONFIRM=fuse. A test-device that replaces the firmware asks for it in
+# its own setting: <part>_TEST_DEVICE = $(call std_confirm,erase) && ...
+STD_FW_HOOK_factory-reset := FACTORY_RESET
+STD_FW_HOOK_bootloader := BOOTLOADER
+STD_FW_HOOK_partitions := PARTITIONS
+STD_FW_HOOK_size-browse := SIZE_BROWSE
+STD_FW_HOOK_flash-first := FLASH_FIRST
+STD_FW_HOOK_test-device := TEST_DEVICE
+STD_FW_HOOK_shell := SHELL
+STD_FW_HOOK_SAY_factory-reset := Delete the user data and keep the firmware and needs CONFIRM=erase
+STD_FW_HOOK_SAY_bootloader := Put the board in its update mode
+STD_FW_HOOK_SAY_partitions := Print the flash layout
+STD_FW_HOOK_SAY_size-browse := Show what takes the space in a browser
+STD_FW_HOOK_SAY_flash-first := First write to a blank chip which may lock it and needs CONFIRM=fuse
+STD_FW_HOOK_SAY_test-device := Run the tests on a real board
+STD_FW_HOOK_SAY_shell := Open a shell in the build environment
+STD_FW_HOOK_CONFIRM_factory-reset := erase
+STD_FW_HOOK_CONFIRM_flash-first := fuse
+define std_fw_hook_cmd
+$(call $(if $(filter test-device,$(2)),std_verb,std_extra),$(1),$(2),firmware,$(STD_FW_HOOK_SAY_$(2)))
+.PHONY: $(1)-$(2)
+$(1)-$(2):
+	@$(if $(STD_FW_HOOK_CONFIRM_$(2)),$$(call std_confirm,$(STD_FW_HOOK_CONFIRM_$(2))) && ){ $$(call std_fw_hook,$(1),$(1)_$(STD_FW_HOOK_$(2)),$(2)); }
+
+endef
+std_fw_hooks = $(foreach v,$(2),$(if $(strip $($(1)_$(STD_FW_HOOK_$(v)))),$(call std_fw_hook_cmd,$(1),$(v))))
+
+# $(call std_fw_board,part,reboot-helper,dir,hook-verbs) (1.21): the board commands every firmware kind has: <part>-ports,
+# <part>-reboot (the kind's own helper, called with part and dir) and the project's hooks among hook-verbs.
+define std_fw_board
+$(call std_extra,$(1),ports,firmware,List the serial ports and the debug probes read only)
+$(call std_extra,$(1),reboot,firmware,Restart the board through PORT or the probe and write nothing)
+.PHONY: $(1)-ports $(1)-reboot
+$(1)-ports:
+	@$$(call std_fw_ports_list,$(1))
+$(1)-reboot:
+	@$$(call $(2),$(1),$(3))
+
+$(call std_fw_hooks,$(1),$(4))
+endef
+
+# $(call std_fw_ports_list,part): every serial port, then what each probe tool that is installed lists. Listing only: nothing
+# here connects to a chip. J-Link and ST-Link probes come from probe-rs or nrfutil (JLinkExe and st-info touch the board).
+std_fw_ports_list = $(STD_FW_SH) say "$(1): serial ports"; list=$$(ports); \
+  if [ -n "$$list" ]; then printf '%s\n' "$$list" | sed 's/^/  /'; else warn "none (looked for $(STD_PORT_GLOB)): plug the board in"; fi; \
+  for t in 'probe-rs list' 'nrfutil device list' 'dfu-util -l'; do have "$${t%% *}" || continue; \
+    say "$$t"; $$t 2>&1 < /dev/null | sed 's/^/  /' || warn "$$t failed"; done
+# The esptool arguments that restart an Espressif chip on $$port: it connects, reads the MAC and resets into the firmware.
+STD_FW_ESPTOOL_RESET = -p "$$port" --after hard_reset --no-stub read_mac
+# $(call std_fw_no_reboot,part,why)
+std_fw_no_reboot = die "PROBE=$($(1)_P) cannot restart the board: $(2)"
+
+# <part>_FLASH_ERASES (1.21): the PROBE values with which make <part>-flash erases the whole chip, its bootloader with it (for
+# example openocd). std_fw_flash_refused,part is 1 when flash is to be refused: the PROBE is one of them and CONFIRM=erase was
+# not typed. <part>-flash then has no prerequisite (no setup and no build), and std_fw_flash_guard,part, at the start of the
+# shell line that flashes, refuses. Unset: both are empty.
+std_fw_flash_refused = $(if $(filter $($(1)_FLASH_ERASES),$($(1)_P)),$(if $(and $(filter command line,$(origin CONFIRM)),$(filter erase,$(CONFIRM)),$(filter 1,$(words $(CONFIRM)))),,1))
+std_fw_flash_guard = $(if $(call std_fw_flash_refused,$(1)),{ $(call std_refuse,flashing with PROBE=$($(1)_P) erases the whole chip and its bootloader with it ($(1)_FLASH_ERASES): this needs CONFIRM=erase on the make command line); };)
 
 # Per-environment defines (1.8). <part>_ENV_DEFINES_<env> := NAME=value NAME2="a string" in make/project.mk, for env
 # local, staging or production: C preprocessor defines that every compile of the part gets for ENV (make <part>-build
@@ -337,6 +403,16 @@ armgcc_recover_builtin = $(STD_FW_SH) \
   esac; \
   ok "$(1): chip unlocked and erased"
 
+# reboot: a reset through the probe. A board in DFU mode has no command for it: its flash ends in :leave, which starts it.
+armgcc_reboot = $(STD_FW_SH) \
+  case "$($(1)_P)" in \
+    stlink) have st-flash || die "st-flash not found: brew install stlink"; st-flash reset;; \
+    probe-rs) $(call armgcc_need_chip,$(1)) probe-rs reset --chip "$($(1)_CHIP)" $(call armgcc_probe_sel,$(1));; \
+    openocd) $(call armgcc_need_ocd,$(1)) openocd $($(1)_OPENOCD_ARGS) -c 'init; reset run; shutdown';; \
+    *) $(call std_fw_no_reboot,$(1),use PROBE=stlink or probe-rs or openocd or press reset);; \
+  esac; \
+  ok "$(1): restarted"
+
 armgcc_debug = $(STD_FW_SH) $(call armgcc_artifacts,$(1),$(2)) gdb="$($(1)_PREFIX)gdb"; have "$$gdb" || gdb=gdb-multiarch; \
   case "$($(1)_P)" in \
     probe-rs) $(call armgcc_need_chip,$(1)) probe-rs gdb --chip "$($(1)_CHIP)" $(call armgcc_probe_sel,$(1)) & srv=$$!; gport=1337;; \
@@ -393,6 +469,9 @@ armgcc_release_assets = $(STD_FW_SH) $(call std_fw_lock,$($(1)_OUT),make $(1)-re
 #   DFU_ID          vid:pid[,vid:pid] for dfu-util -d;  DFU_ALT 0;  FLASH_ADDR 0x08000000
 #   FLASH_HINT      printed when a flash fails (for example how to get the board into DFU)
 #   MONITOR         tio -b BAUD (BAUD 115200);  RECOVER, PROVISION, OTA_*, WRANGLER, RELEASE_HOOK
+#   FACTORY_RESET, BOOTLOADER, PARTITIONS, SIZE_BROWSE, FLASH_FIRST, TEST_DEVICE   shell commands,
+#                  unset by default; each one that is set gives the part the command of that name (std_fw_hooks)
+#   FLASH_ERASES   the PROBE values whose flash erases the whole chip, such as openocd: flash then needs CONFIRM=erase
 #   ENV_DEFINES_<env>  C defines for ENV=<env> (local, staging, production), NAME=value words: CFLAGS and CXXFLAGS
 #                   of a CMake project; STD_ENV_CFLAGS for a Makefile project, whose Makefile adds
 #                   CFLAGS += $(STD_ENV_CFLAGS) (the build stops when it never names it)
@@ -423,7 +502,7 @@ $(1)_MONITOR ?= tio -b $$($(1)_BAUD)
 $(1)_RECOVER ?=
 $(1)_PROVISION ?=
 $(1)_OTA_BUCKET ?= $$(OTA_BUCKET)
-# no OTA bucket (no Cloudflare in the project): <part>-release publishes nothing, and help leaves it out
+# no OTA bucket (no Cloudflare in the project): <part>-release fails (1.21), and help leaves it out
 STD_HELP_HIDE += $$(if $$(strip $$($(1)_OTA_BUCKET)),,$(1)-release)
 $(1)_OTA_PREFIX ?= $$(PROJECT)/$(1)/$$(ENV)
 $(1)_WRANGLER ?= npx --yes wrangler@4
@@ -431,7 +510,7 @@ $(1)_RELEASE_HOOK ?=
 $(1)_P = $$(or $$(PROBE),$$($(1)_PROBE))
 $(1)_OUT = $$(CURDIR)/$(2)/$$($(1)_BUILD_DIR)
 
-.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-check $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-debug $(1)-release $(1)-version $(1)-size $(1)-provision $(1)-recover
+.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-check $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-debug $(1)-release $(1)-version $(1)-size $(1)-provision-device $(1)-recover
 
 $(call std_verb,$(1),doctor,firmware,Check the cross compiler and build system and probe and ports read only)
 $(1)-doctor:
@@ -450,8 +529,8 @@ $(1)-build:
 	@$$(call std_skip_unstarted,$(1),$(2),build) $$(call armgcc_build,$(1),$(2),)
 
 $(call std_verb,$(1),flash,firmware,Build then flash with PROBE= dfu stlink probe-rs or openocd and NOBUILD=1 to skip the build)
-$(1)-flash: $$(if $$(NOBUILD),,$(1)-build)
-	@$$(call std_refuse_unstarted,$(1),$(2),flash) $$(call armgcc_flash,$(1),$(2))
+$(1)-flash: $$(if $$(call std_fw_flash_refused,$(1)),,$$(if $$(NOBUILD),,$(1)-build))
+	@$$(call std_fw_flash_guard,$(1)) $$(call std_refuse_unstarted,$(1),$(2),flash) $$(call armgcc_flash,$(1),$(2))
 
 $(call std_verb,$(1),erase,firmware,Erase the whole chip and needs CONFIRM=erase)
 $(1)-erase:
@@ -473,16 +552,18 @@ $(call std_extra,$(1),size,firmware,Section sizes of the elf)
 $(1)-size:
 	@$$(call armgcc_size,$(1),$(2))
 
-$(call std_extra,$(1),provision,firmware,Per device setup SERIAL= through $(1)_PROVISION else flash only)
-$(1)-provision:
+$(call std_fw_board,$(1),armgcc_reboot,$(2),factory-reset bootloader partitions size-browse flash-first test-device)
+
+$(call std_extra,$(1),provision-device,firmware,Per device setup SERIAL= through $(1)_PROVISION which make/project.mk sets)
+$(1)-provision-device:
 	@$$(call std_fw_provision,$(1))
 
-$(call std_verb,$(1),release,release,Binary to the OTA store as ver and latest with ENV= and PROMOTE=1 for stable)
+$(call std_verb,$(1),release,release,Binary to the OTA store as ver and latest with CHANNEL=ota and ENV= and PROMOTE=1 for stable)
 $(1)-release:
-	@if [ -z "$$(strip $$($(1)_OTA_BUCKET))" ]; then echo "> $(1): no OTA bucket (no Cloudflare in this project): firmware publish skipped"; exit 0; fi; if $$(call std_fw_tag_ok,$(1)); then $(MAKE) --no-print-directory $(1)-release-run; else echo "$(1): tag $$$$CI_COMMIT_TAG is not a $(1) release, nothing to do"; fi
+	@$$(call std_fw_release_gate,$(1)) $(MAKE) --no-print-directory $(1)-release-run
 
 $(1)-release-run:
-	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(std_production_guard) && { $$(std_fw_remote_env); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call armgcc_release,$(1),$(2)); }
+	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(call std_channel,$(1),ota) && $$(std_production_guard) && { $$(std_fw_remote_env); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call armgcc_release,$(1),$(2)); }
 
 $(call std_verb,$(1),version,release,Firmware version from $(2)/VERSION)
 

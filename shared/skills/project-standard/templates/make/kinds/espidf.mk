@@ -1,4 +1,4 @@
-# project-standard v1.20 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.21 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind espidf: an ESP-IDF firmware part (idf.py, one build per chip target).
 #
@@ -104,6 +104,12 @@ std_fw_doctor_end = if [ "$$problems" -eq 0 ]; then ok "$(1) ready"; else die "$
 # In a tag pipeline (CI_COMMIT_TAG set) only a <part>-v* tag releases the part; locally always true.
 std_fw_tag_ok = case "$${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}}" in ""|$(1)-v*) true;; *) false;; esac
 
+# $(call std_fw_release_gate,part) (1.21): starts <part>-release and ends in &&, so the release sits on the same shell line. In
+# this order: a tag of another part has nothing to do here (exit 0), CHANNEL=ota was typed on the command line (std_channel),
+# and there is an OTA bucket. Without a bucket nothing can be published, so the release fails instead of only saying so.
+std_fw_release_gate = if ! { $(call std_fw_tag_ok,$(1)); }; then echo "$(1): tag $${GITHUB_REF_NAME:-$${CI_COMMIT_TAG:-}} is not a $(1) release, nothing to do"; exit 0; fi; \
+  $(call std_channel,$(1),ota) && { [ -n "$(strip $($(1)_OTA_BUCKET))" ] || { echo "error $(1): no OTA bucket, so nothing was published: set OTA_BUCKET (or $(1)_OTA_BUCKET) in make/project.mk" >&2; exit 1; }; } &&
+
 # Refuses releases outside staging and production (the OTA store is remote).
 std_fw_remote_env = $(STD_FW_SH) case "$(ENV)" in staging|production) ;; *) die "release uploads to the OTA store: run it with ENV=staging or ENV=production";; esac
 
@@ -128,20 +134,80 @@ std_fw_release_hook = say "running $(1)_RELEASE_HOOK"; $($(1)_RELEASE_HOOK)
 std_fw_noop = :
 
 # $(call std_fw_provision,part): SERIAL= is required; runs <part>_PROVISION (a shell command line
-# from make/project.mk, with SERIAL, PART, PORT and PROBE exported), else flashes only.
-std_fw_provision = $(STD_FW_SH) serial="$(SERIAL)"; \
+# from make/project.mk, with SERIAL, PART, PORT and PROBE exported). Without one it fails (1.21): a flash alone sets up no unit.
+std_fw_provision = $(STD_FW_SH) $(if $(strip $($(1)_PROVISION)),,die "$(1)_PROVISION is not set: set it in make/project.mk to the command that sets up one unit (it gets SERIAL PART PORT PROBE); make $(1)-flash only flashes";) serial="$(SERIAL)"; \
   [ -n "$$serial" ] || die "SERIAL= is required: the serial number of the device being provisioned"; \
   case "$$serial" in *[!A-Za-z0-9._-]*) die "SERIAL=$$serial: letters, digits, dot, dash and underscore only";; esac; \
   export SERIAL="$$serial" PART="$(1)" PORT="$(PORT)" PROBE="$(PROBE)"; \
   say "provisioning $(1) serial $$serial"; \
-  $(call $(if $($(1)_PROVISION),std_fw_provision_hook,std_fw_provision_default),$(1))
-std_fw_provision_hook = $($(1)_PROVISION)
-std_fw_provision_default = warn "$(1)_PROVISION is not set in make/project.mk: flashing only"; $(MAKE) --no-print-directory $(1)-flash
+  $($(1)_PROVISION)
 
 # $(call std_fw_hook,part,VAR,what): run the shell command line in VAR or explain that it is unset.
 std_fw_hook = $(STD_FW_SH) $(call $(if $($(2)),std_fw_hook_run,std_fw_hook_missing),$(1),$(2),$(3))
 std_fw_hook_run = say "running $(2)"; $($(2))
 std_fw_hook_missing = die "$(3): set $(2) in make/project.mk to the command that does it for this board"
+
+# $(call std_fw_hooks,part,verbs) (1.21): the board commands only a project can write. For each verb whose setting
+# <part>_<VAR> (STD_FW_HOOK_<verb>) is a shell command line in make/project.mk it declares <part>-<verb>, which runs that
+# command through std_fw_hook. An unset one is no command at all: make says there is no rule for it and help does not list
+# it. factory-reset needs CONFIRM=erase and flash-first CONFIRM=fuse. A test-device that replaces the firmware asks for it in
+# its own setting: <part>_TEST_DEVICE = $(call std_confirm,erase) && ...
+STD_FW_HOOK_factory-reset := FACTORY_RESET
+STD_FW_HOOK_bootloader := BOOTLOADER
+STD_FW_HOOK_partitions := PARTITIONS
+STD_FW_HOOK_size-browse := SIZE_BROWSE
+STD_FW_HOOK_flash-first := FLASH_FIRST
+STD_FW_HOOK_test-device := TEST_DEVICE
+STD_FW_HOOK_shell := SHELL
+STD_FW_HOOK_SAY_factory-reset := Delete the user data and keep the firmware and needs CONFIRM=erase
+STD_FW_HOOK_SAY_bootloader := Put the board in its update mode
+STD_FW_HOOK_SAY_partitions := Print the flash layout
+STD_FW_HOOK_SAY_size-browse := Show what takes the space in a browser
+STD_FW_HOOK_SAY_flash-first := First write to a blank chip which may lock it and needs CONFIRM=fuse
+STD_FW_HOOK_SAY_test-device := Run the tests on a real board
+STD_FW_HOOK_SAY_shell := Open a shell in the build environment
+STD_FW_HOOK_CONFIRM_factory-reset := erase
+STD_FW_HOOK_CONFIRM_flash-first := fuse
+define std_fw_hook_cmd
+$(call $(if $(filter test-device,$(2)),std_verb,std_extra),$(1),$(2),firmware,$(STD_FW_HOOK_SAY_$(2)))
+.PHONY: $(1)-$(2)
+$(1)-$(2):
+	@$(if $(STD_FW_HOOK_CONFIRM_$(2)),$$(call std_confirm,$(STD_FW_HOOK_CONFIRM_$(2))) && ){ $$(call std_fw_hook,$(1),$(1)_$(STD_FW_HOOK_$(2)),$(2)); }
+
+endef
+std_fw_hooks = $(foreach v,$(2),$(if $(strip $($(1)_$(STD_FW_HOOK_$(v)))),$(call std_fw_hook_cmd,$(1),$(v))))
+
+# $(call std_fw_board,part,reboot-helper,dir,hook-verbs) (1.21): the board commands every firmware kind has: <part>-ports,
+# <part>-reboot (the kind's own helper, called with part and dir) and the project's hooks among hook-verbs.
+define std_fw_board
+$(call std_extra,$(1),ports,firmware,List the serial ports and the debug probes read only)
+$(call std_extra,$(1),reboot,firmware,Restart the board through PORT or the probe and write nothing)
+.PHONY: $(1)-ports $(1)-reboot
+$(1)-ports:
+	@$$(call std_fw_ports_list,$(1))
+$(1)-reboot:
+	@$$(call $(2),$(1),$(3))
+
+$(call std_fw_hooks,$(1),$(4))
+endef
+
+# $(call std_fw_ports_list,part): every serial port, then what each probe tool that is installed lists. Listing only: nothing
+# here connects to a chip. J-Link and ST-Link probes come from probe-rs or nrfutil (JLinkExe and st-info touch the board).
+std_fw_ports_list = $(STD_FW_SH) say "$(1): serial ports"; list=$$(ports); \
+  if [ -n "$$list" ]; then printf '%s\n' "$$list" | sed 's/^/  /'; else warn "none (looked for $(STD_PORT_GLOB)): plug the board in"; fi; \
+  for t in 'probe-rs list' 'nrfutil device list' 'dfu-util -l'; do have "$${t%% *}" || continue; \
+    say "$$t"; $$t 2>&1 < /dev/null | sed 's/^/  /' || warn "$$t failed"; done
+# The esptool arguments that restart an Espressif chip on $$port: it connects, reads the MAC and resets into the firmware.
+STD_FW_ESPTOOL_RESET = -p "$$port" --after hard_reset --no-stub read_mac
+# $(call std_fw_no_reboot,part,why)
+std_fw_no_reboot = die "PROBE=$($(1)_P) cannot restart the board: $(2)"
+
+# <part>_FLASH_ERASES (1.21): the PROBE values with which make <part>-flash erases the whole chip, its bootloader with it (for
+# example openocd). std_fw_flash_refused,part is 1 when flash is to be refused: the PROBE is one of them and CONFIRM=erase was
+# not typed. <part>-flash then has no prerequisite (no setup and no build), and std_fw_flash_guard,part, at the start of the
+# shell line that flashes, refuses. Unset: both are empty.
+std_fw_flash_refused = $(if $(filter $($(1)_FLASH_ERASES),$($(1)_P)),$(if $(and $(filter command line,$(origin CONFIRM)),$(filter erase,$(CONFIRM)),$(filter 1,$(words $(CONFIRM)))),,1))
+std_fw_flash_guard = $(if $(call std_fw_flash_refused,$(1)),{ $(call std_refuse,flashing with PROBE=$($(1)_P) erases the whole chip and its bootloader with it ($(1)_FLASH_ERASES): this needs CONFIRM=erase on the make command line); };)
 
 # Per-environment defines (1.8). <part>_ENV_DEFINES_<env> := NAME=value NAME2="a string" in make/project.mk, for env
 # local, staging or production: C preprocessor defines that every compile of the part gets for ENV (make <part>-build
@@ -383,8 +449,12 @@ espidf_erase = $(STD_FW_SH) $(call espidf_env,$(1)) $(STD_FW_PORT) \
   python -m esptool --chip $($(1)_T) -p "$$port" erase_flash $(if $(filter 1,$($(1)_FLASH_ENCRYPTION) $($(1)_SECURE_BOOT)),--force); \
   ok "$(1): flash erased"
 
+espidf_reboot = $(STD_FW_SH) $(call espidf_env,$(1)) \
+  case "$($(1)_P)" in esptool) ;; *) $(call std_fw_no_reboot,$(1),espidf restarts it with esptool);; esac; $(STD_FW_PORT) \
+  python -m esptool --chip $($(1)_T) $(STD_FW_ESPTOOL_RESET); ok "$(1): restarted"
+
 espidf_fuse = $(STD_FW_SH) $(call espidf_env,$(1)) $(STD_FW_PORT)
-espidf_fuse_summary = $(call espidf_fuse,$(1)) python -m espefuse --chip $($(1)_T) -p "$$port" summary
+espidf_fuse_show = $(call espidf_fuse,$(1)) python -m espefuse --chip $($(1)_T) -p "$$port" summary
 espidf_fuse_burn = $(call espidf_fuse,$(1)) [ -n "$(EFUSE)" ] || die "EFUSE= is required, for example EFUSE='DIS_USB_JTAG 1'"; \
   warn "burning eFuses $(EFUSE) on $$port: irreversible"; \
   python -m espefuse --chip $($(1)_T) -p "$$port" --do-not-confirm burn_efuse $(EFUSE)
@@ -428,6 +498,10 @@ espidf_release_assets = $(STD_FW_SH) $(call espidf_need_build,$(1)) $(call std_f
 #                              (secure-boot, type espsecure-v2) from the secrets repo
 #   LOCKDOWN_EFUSES            eFuses make <part>-fuse-lockdown burns (chip specific)
 #   RECOVER, PROVISION, OTA_BUCKET, OTA_PREFIX, WRANGLER, RELEASE_HOOK   as in the zephyr kind
+#   FACTORY_RESET, BOOTLOADER, SIZE_BROWSE, FLASH_FIRST, TEST_DEVICE, SHELL   shell commands,
+#                  unset by default; each one that is set gives the part the command of that name (std_fw_hooks)
+#   PARTITIONS     replaces the built-in partitions command (idf.py partition-table)
+#   FLASH_ERASES   the PROBE values whose flash erases the whole chip, such as openocd: flash then needs CONFIRM=erase
 #   IDF_ARGS                   extra idf.py arguments
 #   ENV_DEFINES_<env>          C defines for ENV=<env> (local, staging, production), NAME=value words: idf.py gets
 #                              them as -D STD_ENV_DEFINES=<list>, which the top CMakeLists.txt applies before
@@ -450,7 +524,7 @@ $(1)_LOCKDOWN_EFUSES ?=
 $(1)_RECOVER ?=
 $(1)_PROVISION ?=
 $(1)_OTA_BUCKET ?= $$(OTA_BUCKET)
-# no OTA bucket (no Cloudflare in the project): <part>-release publishes nothing, and help leaves it out
+# no OTA bucket (no Cloudflare in the project): <part>-release fails (1.21), and help leaves it out
 STD_HELP_HIDE += $$(if $$(strip $$($(1)_OTA_BUCKET)),,$(1)-release)
 $(1)_OTA_PREFIX ?= $$(PROJECT)/$(1)/$$(ENV)
 $(1)_WRANGLER ?= npx --yes wrangler@4
@@ -461,7 +535,7 @@ $(1)_T = $$(or $$(TARGET),$$($(1)_TARGET))
 $(1)_P = $$(or $$(PROBE),$$($(1)_PROBE))
 $(1)_BUILD = $$(CURDIR)/$(2)/build/$$($(1)_T)
 
-.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-update $(1)-check $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-debug $(1)-release $(1)-version $(1)-size $(1)-config $(1)-keygen $(1)-provision $(1)-recover $(1)-fuse-summary $(1)-fuse-burn $(1)-fuse-lockdown
+.PHONY: $(1)-release-run $(1)-doctor $(1)-setup $(1)-update $(1)-check $(1)-build $(1)-clean $(1)-distclean $(1)-flash $(1)-erase $(1)-monitor $(1)-debug $(1)-release $(1)-version $(1)-size $(1)-partitions $(1)-config $(1)-keygen $(1)-provision-device $(1)-recover $(1)-fuse-show $(1)-fuse-burn $(1)-fuse-lockdown
 
 $(call std_verb,$(1),doctor,firmware,Check ESP-IDF and its tools and sdkconfig and keys and ports read only)
 $(1)-doctor:
@@ -472,8 +546,9 @@ $(1)-setup:
 	@$$(call std_skip_unstarted,$(1),$(2),setup) $$(call espidf_setup,$(1),$(2))
 
 # The commands that source the ESP-IDF environment install the pinned ESP-IDF and its tools first when they are not
-# there (std_ready in common.mk). release, release-assets and provision build or flash through these targets.
-$(call std_ready,$(1),$(2),espidf_ready,check build flash erase monitor debug size config fuse-summary fuse-burn fuse-lockdown)
+# there (std_ready in common.mk). release and release-assets build through these targets.
+$(call std_ready,$(1),$(2),espidf_ready,check build erase monitor debug reboot size partitions config fuse-show fuse-burn fuse-lockdown)
+# flash has it too, on its own line: a flash that is refused (std_fw_flash_refused) sets nothing up.
 
 $(call std_verb,$(1),update,firmware,List ESP-IDF releases or pin TO=vX.Y in make/project.mk and set up)
 $(1)-update:
@@ -488,8 +563,8 @@ $(1)-build:
 	@$$(call std_skip_unstarted,$(1),$(2),build) $$(call espidf_build,$(1),$(2),1)
 
 $(call std_verb,$(1),flash,firmware,Build then flash with esptool and checks the eFuses first when flash encryption is on)
-$(1)-flash: $$(if $$(NOBUILD),,$(1)-build)
-	@$$(call std_refuse_unstarted,$(1),$(2),flash) $$(call espidf_flash,$(1),$(2))
+$(1)-flash: $$(if $$(call std_fw_flash_refused,$(1)),,$(1)-ready $$(if $$(NOBUILD),,$(1)-build))
+	@$$(call std_fw_flash_guard,$(1)) $$(call std_refuse_unstarted,$(1),$(2),flash) $$(call espidf_flash,$(1),$(2))
 
 $(call std_verb,$(1),erase,firmware,Erase the whole flash and needs CONFIRM=erase)
 $(1)-erase:
@@ -499,9 +574,9 @@ $(call std_extra,$(1),recover,firmware,Run $(1)_RECOVER for a chip stuck half wa
 $(1)-recover:
 	@$$(call std_confirm,erase) && { $$(call std_fw_hook,$(1),$(1)_RECOVER,recover); }
 
-$(call std_extra,$(1),fuse-summary,firmware,Print the eFuse summary of the chip read only)
-$(1)-fuse-summary:
-	@$$(call espidf_fuse_summary,$(1))
+$(call std_extra,$(1),fuse-show,firmware,Print the eFuse summary of the chip read only)
+$(1)-fuse-show:
+	@$$(call espidf_fuse_show,$(1))
 
 $(call std_extra,$(1),fuse-burn,firmware,Burn EFUSE='NAME VALUE' irreversibly and needs CONFIRM=fuse)
 $(1)-fuse-burn:
@@ -523,6 +598,10 @@ $(call std_extra,$(1),size,firmware,Size report of the build per component)
 $(1)-size:
 	@$$(call espidf_action,$(1),$(2),size size-components)
 
+$(call std_extra,$(1),partitions,firmware,Print the partition table of the build through idf.py or run $(1)_PARTITIONS)
+$(1)-partitions:
+	@$$(if $$(strip $$($(1)_PARTITIONS)),$$(call std_fw_hook,$(1),$(1)_PARTITIONS,partitions),$$(call espidf_action,$(1),$(2),partition-table))
+
 $(call std_extra,$(1),config,firmware,menuconfig for sdkconfig.$$($(1)_T))
 $(1)-config:
 	@$$(call espidf_action,$(1),$(2),menuconfig)
@@ -531,16 +610,18 @@ $(call std_extra,$(1),keygen,firmware,Create the secure boot v2 key $$($(1)_KEY)
 $(1)-keygen:
 	@$$(call std_fw_keygen,$(1),$$($(1)_KEY),espsecure-v2)
 
-$(call std_extra,$(1),provision,firmware,Per device setup SERIAL= through $(1)_PROVISION else flash only)
-$(1)-provision:
+$(call std_fw_board,$(1),espidf_reboot,$(2),factory-reset bootloader size-browse flash-first test-device shell)
+
+$(call std_extra,$(1),provision-device,firmware,Per device setup SERIAL= through $(1)_PROVISION which make/project.mk sets)
+$(1)-provision-device:
 	@$$(call std_fw_provision,$(1))
 
-$(call std_verb,$(1),release,release,App image to the OTA store as ver and latest with ENV= and PROMOTE=1 for stable)
+$(call std_verb,$(1),release,release,App image to the OTA store as ver and latest with CHANNEL=ota and ENV= and PROMOTE=1 for stable)
 $(1)-release:
-	@if [ -z "$$(strip $$($(1)_OTA_BUCKET))" ]; then echo "> $(1): no OTA bucket (no Cloudflare in this project): firmware publish skipped"; exit 0; fi; if $$(call std_fw_tag_ok,$(1)); then $(MAKE) --no-print-directory $(1)-release-run; else echo "$(1): tag $$$$CI_COMMIT_TAG is not a $(1) release, nothing to do"; fi
+	@$$(call std_fw_release_gate,$(1)) $(MAKE) --no-print-directory $(1)-release-run
 
 $(1)-release-run:
-	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(std_production_guard) && { $$(std_fw_remote_env); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call espidf_release,$(1),$(2)); }
+	@$$(call std_refuse_unstarted,$(1),$(2),release) $$(call std_channel,$(1),ota) && $$(std_production_guard) && { $$(std_fw_remote_env); } && $$(if $$(NOBUILD),true,$(MAKE) --no-print-directory $(1)-build) && { $$(call espidf_release,$(1),$(2)); }
 
 $(call std_verb,$(1),version,release,Firmware version from $(2)/VERSION or version.txt)
 
