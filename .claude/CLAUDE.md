@@ -16,7 +16,7 @@ This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS s
 
 ```bash
 zsh bootstrap.sh check               # what differs from the repo: apps, links, macOS settings, Claude CLI and plugins, GitHub auth and clones, office toolchain, execution adapters, catalog skills, Touch ID, secrets; exit 1 to fix; links are checked against ~/.workbench even from a clone
-zsh bootstrap.sh <step>              # all | apps | home | macos | agents | agents-skills | agents-office | execution | rscode | claude | github | github-clone | touch-id | secrets-setup; each is safe to re-run
+zsh bootstrap.sh <step>              # all | tools | apps-admin | apps | home | macos | agents | agents-skills | agents-office | execution | rscode | claude | github | github-clone | touch-id | secrets-setup; each is safe to re-run
 zsh bootstrap.sh secrets-<cmd>       # enroll | add-machine | remove-machine | recovery | sync | doctor | list | restore-ssh; OWNER=<owner> for one repo
 zsh bootstrap.sh lock                # rewrite claude/versions.lock after a skill or plugin change; refuses to write an empty file
 bats claude/tests                    # the settings.json clean filter
@@ -40,7 +40,7 @@ zsh docs/screenshots/make/make.sh    # regenerate the README images after a visu
 
 ## Architecture
 
-**bootstrap.sh** (zsh): `apps` installs the `Brewfile` (adopting casks whose app is already in `/Applications`), `home` links dotfiles and runs `mise install`, `macos` runs `macos/defaults.sh`, `claude` links `claude/` into `~/.claude`, installs the Claude CLI with Homebrew and the missing skills and plugins; a failed shared link or catalog skill does not stop it, it exits 1 at the end. A file a link replaces is moved to `~/.workbench-backup/<time>/`. When `~/.claude/.workbench-linked` exists and `settings.json` is a plain file, an app replaced the link: `claude` copies it into `claude/settings.json` and relinks.
+**bootstrap.sh** (zsh): `all` (`step_all`) asks its questions first, runs the steps that need the user (`attended`), then the rest (`alone`); a step that prompts belongs in the first list, and under `WORKBENCH_GUIDED=1` it takes the opening answers instead of asking. `apps` installs the `Brewfile` (adopting casks whose app is already in `/Applications`), `home` links dotfiles and runs `mise install`, `macos` runs `macos/defaults.sh`, `claude` links `claude/` into `~/.claude`, installs the Claude CLI with Homebrew and the missing skills and plugins; a failed shared link or catalog skill does not stop it, it exits 1 at the end. A file a link replaces is moved to `~/.workbench-backup/<time>/`. When `~/.claude/.workbench-linked` exists and `settings.json` is a plain file, an app replaced the link: `claude` copies it into `claude/settings.json` and relinks.
 
 **macos/defaults.sh** (bash): one table of `domain|key|type|value`; `--check` compares, no argument applies and restarts Dock and Finder. A sandboxed app's domain (TextEdit) cannot be written from Claude's shell; it is reported for the user to run from Terminal.
 

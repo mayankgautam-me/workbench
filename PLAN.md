@@ -78,6 +78,7 @@ needs: [skills, settings]
 - [x] home/.ssh/config: drop the OrbStack include (OrbStack is uninstalled) {#bootstrap-ssh-orbstack}
 - [x] Docs match the code: bootstrap steps, check, casks, backups, branch rule, secrets per owner, CI v1.16, commit guard {#bootstrap-docs-current}
 - [x] Install the Claude Code CLI from the `claude-code@latest` cask, which conflicts with `claude-code` {#claude-code-latest}
+- [x] `bootstrap.sh all` asks and authorises everything first (questions, tools, home, macos, Touch ID, GitHub, secrets, apps that need the password), then runs the long part alone {#bootstrap-attended-first}
 
 ## Status band {#status-band}
 tech: hooks module, band above the prompt
@@ -507,4 +508,5 @@ needs: [bootstrap, instructions, settings]
 - 2026-11-14: the Brewfile is the bare minimum; a project's tools come from its own `make setup`
 - 2026-12-14: Orca removed for good; Delta and Zed replace it
 - 2026-12-17: Delta and Zed removed as well; no agent app or editor besides the Claude app and Neovim is set up here
+- 2026-12-25: `bootstrap.sh all` puts every prompt before the long downloads; Touch ID comes before the other password prompts so they take a fingerprint
 - 2026-12-19: RSCode is the editor beside the Claude app: code left, Claude Code extension docked right, settings in home/.rscode

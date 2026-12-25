@@ -26,23 +26,31 @@ most people will want.
    zsh ~/.workbench/bootstrap.sh all
    ```
 
-   The wizard installs apps (including GitHub CLI), links dotfiles,
-   and applies macOS preferences. It then:
-   - Signs in to GitHub using the browser if needed and configures Git credentials.
-   - Offers to enable Touch ID for sudo using Apple's `sudo_local` file, after
-     explicit confirmation. The script prints a rollback command.
-   - Checks local committed enrollment and encrypted-file recipient metadata for
-     each configured owner first. Skips already enrolled owners, including renamed
-     Macs; otherwise offers enrollment or completion and asks for a unique machine
-     label, hidden offline recovery keys, and optional SSH restoration. Existing
-     SSH keys are kept. Do not run this in a recorded agent terminal.
-   - Asks for a repository root (default `~/Projects`) and confirmation before
-     cloning GitHub repositories into `Personal/`, `Fabrolabs/`, `I2Sage/`,
-     or other owner-name folders. Existing matching checkouts are kept as-is. Clone errors identify the affected
-     repository; incomplete clones remain flagged by the final check until repaired.
-     Secrets repos and the already-cloned Workbench are excluded.
-   - Installs shared agent tooling and Claude setup.
-   - Runs the complete read-only check automatically, even if earlier steps fail.
+   It asks its questions at the start: the folder for your repositories (default
+   `~/Projects`), whether to enroll in the secrets repositories (have the offline
+   recovery keys at hand), and whether to start. Then it runs in two parts.
+
+   **With you**, in this order:
+
+   | Step | What it needs from you |
+   | --- | --- |
+   | `tools` | Your password, for Homebrew. Installs only what the next steps use. |
+   | `home`, `macos` | Nothing, or allowing Terminal to change an app's settings if macOS asks. |
+   | `touch-id` | Your password once more; later prompts take a fingerprint. Prints how to undo it. |
+   | `github` | Signing in, in the browser. |
+   | `secrets-setup` | The recovery key of each owner this Mac is not enrolled with (input hidden) and Touch ID. Restores the personal SSH key with Touch ID; an existing key is kept. |
+   | `apps-admin` | An approval for each cask that installs system files (J-Link, KiCad; downloaded while you sign in) and one for all the App Store apps. |
+
+   **On its own**, with the Mac kept awake: `apps`, `claude`, `agents-office`, `execution`,
+   `github-clone` and the complete check. Nothing in this part stops at a question or a
+   password; what could not be installed is in the check's report. The App Store
+   downloads (Xcode is large) are the last thing you approve, so you can leave after that.
+
+   A step that fails does not stop the others. Repositories are cloned into `Personal/`,
+   `Fabrolabs/`, `I2Sage/` or a folder named after the owner; matching checkouts are kept
+   as they are, and incomplete clones stay flagged by the check until repaired. If this
+   Mac's name is already registered in a secrets repository, as after reformatting it, the
+   new enrollment gets a number (`MacBook-Pro-2`). Do not run this in a recorded agent terminal.
 
 4. Log out and in again for keyboard and Dark mode settings if necessary.
    You can run the unified check at any time:
@@ -58,6 +66,8 @@ first, never deleted.
 
 | Command | What it does |
 | --- | --- |
+| `bootstrap.sh tools` | Installs Homebrew if needed and the few tools the sign-in steps use (gh, jq, mise, sops, age, mas and the Touch ID modules). |
+| `bootstrap.sh apps-admin` | Installs the Brewfile's apps that ask for your password: casks with an installer or files in `/Library`, found from Homebrew's own data, then the App Store apps with one approval. |
 | `bootstrap.sh apps` | Installs Homebrew if needed, then installs the [Brewfile](Brewfile): formulas, casks and App Store apps. A cask whose app is already in `/Applications` is adopted, not reinstalled. |
 | `bootstrap.sh home` | Links every file in `home/` to the same place under `~`, moves a `~/.gitconfig` aside (git reads `~/.config/git/config`), and installs the mise runtimes. |
 | `bootstrap.sh macos` | Applies [macos/defaults.sh](macos/defaults.sh) and imports the Tokyo Night Terminal profile. |
@@ -70,7 +80,7 @@ first, never deleted.
 | `bootstrap.sh agents-skills` | Install missing portable third-party catalog skills into the common directory and share them. |
 | `bootstrap.sh agents-office [--check]` | Install or validate the isolated office toolchain and portable provider-neutral document skills. |
 | `bootstrap.sh execution [--check]` | Apply or inspect shared lifecycle observers and read-only MCP provider adapters. |
-| `bootstrap.sh all` | Guided end-to-end setup including GitHub, optional secrets and repository cloning, Touch ID, shared agents, and automatic final check. |
+| `bootstrap.sh all` | Guided end-to-end setup: questions first, then the steps that need you, then the long ones on their own, then the check (see [Set up a Mac](#set-up-a-mac)). |
 | `bootstrap.sh check` | Checks apps, links, macOS, runtimes, GitHub authentication and configured clones, shared skills and execution/office adapters, Claude/Codex, Touch ID and enrolled secrets. Exits 1 when something needs attention. Optional unconfigured steps are reported as notes. Links and agent adapters are always checked against `~/.workbench` (or `$WORKBENCH_LIVE`), so `check` run from another clone, such as an agent's worktree, still reports this Mac. |
 | `bootstrap.sh lock` | Rewrites `claude/versions.lock` from the installed skills and plugins. It refuses to write an empty lock file. |
 
@@ -128,7 +138,8 @@ For this Workbench setup, restore the personal SSH key after the
 zsh ~/.workbench/bootstrap.sh secrets-restore-ssh
 ```
 
-Enter the offline age recovery key at the hidden prompt. The command restores
+On an enrolled Mac, approve Touch ID; otherwise enter the offline age recovery key at the
+hidden prompt. The command restores
 `~/.ssh/id_ed25519` with mode `600` and refuses to overwrite an existing key.
 
 `bootstrap.sh all` offers secrets setup interactively; these explicit commands remain available. Project

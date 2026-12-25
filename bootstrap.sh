@@ -4,7 +4,9 @@
 #   git clone https://github.com/mayankgautam-me/workbench.git ~/.workbench
 #   zsh ~/.workbench/bootstrap.sh all
 #
-#   all      guided fresh-Mac setup, followed by the complete check
+#   all      guided fresh-Mac setup: everything that needs you first, then the rest alone, then check
+#   tools    install Homebrew if missing, and the few tools the sign-in steps need
+#   apps-admin  the Brewfile's apps that ask for your password: some casks and the App Store
 #   apps     install Homebrew if missing, then install the Brewfile
 #   home     link home/ into ~, then install the mise runtimes
 #   macos    macOS settings and the Terminal profile
@@ -68,8 +70,11 @@ panels_id=workbench.claude-panels
 panels_stamp="$HOME/.cache/workbench/rscode-panels.sha"
 
 say() { print -r -- "$*"; }
+# `all` asks its questions once, at the start, and exports WORKBENCH_GUIDED=1: the steps then take
+# that as the yes to their own questions. Run on its own, a step still asks.
 confirm() {
   local answer
+  [[ ${WORKBENCH_GUIDED:-} == 1 ]] && return 0
   [[ -t 0 ]] || return 1
   read -r "answer?$1 [y/N] " || return 1
   [[ ${answer:l} == y || ${answer:l} == yes ]]
@@ -159,6 +164,58 @@ ensure_homebrew() {
   eval "$shellenv"
 }
 
+# What the steps that need you use, so they can come before the long downloads.
+setup_tools=(gh jq mise sops age age-plugin-se pam-reattach mas)
+
+step_tools() {
+  say "tools"
+  ensure_homebrew
+  local f
+  local -a missing=()
+  for f in $setup_tools; do
+    brew list --formula "$f" >/dev/null 2>&1 || missing+=("$f")
+  done
+  (( ${#missing} == 0 )) || brew install $missing
+}
+
+# The Brewfile's casks that write outside /Applications and so ask for your password: a pkg or
+# installer, or files put in /Library (KiCad's demos).
+admin_casks() {
+  brew bundle list --cask --file "$repo/Brewfile" | grep -vx kaset | xargs brew info --json=v2 --cask \
+    | jq -r '.casks[] | select(any(.artifacts[]; has("pkg") or has("installer")
+        or (has("artifact") and any(.. | strings; test("^/(Library|usr|etc)/"))))) | .token'
+}
+missing_admin_casks() {
+  local c
+  for c in $(admin_casks); do brew list --cask "$c" >/dev/null 2>&1 || print -r -- "$c"; done
+}
+mas_ids() { sed -nE 's/^mas .*id: *([0-9]+).*/\1/p' "$repo/Brewfile"; }
+
+# Downloads for apps-admin; `all` runs it in the background while you sign in.
+step_apps_fetch() {
+  local -a casks=($(missing_admin_casks))
+  (( ${#casks} == 0 )) || brew fetch --cask $casks
+}
+
+step_apps_admin() {
+  say "apps-admin"
+  ensure_homebrew
+  local c list failed=0
+  for c in $(missing_admin_casks); do
+    brew install --cask --adopt "$c" || { say "  failed: $c"; failed=1; }
+  done
+  # The App Store last: brew bundle hands mas every missing app at once, so it asks once, at the start.
+  list=$(mktemp) || return 1
+  grep '^mas ' "$repo/Brewfile" > "$list" || true
+  if ! HOMEBREW_NO_AUTO_UPDATE=1 brew bundle check --no-upgrade --file "$list" >/dev/null 2>&1; then
+    say "  App Store apps: approve the password or Touch ID prompt. Nothing after it needs you."
+    brew bundle install --no-upgrade --file "$list" \
+      || { say "  some App Store apps failed; sign in to the App Store, then run bootstrap.sh apps-admin"; failed=1; }
+  fi
+  rm -f "$list"
+  return $failed
+}
+
 step_apps() {
   say "apps"
   ensure_homebrew
@@ -167,9 +224,17 @@ step_apps() {
   if brew help trust >/dev/null 2>&1; then
     brew trust --cask sozercan/repo/kaset
   fi
+  # In the part of `all` that runs alone nothing may stop at a password: apps-admin had its turn,
+  # and check reports what it could not install.
+  local -a skip=()
+  if [[ ${WORKBENCH_UNATTENDED:-} == 1 ]]; then
+    skip=($(missing_admin_casks))
+    export HOMEBREW_BUNDLE_CASK_SKIP="$skip" HOMEBREW_BUNDLE_MAS_SKIP="${(j: :)${(f)$(mas_ids)}}"
+  fi
   # A cask whose app is already in /Applications (installed by hand) is adopted, not reinstalled.
   local c
   for c in $(brew bundle list --cask --file "$repo/Brewfile"); do
+    (( ${skip[(Ie)$c]} )) && continue
     [[ $c == kaset ]] && c=sozercan/repo/kaset
     brew list --cask "$c" >/dev/null 2>&1 || brew install --cask --adopt "$c" || say "  failed: $c"
   done
@@ -322,23 +387,74 @@ step_lock() {
   say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)"
 }
 
+# The questions of `all`, asked together before anything is installed.
+setup_questions() {
+  local answer root state="$HOME/.local/state/workbench/github-clones.json"
+  say "Everything that needs you comes first; the long downloads then run on their own."
+  say "  With you:  your password for Homebrew and Touch ID, GitHub in the browser, recovery keys,"
+  say "             then one approval each for the apps that install system files and the App Store"
+  say "  Alone:     the other apps, Claude Code, agent tools, your repositories, the final check"
+  say "Sign in to the App Store before you start."
+  say ""
+  root=$(plutil -extract root raw -o - "$state" 2>/dev/null) || root=''
+  if [[ -z $root ]]; then
+    read -r "answer?Folder for your GitHub repositories [~/Projects]: " || return 1
+    root=${answer:-$HOME/Projects}
+    [[ $root == "~" || $root == "~/"* ]] && root="$HOME${root#\~}"
+  fi
+  WORKBENCH_SECRETS=1
+  if [[ ! -r $HOME/.config/project-standard/age/se.txt ]]; then
+    confirm "Enroll this Mac in your secrets repositories? It needs the offline recovery keys and pushes this Mac's public keys to GitHub." \
+      || WORKBENCH_SECRETS=0
+  fi
+  confirm "Start? This also turns on Touch ID for sudo and clones your missing repositories into $root." || return 1
+  export WORKBENCH_GUIDED=1 WORKBENCH_SECRETS WORKBENCH_CLONE_ROOT="$root"
+}
+
 step_all() {
-  local stage
+  local stage fetch_pid='' started=$SECONDS
   local -a failed=()
-  for stage in apps home macos github touch-id secrets-setup github-clone claude agents-office execution; do
+  # What needs you, then what does not. Each part keeps the order its steps depend on: tools before
+  # everything, Touch ID before the other password prompts, GitHub before secrets and clones,
+  # ~/.claude linked before execution writes its hooks there.
+  local -a attended=(tools home macos touch-id github secrets-setup apps-admin)
+  local -a alone=(apps claude agents-office execution github-clone)
+  if [[ -t 0 ]]; then
+    setup_questions || { say "Nothing was changed."; return 1; }
+    caffeinate -i -w $$ &!   # a Mac that sleeps would stop the downloads
+  fi
+  for stage in $attended $alone; do
+    if [[ $stage == "$alone[1]" ]]; then
+      export WORKBENCH_UNATTENDED=1 GIT_TERMINAL_PROMPT=0
+      say ""
+      say "Nothing more is needed from you: the rest runs on its own and ends with a check."
+    fi
     say ""
     say "=== $stage ==="
+    if [[ $stage == secrets-setup && ${WORKBENCH_SECRETS:-1} == 0 ]]; then
+      say "Skipped as you chose; later: bootstrap.sh secrets-setup"
+      continue
+    fi
     if [[ $stage == secrets-setup || $stage == github-clone ]] && (( ${failed[(Ie)github]} )); then
       say "Skipped: GitHub authentication did not complete."
       failed+=("$stage")
       continue
     fi
+    if [[ $stage == apps-admin && -n $fetch_pid ]]; then
+      say "Waiting for the downloads started earlier..."
+      wait $fetch_pid || true   # apps-admin downloads what is missing itself
+    fi
     if ! zsh "$repo/bootstrap.sh" "$stage"; then failed+=("$stage"); fi
     refresh_path
+    if [[ $stage == tools ]]; then
+      zsh "$repo/bootstrap.sh" apps-fetch </dev/null >/dev/null 2>&1 &
+      fetch_pid=$!
+    fi
   done
   say ""
   say "=== Final check ==="
   if ! zsh "$repo/bootstrap.sh" check; then failed+=(check); fi
+  say "Took $(( (SECONDS - started) / 60 )) minutes."
   if (( ${#failed} )); then
     say "Setup needs attention: ${(j:, :)failed}. Rerun individual steps after fixing the issues."
     return 1
@@ -560,6 +676,28 @@ secrets_recipient_coverage() {
   done
 }
 
+# free_host_label NAME OWNER...: NAME, or NAME-2, NAME-3... when a checkout already has it, as after
+# reformatting this Mac. Clones what is missing, so one label fits every owner.
+free_host_label() {
+  local base=$1 label=$1 n=1 owner checkout taken
+  shift
+  for owner in "$@"; do
+    checkout="$HOME/.secrets-$owner"
+    [[ -e $checkout || -L $checkout ]] \
+      || (umask 077; git clone --quiet "https://github.com/$owner/secrets.git" "$checkout") >&2 || true
+  done
+  while true; do
+    taken=0
+    for owner in "$@"; do
+      checkout="$HOME/.secrets-$owner"
+      [[ -e "$checkout/recipients/se/$label.txt" || -e "$checkout/recipients/dev/$label.txt" ]] && taken=1
+    done
+    (( taken )) || break
+    n=$((n + 1)); label="$base-$n"
+  done
+  print -r -- "$label"
+}
+
 # The guided path never overwrites a hostname registered to another Mac.
 # The existing commands remain available for deliberate manual maintenance.
 step_secrets_setup() {
@@ -624,8 +762,12 @@ step_secrets_setup() {
       else
         if [[ -z $new_host ]]; then
           default_host=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
-          read -r "new_host?Unique machine label [$default_host]: "
-          new_host=${new_host:-$default_host}
+          if [[ ${WORKBENCH_GUIDED:-} == 1 ]]; then
+            new_host=$(free_host_label "$default_host" "${owners[@]}")
+          else
+            read -r "new_host?Unique machine label [$default_host]: "
+            new_host=${new_host:-$default_host}
+          fi
           [[ $new_host =~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' ]] || { say "Invalid machine label"; return 2; }
         fi
         host=$new_host
@@ -737,7 +879,8 @@ step_restore_ssh() (
   local checkout="$HOME/.secrets-mayankgautam-me"
   local asset=personal-ssh/keys/id_ed25519.sops
   local ssh_dir="$HOME/.ssh" target="$HOME/.ssh/id_ed25519"
-  local recovery_key='' scratch sops_bin
+  local recovery_key='' scratch sops_bin se_pub='' restored=0
+  local identity="$HOME/.config/project-standard/age/se.txt"
   if [[ -e $target || -L $target ]]; then
     say "An SSH key already exists at $target. Restore stopped." >&2
     return 1
@@ -751,19 +894,35 @@ step_restore_ssh() (
     return 1
   }
 
-  prompt_recovery_key || return $?
   umask 077
   mkdir -p "$ssh_dir"
   chmod 700 "$ssh_dir"
   scratch=$(mktemp -d "$ssh_dir/.restore.XXXXXXXX") || return 1
   trap '/bin/rm -f "$scratch/key"; /bin/rmdir "$scratch"' EXIT
-  if ! git -C "$checkout" show "HEAD:$asset" |
-    /usr/bin/env -i HOME="$scratch" XDG_CONFIG_HOME="$scratch" PATH=/usr/bin:/bin SOPS_AGE_KEY="$recovery_key" \
-      "$sops_bin" decrypt --input-type binary --output-type binary /dev/stdin >"$scratch/key"; then
-    say "Could not decrypt the SSH backup. No key was installed." >&2
-    return 1
+  # An enrolled Mac opens the backup with its own Touch ID key; the recovery key is for one that is not.
+  if [[ -r $identity ]] && command -v age-plugin-se >/dev/null; then
+    se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
+    if [[ -n $se_pub ]] && git -C "$checkout" show "HEAD:$asset" | grep -qF "\"$se_pub\""; then
+      say "Approve Touch ID to open the SSH backup."
+      if git -C "$checkout" show "HEAD:$asset" |
+        /usr/bin/env -i HOME="$scratch" XDG_CONFIG_HOME="$scratch" PATH="${commands[age-plugin-se]:h}:/usr/bin:/bin" SOPS_AGE_KEY_FILE="$identity" \
+          "$sops_bin" decrypt --input-type binary --output-type binary /dev/stdin >"$scratch/key"; then
+        restored=1
+      else
+        say "Touch ID did not open it; the recovery key can."
+      fi
+    fi
   fi
-  unset recovery_key
+  if (( ! restored )); then
+    prompt_recovery_key || return $?
+    if ! git -C "$checkout" show "HEAD:$asset" |
+      /usr/bin/env -i HOME="$scratch" XDG_CONFIG_HOME="$scratch" PATH=/usr/bin:/bin SOPS_AGE_KEY="$recovery_key" \
+        "$sops_bin" decrypt --input-type binary --output-type binary /dev/stdin >"$scratch/key"; then
+      say "Could not decrypt the SSH backup. No key was installed." >&2
+      return 1
+    fi
+    unset recovery_key
+  fi
   chmod 600 "$scratch/key"
   /bin/ln -h "$scratch/key" "$target" || return 1
   say "Restored $target"
@@ -900,6 +1059,9 @@ case $cmd in
   github-clone) python3 "$repo/shared/scripts/github-setup.py" clone ;;
   touch-id) shift; bash "$repo/macos/touch-id.sh" "$@" ;;
   secrets-setup) step_secrets_setup ;;
+  tools)  step_tools ;;
+  apps-fetch) step_apps_fetch ;;
+  apps-admin) step_apps_admin ;;
   apps)   step_apps ;;
   rscode) step_rscode ;;
   home)   hooks_path; step_home ;;

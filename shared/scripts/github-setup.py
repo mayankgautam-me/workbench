@@ -21,7 +21,14 @@ def output(*args):
     return run(*args, stdout=subprocess.PIPE).stdout.strip()
 
 
+# `bootstrap.sh all` asks its questions at the start and sets these.
+GUIDED = os.environ.get("WORKBENCH_GUIDED") == "1"
+CLONE_ROOT = os.environ.get("WORKBENCH_CLONE_ROOT") if GUIDED else None
+
+
 def confirm(message):
+    if GUIDED:
+        return True
     return sys.stdin.isatty() and input(message + " [y/N] ").strip().lower() in ("y", "yes")
 
 
@@ -117,7 +124,7 @@ def clones(check=False):
     if check and not saved:
         print("note: repository cloning not configured")
         return
-    if not check and not sys.stdin.isatty():
+    if not check and not CLONE_ROOT and not sys.stdin.isatty():
         print("note: repository cloning skipped (interactive terminal required)")
         return
     login, repos = inventory()
@@ -127,7 +134,8 @@ def clones(check=False):
         root = Path(saved["root"])
     else:
         default = saved.get("root", str(HOME / "Projects"))
-        root = Path(input(f"Repository root [{default}]: ").strip() or default).expanduser().resolve()
+        chosen = CLONE_ROOT or input(f"Repository root [{default}]: ").strip() or default
+        root = Path(chosen).expanduser().resolve()
         for folder in sorted({r[2] for r in repos}):
             print(f"  {folder}: {sum(r[2] == folder for r in repos)} repositories")
         if not confirm(f"Clone missing repositories into {root}?"):

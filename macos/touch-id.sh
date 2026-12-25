@@ -49,7 +49,8 @@ if (( want_reattach )); then
 fi
 echo "Enable Touch ID for sudo while preserving password authentication?"
 echo "Command: sudo /usr/bin/install -o root -g wheel -m 0444 $tmp $file"
-read -r -p "Proceed? [y/N] " answer
+# `bootstrap.sh all` has already asked.
+if [[ ${WORKBENCH_GUIDED:-} == 1 ]]; then answer=y; else read -r -p "Proceed? [y/N] " answer; fi
 [[ "$answer" == y || "$answer" == yes ]] || { echo "Touch ID skipped"; exit 0; }
 if [[ -f "$file" ]]; then
   umask 077

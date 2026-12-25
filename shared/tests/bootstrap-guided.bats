@@ -6,21 +6,132 @@ setup() {
   mkdir -p "$HOME/.local/bin"
   cat > "$HOME/.local/bin/zsh" <<'SH'
 #!/bin/bash
+[[ "$2" == apps-fetch ]] && exit 0   # runs in the background, so its place in the log is not fixed
 echo "$2" >> "$STAGE_LOG"
+echo "$2 guided=${WORKBENCH_GUIDED:-} alone=${WORKBENCH_UNATTENDED:-} root=${WORKBENCH_CLONE_ROOT:-}" >> "$STAGE_LOG.env"
 [[ "$2" != "${FAIL_STAGE:-}" ]]
 SH
   chmod +x "$HOME/.local/bin/zsh"
 }
 
-@test "guided setup invokes each stage followed by full verification" {
-  run /bin/zsh "$ROOT/bootstrap.sh" all
+stages='tools home macos touch-id github secrets-setup apps-admin apps claude agents-office execution github-clone check'
+
+# Runs `all` on a terminal of its own and types the given answers.
+in_terminal() {
+  printf '#!/bin/bash\n' > "$HOME/.local/bin/caffeinate"
+  chmod +x "$HOME/.local/bin/caffeinate"
+  python3 - "$ROOT/bootstrap.sh" "$@" <<'PY'
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv("/bin/zsh", ["zsh", sys.argv[1], "all"])
+os.write(fd, "".join(a + "\n" for a in sys.argv[2:]).encode())
+out = b""
+while True:
+    try:
+        part = os.read(fd, 4096)
+    except OSError:
+        break
+    if not part:
+        break
+    out += part
+print(out.decode())
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+}
+
+@test "guided setup asks first, then runs what needs you before what does not" {
+  run in_terminal '~/Code' y y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STAGE_LOG")" = "$(printf '%s\n' apps home macos github touch-id secrets-setup github-clone claude agents-office execution check)" ]
+  [ "$(cat "$STAGE_LOG")" = "$(printf '%s\n' $stages)" ]
+  grep -qx "apps-admin guided=1 alone= root=$HOME/Code" "$STAGE_LOG.env"
+  grep -qx "apps guided=1 alone=1 root=$HOME/Code" "$STAGE_LOG.env"
+}
+
+@test "guided setup leaves secrets out when the recovery keys are not at hand" {
+  run in_terminal '' n y
+  [ "$status" -eq 0 ]
+  ! grep -qx secrets-setup "$STAGE_LOG"
+  grep -qx "github-clone guided=1 alone=1 root=$HOME/Projects" "$STAGE_LOG.env"
+}
+
+@test "guided setup changes nothing when not confirmed" {
+  run in_terminal '' y n
+  [ "$status" -eq 1 ]
+  [[ $output == *"Nothing was changed"* ]]
+  [ ! -e "$STAGE_LOG" ]
+}
+
+@test "on its own, apps leaves nothing that asks for a password" {
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" > "$BATS_TEST_TMPDIR/functions.zsh"
+  export BREW_LOG="$BATS_TEST_TMPDIR/brew-log"
+  run env WORKBENCH_UNATTENDED=1 /bin/zsh -c '
+    source "$1"; repo=$2
+    ensure_homebrew() { :; }
+    command() { [[ $2 != rscode ]] && builtin command "$@"; }
+    missing_admin_casks() { print kicad; }
+    brew() {
+      case "$1 $2" in
+        "bundle list") print -l kicad freecad ;;
+        "list --cask") return 1 ;;
+        "install --cask") print -r -- "$4" >> "$BREW_LOG" ;;
+        "bundle install") print -r -- "skip $HOMEBREW_BUNDLE_CASK_SKIP / $HOMEBREW_BUNDLE_MAS_SKIP" >> "$BREW_LOG" ;;
+      esac
+    }
+    step_apps
+  ' _ "$BATS_TEST_TMPDIR/functions.zsh" "$ROOT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BREW_LOG")" = "freecad
+skip kicad / $(sed -nE 's/^mas .*id: *([0-9]+).*/\1/p' "$ROOT/Brewfile" | paste -sd ' ' -)" ]
+}
+
+@test "a machine label already taken by any owner gets a number" {
+  mkdir -p "$HOME/.secrets-a/recipients/se" "$HOME/.secrets-b/recipients/dev"
+  touch "$HOME/.secrets-a/recipients/se/Mac.txt" "$HOME/.secrets-b/recipients/dev/Mac-2.txt"
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" > "$BATS_TEST_TMPDIR/functions.zsh"
+  run /bin/zsh -c 'source "$1"; free_host_label Mac a b; free_host_label Other a b' _ "$BATS_TEST_TMPDIR/functions.zsh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Mac-3
+Other" ]
+}
+
+ssh_backup() {
+  checkout="$HOME/.secrets-mayankgautam-me"
+  mkdir -p "$checkout/personal-ssh/keys" "$HOME/.config/project-standard/age"
+  git init -q "$checkout"
+  printf '{"sops":{"age":[{"recipient":"%s"}]}}\n' "$1" > "$checkout/personal-ssh/keys/id_ed25519.sops"
+  git -C "$checkout" add .
+  git -C "$checkout" -c user.name=Test -c user.email=test@example.com commit -qm fixture
+  touch "$HOME/.config/project-standard/age/se.txt"
+  printf '#!/bin/bash\necho age1thismac\n' > "$HOME/.local/bin/age-plugin-se"
+  printf '#!/bin/bash\ncat >/dev/null\necho "opened with ${SOPS_AGE_KEY_FILE:+touch}${SOPS_AGE_KEY:+recovery}"\n' > "$HOME/.local/bin/sops"
+  chmod +x "$HOME/.local/bin/age-plugin-se" "$HOME/.local/bin/sops"
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" > "$BATS_TEST_TMPDIR/functions.zsh"
+  run /bin/zsh -c 'source "$1"; prompt_recovery_key() { recovery_key=AGE-SECRET-KEY-1TEST; }; step_restore_ssh' _ "$BATS_TEST_TMPDIR/functions.zsh"
+}
+
+@test "an enrolled Mac restores the SSH key with Touch ID, not the recovery key" {
+  ssh_backup age1thismac
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.ssh/id_ed25519")" = "opened with touch" ]
+  [ "$(stat -f %Lp "$HOME/.ssh/id_ed25519")" = 600 ]
+}
+
+@test "a Mac the SSH backup is not encrypted to asks for the recovery key" {
+  ssh_backup age1another
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.ssh/id_ed25519")" = "opened with recovery" ]
+}
+
+@test "without a terminal, setup invokes each stage followed by full verification" {
+  run /bin/zsh "$ROOT/bootstrap.sh" all </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STAGE_LOG")" = "$(printf '%s\n' $stages)" ]
 }
 
 @test "GitHub failure skips dependent tasks but still runs final check" {
   export FAIL_STAGE=github
-  run /bin/zsh "$ROOT/bootstrap.sh" all
+  run /bin/zsh "$ROOT/bootstrap.sh" all </dev/null
   [ "$status" -eq 1 ]
   ! grep -qx secrets-setup "$STAGE_LOG"
   ! grep -qx github-clone "$STAGE_LOG"
