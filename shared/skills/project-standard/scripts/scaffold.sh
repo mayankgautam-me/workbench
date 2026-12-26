@@ -33,7 +33,7 @@
 # the project owns (project.mk, local.mk, README.md, PLAN.md, ...) are kept when they exist.
 set -euo pipefail
 
-readonly STD_VERSION=1.22
+readonly STD_VERSION=1.23
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
 readonly TPL_MAKE="$SKILL_DIR/templates/make"
@@ -165,6 +165,7 @@ kind_mise() {
     app-tauri) printf '%s\n' 'node = "22"' 'pnpm = "10"' "$RUST_MISE" ;;
     pio) printf '%s\n' 'python = "3.12"' 'uv = "0.9"' '"pipx:platformio" = "6"' ;;
     go) printf '%s\n' 'go = "1.25"' ;;
+    mechanical) printf '%s\n' 'uv = "0.9"' ;; # runs the picture and PDF scripts of <part>-share
     # Laravel Go needs Go 1.27; the Laravel Cloud CLI is an npm package and needs Node 22
     laravel-go) printf '%s\n' 'go = "1.27"' "$(node_mise)" "\"npm:@laravel/cloud-cli\" = \"$CLOUD_CLI_VERSION\"" ;;
     js | app-electron) printf '%s\n' "$(node_mise)" "$(js_pm_mise)" ;;
@@ -210,7 +211,7 @@ kind_ignore() {
     silabs) printf '%s\n' 'build/' ;;
     hardware) printf '%s\n' 'outputs/' '*-backups/' '_autosave-*' '*.lck' 'fp-info-cache' '*.kicad_prl' ;;
     altium) grep -v '^#' "$SKILL_DIR/templates/altium/gitignore" | grep -v '^[[:space:]]*$' ;;
-    mechanical) printf '%s\n' 'outputs/' '*.FCBak' '*.FCStd1' ;;
+    mechanical) printf '%s\n' 'outputs/' '*.FCBak' '*.FCStd1' 'models/downloaded/' ;;
     cloud-worker) printf '%s\n' 'node_modules/' '.wrangler/' 'dist/' ;;
     web-pages) printf '%s\n' 'node_modules/' '.wrangler/' 'dist/' '.svelte-kit/' '.astro/' 'vite.config.*.timestamp-*' ;;
     app-flutter) printf '%s\n' '.dart_tool/' '.flutter-plugins' '.flutter-plugins-dependencies' 'build/' 'Pods/' ;;
@@ -377,6 +378,7 @@ kind_tasks() {
     mechanical)
       echo "- [ ] First FreeCAD model in $d (*.FCStd, in Git LFS) {#$p-create}"
       echo "- [ ] make $p-check recomputes every model and make $p-build exports STEP and STL {#$p-check}"
+      echo "- [ ] $d/share.json names the printed parts and views, and make $p-share makes the files to send {#$p-share}"
       ;;
     cloud-worker)
       echo "- [ ] Project Cloudflare API token stored with make cf-login {#$p-token}"
@@ -439,7 +441,7 @@ kind_docs() {
     silabs) echo "protocol flashing power" ;;
     hardware) echo "bringup manufacturing" ;;
     altium) echo "bringup manufacturing library" ;;
-    mechanical) echo "assembly" ;;
+    mechanical) echo "design assembly parts" ;;
     cloud-worker) echo "api data" ;;
     laravel-go) echo "api database" ;;
     app-*) echo "distribution" ;;
@@ -455,7 +457,9 @@ doc_title() {
     bringup) echo "Bring-up" ;;
     manufacturing) echo "Manufacturing" ;;
     power) echo "Power" ;;
+    design) echo "Design" ;;
     assembly) echo "Assembly" ;;
+    parts) echo "Parts" ;;
     api) echo "API" ;;
     data) echo "Data" ;;
     database) echo "Database" ;;
@@ -472,7 +476,9 @@ doc_what() {
     bringup) echo "first power-on and test checklist" ;;
     manufacturing) echo "fab and assembly options, stackup, design rules, supplier notes" ;;
     power) echo "power modes, measured currents, battery life" ;;
-    assembly) echo "parts, fasteners, assembly order, printing and machining notes" ;;
+    design) echo "what it is, sizes, layout, sealing, materials, open points" ;;
+    assembly) echo "parts to make, fasteners, assembly order, printing and machining notes" ;;
+    parts) echo "bought parts: part numbers, sizes, where each 3D model comes from and its licence" ;;
     api) echo "endpoints, authentication, errors" ;;
     data) echo "D1 tables, KV keys, R2 layout, migrations" ;;
     database) echo "tables, migrations, backup and restore" ;;
@@ -564,7 +570,14 @@ readme_build() {
       ;;
     mechanical)
       echo "FreeCAD models (\`*.FCStd\`, in Git LFS) live here. \`make $p-check\` opens and recomputes every model,"
-      echo "\`make $p-build\` exports each visible body or part to STEP and STL in \`outputs/\`."
+      echo "\`make $p-build\` exports each visible body or part to STEP and STL in \`outputs/build/\`."
+      echo
+      echo "\`make $p-share\` makes what to send to others in \`outputs/share/\`: a PDF drawing set, STL of the printed parts, STEP with the"
+      echo "bought parts as plain blocks, and pictures from every side. \`share.json\` here names the printed parts, the extra views and the"
+      echo "sheets; without it you get the outside views and dimensions. \`make $p-print\` makes only the STL files."
+      echo
+      echo "Models: \`enclosure/\` (or another plain name) for this project's own, \`models/\` for bought parts, \`models/downloaded/\` (not in"
+      echo "git) for those that may not be passed on. Names are lowercase with hyphens."
       ;;
     hardware)
       echo "Start a board from the template (title block, JLCPCB design rules and stackup, the shared library):"
@@ -741,7 +754,9 @@ readme_config() {
       echo "checks every part against it (Library, under Docs)."
       ;;
     mechanical)
-      echo "\`FREECADCMD\` (user config or environment) when freecadcmd is neither on PATH nor in FreeCAD.app."
+      echo "\`FREECADCMD\` (user config or environment) when freecadcmd is neither on PATH nor in FreeCAD.app; \`FREECAD\` its"
+      echo "window program when it is not beside freecadcmd. \`${p}_DRAW\` in \`make/project.mk\`: the command that draws the models from a"
+      echo "script; setting it adds a draw command to the part."
       ;;
     cloud-worker)
       # shellcheck disable=SC2016 # the backticks are Markdown
@@ -1060,6 +1075,52 @@ _The battery, its usable capacity, and the life the budget gives; what shortens 
 ## How to measure
 
 _The kit or probe, the wiring, \`make $p-power DURATION=<s>\` and what to keep fixed between runs._
+EOF
+      ;;
+    design)
+      cat <<EOF
+_What $p is and why it is built this way. The models are in \`$d/\`; \`make $p-share\` makes the drawings and pictures to send._
+
+## Summary
+
+_What it holds, where it is mounted, its size, the sealing it aims for, and what has been tested so far._
+
+## Layout
+
+_What sits where, front to back, and why. Outputs of \`make $p-share\` are not in git: a picture used here is copied to images/._
+
+## Openings and sealing
+
+| Opening | Part | Seal | Rating |
+|---|---|---|---|
+
+## Mounting
+
+_Hole spacing, screws, the poles or walls it fits._
+
+## Materials and making
+
+_Material per part, printer bed needed, wall thickness, inserts._
+
+## Checks
+
+_Interference, clearances, wall thickness, test print: what was checked, how, and the result._
+
+## Open points
+
+_What is guessed, not measured or not decided._
+EOF
+      ;;
+    parts)
+      cat <<EOF
+_The bought parts in the models of $p. A size that was not measured or read from a drawing is marked as a guess._
+
+| Part | Part number | Quantity | Size, mm | Size from | 3D model from | Licence |
+|---|---|---|---|---|---|---|
+
+## Models that may not be passed on
+
+_They stay in \`$d/models/downloaded/\`, which git ignores: say here where to get each. \`plain\` in \`$d/share.json\` replaces them in the STEP files to share._
 EOF
       ;;
     assembly)
@@ -2555,6 +2616,10 @@ done
 ((found_bin == 1)) || die "skill templates incomplete: templates/make/bin/*.sh is missing"
 for k in $USED_KINDS; do
   copy_managed "$TPL_MAKE/kinds/$k.mk" "make/kinds/$k.mk"
+  # the scripts a kind brings along, make/kinds/<kind>/ (mechanical, 1.23)
+  for f in "$TPL_MAKE/kinds/$k"/*; do
+    if [[ -f $f ]]; then copy_managed "$f" "make/kinds/$k/$(basename "$f")"; fi
+  done
 done
 
 # project-owned files: written once, kept with --force

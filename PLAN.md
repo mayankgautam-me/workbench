@@ -426,6 +426,11 @@ needs: [instructions, detect, bootstrap]
 - [x] The audit accepts a checks.yml that checks the parts in one job of its own {#std-122-one-job}
 - [x] Commit, push and publish ci-templates v1.22 {#std-122-publish}
 - [x] The reference docs name 1.22 as the current version, not 1.5, 1.12 or 1.20 {#std-122-docs}
+- [x] 1.23: a mechanical part gets print, share (PDF drawings, STL, STEP, pictures) and draw, from a share.json {#std-123-mechanical}
+- [x] 1.23: scaffold and audit know the mechanical layout, its docs and the new managed scripts {#std-123-scaffold}
+- [x] 1.23: reference docs, SKILL.md update notes, version 1.23, CI templates {#std-123-docs}
+- [x] 1.23: tests, and share run on real models: one build without share.json, two builds with one {#std-123-verify}
+- [x] Commit, push and publish ci-templates v1.23 {#std-123-publish}
 
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks

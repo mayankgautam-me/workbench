@@ -198,7 +198,7 @@ kind_docs() {
     silabs) echo "protocol flashing power" ;;
     hardware) echo "bringup manufacturing" ;;
     altium) echo "bringup manufacturing library" ;;
-    mechanical) echo "assembly" ;;
+    mechanical) echo "design assembly parts" ;;
     cloud-worker) echo "api data" ;;
     laravel-go) echo "api database" ;;
     app-*) echo "distribution" ;;
@@ -318,6 +318,10 @@ if [[ -f "$DIR/make/project.mk" ]]; then
         add error project "$pd" "folder of part '$pn' does not exist" "create $pd/ or fix the part's dir in make/project.mk"
       if ((STANDARD == 1)); then
         compare_managed "make/kinds/$pk.mk" "$TPL_MAKE/kinds/$pk.mk"
+        for tpl in "$TPL_MAKE/kinds/$pk"/*; do
+          [[ -f $tpl ]] || continue
+          compare_managed "make/kinds/$pk/$(basename "$tpl")" "$tpl"
+        done
       fi
     done
   fi

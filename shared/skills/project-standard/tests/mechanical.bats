@@ -24,8 +24,11 @@ fake_freecad() {
 class Shape:
     def __init__(self, null=False):
         self.null = null
+        self.Volume, self.Faces, self.Placement = 1000, [1], None
     def isNull(self):
         return self.null
+    def copy(self):
+        return self
 class Obj:
     def __init__(self, label, type_id, derived=(), visible=True):
         self.Label, self.TypeId, self._d, self.Visibility = label, type_id, derived, visible
@@ -34,6 +37,8 @@ class Obj:
         return t in self._d
     def isValid(self):
         return "Invalid" not in self.State
+    def getGlobalPlacement(self):
+        return None
 class Doc:
     def __init__(self, name, objs):
         self.Name, self.Objects = name, objs
@@ -50,6 +55,8 @@ def openDocument(path):
     if "HIDDEN" in text:
         objs.append(Obj("Spare Body", "PartDesign::Body", visible=False))
         objs.append(Obj("Bracket", "Part::Box", ("Part::Feature",)))
+    if "BIGGER" in text:
+        body.Shape.Volume = 2000
     if "BROKEN" in text:
         pad.State = ["Touched", "Invalid"]
     return Doc(path, objs)
@@ -58,6 +65,17 @@ def closeDocument(name):
 EOF
   printf 'def export(objs, path):\n    open(path, "w").write("STEP " + ",".join(o.Label for o in objs) + "\\n")\n' >"$R/fakefc/Import.py"
   printf 'def export(objs, path):\n    open(path, "w").write("STL " + ",".join(o.Label for o in objs) + "\\n")\n' >"$R/fakefc/Mesh.py"
+  cat >"$R/fakefc/MeshPart.py" <<'EOF'
+class Mesh:
+    class BoundBox:
+        XLength, YLength, ZLength = 10, 20, 30
+    def isSolid(self):
+        return True
+    def write(self, path):
+        open(path, "w").write("STL\n")
+def meshFromShape(**k):
+    return Mesh()
+EOF
 }
 
 # meproject 'more project.mk lines'
@@ -65,7 +83,7 @@ meproject() {
   mkproject "$P" "PROJECT := demo
 PARTS := mechanical:mechanical
 $1"
-  cp "$STD_TEMPLATES/kinds/mechanical.mk" "$P/make/kinds/"
+  cp -R "$STD_TEMPLATES/kinds/mechanical.mk" "$STD_TEMPLATES/kinds/mechanical" "$P/make/kinds/"
   cd "$P"
   git init -q -b main .
   printf '*.FCStd filter=lfs diff=lfs merge=lfs -text\n' >.gitattributes
@@ -106,12 +124,12 @@ models() {
   models
   run make mechanical-build
   [ "$status" -eq 0 ]
-  [ "$(cat mechanical/outputs/Enclosure-Body.step)" = "STEP Body" ]
-  [ "$(cat mechanical/outputs/Enclosure-Body.stl)" = "STL Body" ]
-  [ -f mechanical/outputs/Lid-Bracket.step ] && [ -f mechanical/outputs/Lid-Body.stl ]
-  [ ! -e mechanical/outputs/Enclosure-Pad.step ]
-  [ ! -e mechanical/outputs/Lid-Spare_Body.step ]
-  [[ "$output" == *"mechanical: 6 files in mechanical/outputs"* ]]
+  [ "$(cat mechanical/outputs/build/Enclosure-Body.step)" = "STEP Body" ]
+  [ "$(cat mechanical/outputs/build/Enclosure-Body.stl)" = "STL Body" ]
+  [ -f mechanical/outputs/build/Lid-Bracket.step ] && [ -f mechanical/outputs/build/Lid-Body.stl ]
+  [ ! -e mechanical/outputs/build/Enclosure-Pad.step ]
+  [ ! -e mechanical/outputs/build/Lid-Spare_Body.step ]
+  [[ "$output" == *"mechanical: 6 files in mechanical/outputs/build"* ]]
 }
 
 @test "mechanical: a freecadcmd that does not run the script is an error, not a pass" {
@@ -188,4 +206,124 @@ models() {
   [ "$status" -eq 0 ]
   [ ! -d mechanical/outputs ]
   [ -f mechanical/Enclosure.FCStd ]
+}
+
+# --- print, share and draw (1.23) -----------------------------------------------------------------
+
+# share_tools: FreeCAD's window program beside freecadcmd and uv, as stubs. The first one does what step.py leaves behind.
+share_tools() {
+  stub_cmd freecad 'printf "%s %s %s\n" "$STD_MECH_BUILD" "$FREECAD_USER_HOME" "$(basename "$1")" >>"$STUB_LOG/freecad.runs"
+printf "%s\n" "$STD_MECH_BUILDS" >"$STUB_LOG/builds.json"
+[ -z "${STUB_GUI_FAILS:-}" ] || exit 0
+mkdir -p "$STD_MECH_OUT/work/mesh/$STD_MECH_BUILD"
+printf "[\"Body\"]" >"$STD_MECH_OUT/work/mesh/$STD_MECH_BUILD/made.json"
+echo "done $STD_MECH_BUILD.step" >"$STD_MECH_OUT/work/logs/step-$STD_MECH_BUILD.txt"'
+  stub_cmd uv '[ "${1:-}" = --version ] && [ -z "${STUB_UV_FAILS:-}" ] && exit 0
+[ -z "${STUB_UV_FAILS:-}" ] || exit 1
+for a; do last=$a; done; basename "$last" >>"$STUB_LOG/uv.runs"'
+}
+
+@test "1.23: print writes an STL per part of the print list, shared parts once, and only those" {
+  meproject
+  mkdir -p mechanical/enclosure mechanical/models
+  echo model >mechanical/enclosure/box-in.FCStd
+  echo model >mechanical/enclosure/box-out.FCStd
+  echo CORRUPT >mechanical/models/Bought.FCStd
+  echo '{"print": {"Body": "shell"}}' >mechanical/share.json
+  run make mechanical-print
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok    shell.stl"*"10 x 30 x 20 mm"* ]] || false
+  [ "$(cd mechanical/outputs/share && find . -type f)" = ./stl/shell.stl ]
+  python3 -c 'import json; r = json.load(open("mechanical/outputs/work/print.json")); assert r[0]["builds"] == ["in", "out"], r'
+}
+
+@test "1.23: print fails without a list, for a name in no model, for a part that differs between builds, and when FreeCAD does not run it" {
+  meproject
+  mkdir -p mechanical/enclosure
+  echo model >mechanical/enclosure/box-in.FCStd
+  run make mechanical-print
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'name the printed parts in mechanical/share.json: { "print":'* ]] || false
+  echo '{"print": {"Body": "shell", "Lib": "lid"}}' >mechanical/share.json
+  run make mechanical-print
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"miss  in share.json but in no model: Lib"* ]] || false
+  echo BIGGER >mechanical/enclosure/box-out.FCStd
+  echo '{"print": {"Body": "shell"}}' >mechanical/share.json
+  run make mechanical-print
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Body is not the same in in and out"* ]] || false
+  stub_cmd freecadcmd 'exit 0'
+  run make mechanical-print
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"freecadcmd did not finish"* ]] || false
+  echo '{"print": ' >mechanical/share.json
+  run make mechanical-print
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"share.json is not valid JSON"* ]] || false
+}
+
+@test "1.23: share works without a share.json: STEP, then the pictures, then the drawings, and says there are no STL files" {
+  meproject
+  models
+  rm -r mechanical/parts
+  share_tools
+  run make mechanical-share
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"warn"*"no printed parts in mechanical/share.json: no STL files"* ]] || false
+  [[ "$output" == *"mechanical/outputs/share is ready to send"* ]] || false
+  [ "$(cat "$STUB_LOG/uv.runs" | tr '\n' ' ')" = "images.py drawings.py " ]
+  [ "$(wc -l <"$STUB_LOG/freecad.runs" | tr -d ' ')" = 1 ]
+}
+
+@test "1.23: share runs each build with a FreeCAD settings folder of its own; share.json can name the builds" {
+  meproject
+  models
+  share_tools
+  echo '{"builds": {"a": "Enclosure.FCStd", "b": "parts/Lid.FCStd"}, "print": {"Body": "shell"}}' >mechanical/share.json
+  run make mechanical-share
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f mechanical/outputs/share/stl/shell.stl ]
+  [ "$(sort "$STUB_LOG/freecad.runs" | sed 's/ .*work/ work/' | tr '\n' ';')" = "a work/freecad-a step.py;b work/freecad-b step.py;" ]
+  echo '{"builds": {"a": "Gone.FCStd"}}' >mechanical/share.json
+  run make mechanical-share
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"share.json names a model that is not there"*"Gone.FCStd"* ]] || false
+}
+
+@test "1.23: share fails when FreeCAD did not finish, even after a good run, when a part is not there, and when uv does not run" {
+  meproject
+  models
+  share_tools
+  run make mechanical-share
+  [ "$status" -eq 0 ]
+  STUB_GUI_FAILS=1 run make mechanical-share
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"miss  Enclosure: not finished"* ]] || false
+  echo '{"make": {"Bracket": "bracket"}}' >mechanical/share.json
+  run make mechanical-share
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not visible in any model: Bracket"* ]] || false
+  STUB_UV_FAILS=1 run make mechanical-share
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"uv does not run here"* ]] || false
+}
+
+@test "1.23: draw is there only with _DRAW, and gets PART and OUT; a part not started skips print and share" {
+  meproject
+  run make mechanical-draw
+  [ "$status" -ne 0 ]
+  for v in print share; do
+    run make "mechanical-$v"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"not started yet"*"$v skipped"* ]] || false
+  done
+  meproject 'mechanical_DRAW = echo "$$PART $$OUT"'
+  run make mechanical-draw
+  [ "$status" -eq 0 ]
+  [ "$output" = "mechanical $P/mechanical/outputs/work/draw" ]
+  [ -d mechanical/outputs/work/draw ]
 }

@@ -264,9 +264,12 @@ the variable whenever the project has an altium part.
 
 | Target | What it does |
 |---|---|
-| doctor | Checks freecadcmd (`FREECADCMD`, else on `PATH`, else in FreeCAD.app), git-lfs and that the models are in Git LFS |
+| doctor | Checks freecadcmd (`FREECADCMD`, else on `PATH`, else in FreeCAD.app), git-lfs and that the models are in Git LFS; warns when `share` would miss uv or FreeCAD's window program |
 | check | Opens every `*.FCStd` of the part (subfolders too) headless and recomputes it; checks Git LFS; fails on errors. No `*.FCStd` yet: not started |
-| build | STEP and STL of every visible body or part into `outputs/<file>-<label>.step` / `.stl` |
+| build | STEP and STL of every visible body or part into `outputs/build/<file>-<label>.step` / `.stl` |
+| print | STL of the parts in the `print` list of `<dir>/share.json`, into `outputs/share/stl/` |
+| share | PDF drawings, STL, STEP and pictures into `outputs/share/` (freecadcmd, FreeCAD's window program without a window for the colours, then pyvista and reportlab through uv); works without a `share.json` too. Keys: `mechanical.md` |
+| draw | Only with `<part>_DRAW := <command>`: draws the models from a script, with `PART` and `OUT` (`outputs/work/draw`) set |
 | github-release | The STEP and STL exports and the `.FCStd` models attached to the GitHub Release (there is no `release` since 1.21) |
 | version | Revision from `VERSION` |
 | clean / distclean | Remove `outputs/`; nothing is downloaded, so both do the same |

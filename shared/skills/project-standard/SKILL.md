@@ -9,6 +9,7 @@ Every project gets the same commands: `make <verb>` for the whole project, `make
 for one part. The full spec (stages, commands, secrets, CI, Cloudflare token permissions, a new
 Mac) is `reference/standard.md` in this skill; read the section you need before answering a
 question about it. `reference/tools.md` lists every target of every part kind and the tool it runs.
+`reference/mechanical.md` is the layout of a FreeCAD part and its `share.json`: read it before making or changing an enclosure.
 `reference/contract.md` is how the pieces fit together, for changing the skill.
 
 Skill folder: `~/.agents/skills/project-standard` (below: `$SKILL`).
@@ -267,13 +268,20 @@ Read-only until the user says yes.
 1. `audit.sh <dir>`; the `outdated` findings are what changes.
 2. Ask which branch, then work in a worktree as in adopt.
 3. Re-copy the managed files from `$SKILL/templates`: `Makefile`, `make/common.mk`, `make/bin/*.sh`,
-   `make/kinds/<kind>.mk` for the kinds in `PARTS`, `make/VERSION`. Never touch `make/project.mk` or
+   `make/kinds/<kind>.mk` (and the folder `make/kinds/<kind>/` where the kind has one) for the kinds in `PARTS`, `make/VERSION`. Never touch `make/project.mk` or
    `make/local.mk`. If a managed file was edited by hand (the diff shows project-specific lines),
    move those lines into `make/local.mk` first and say so.
 4. In the workflows, set each `uses:` line to `<CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v<n>`: the
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.22 to v1.23: re-copy the managed files (with a mechanical part also `make/kinds/mechanical/`) and set every `uses:` line
+   to `@v1.23`. Only a mechanical part changes: `scaffold.sh --force` adds `docs/<part>/design.md` and `parts.md` (a doc that already
+   says this, such as `enclosure.md`, is moved to that name with `git mv` first); add `uv = "0.9"` to `mise.toml` and
+   `models/downloaded/` to `.gitignore`; `<part>-build` now writes to `outputs/build/`, so fix a script that reads `outputs/*.step`.
+   Then offer a `share.json` (`reference/mechanical.md`). Scripts of the project's own that export STL, STEP, pictures or a PDF: write
+   the `share.json` that gives the same, compare the two results page by page, and remove the scripts and their `make/local.mk`
+   commands (and their `LOCAL_COMMANDS` names) only when the user agrees. A drawing script stays: `<part>_DRAW` in `make/project.mk`.
    From v1.21 to v1.22: re-copy the managed files and set every `uses:` line to `@v1.22`. Nothing else is required. New and
    optional: `<part>_RELEASED_WITH := <part>` for a js part that another part serves (then remove its release job, its `VERSION`
    and its place in the `latest` job, and move its Unreleased notes to that part's CHANGELOG), and `<part>_CI_CHECKED := yes`

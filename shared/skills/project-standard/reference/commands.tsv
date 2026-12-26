@@ -99,6 +99,9 @@ ibom|hardware|-|-|interactive HTML BOM
 bom-source|hardware altium|-|bom|hand sourcing and pricing to the bom skill
 lib-check|altium|-|-|every part against the Altium library
 layout|altium|-|-|print the moves into the standard layout
+print|mechanical|-|export-stl stl|STL of the printed parts only, into outputs/share/stl
+share|mechanical|-|export-share|what to send to others, into outputs/share: PDF drawings, STL, STEP, pictures
+draw|mechanical|-|-|draw the models from the project's script (<part>_DRAW)
 ## cloud and web
 migrate|@cloud|-|payload-migrate|apply the database migrations
 seed|cloud-worker laravel-go python go|-|-|load fake data; never in production

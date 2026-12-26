@@ -1,4 +1,4 @@
-# The project standard, v1.22
+# The project standard, v1.23
 
 One set of commands for every stage of work, the same in every project: firmware, boards, enclosures,
 Cloudflare services, apps and containers alike. The tools stay what they are (west, idf.py, pio, slc,
@@ -138,7 +138,7 @@ Per kind, in `docs/<part>/`:
 | silabs | `protocol.md` and `flashing.md` as above; `power.md` (power modes, measurements, budget, battery life, how to measure with `make <part>-power`) |
 | hardware, altium | `bringup.md` (before power, first power, programming, functional tests, results, known issues); `manufacturing.md` (fabrication, stackup, design rules, assembly, suppliers, revisions) |
 | altium (also) | `library.md` (the shared Altium library: its submodule, what is in it, adding a part, the check; 1.4) |
-| mechanical | `assembly.md` (parts, fasteners and bought parts, assembly order, printing and machining, revisions) |
+| mechanical | `design.md` (what it is, layout, openings, mounting, checks, open points), `assembly.md` (parts, fasteners, assembly order, printing and machining, revisions), `parts.md` (bought parts: part numbers, sizes, where each model comes from) |
 | cloud-worker | `api.md` (base URLs, authentication, endpoints, errors, limits); `data.md` (D1 tables, KV keys, R2 layout, queues, migrations, backup) |
 | laravel-go | `api.md` as above; `database.md` (tables, other storage, migrations, backup and restore) |
 | web-pages, js | none beyond the README |
@@ -174,7 +174,7 @@ firmware_BOARD := nrf9151dk/nrf9151/ns
 | `silabs` | Silicon Labs firmware: slc projects (`*.slcp`) on the Simplicity SDK and WiseConnect, SiWx917 / SiWG917 M4 | slt, slc, the GNU Arm toolchain slt installs, Simplicity Commander, J-Link |
 | `hardware` | KiCad 10 boards | kicad-cli, the `bom` and `jlcpcb` skills |
 | `altium` | Altium Designer boards (Altium runs on Windows; nothing here runs it) | the board's OutJob, Git LFS, gerbv (optional) |
-| `mechanical` | FreeCAD models (`*.FCStd`, in Git LFS) | freecadcmd (headless FreeCAD) |
+| `mechanical` | FreeCAD models (`*.FCStd`, in Git LFS) | freecadcmd (headless FreeCAD); uv for the pictures and the PDF of `share` |
 | `cloud-worker` | Cloudflare Worker with D1, KV, R2, Queues, DO | wrangler (pinned in the part's package.json) |
 | `web-pages` | static site, Astro site (`astro.config.*`), Vite app or Next static export on a static-assets Worker on its custom domain, its only address (the default since v34: `scaffold.sh --domain <part>=<host>`); on Cloudflare Pages only when asked for (`--pages <part>`, a `wrangler.jsonc` with `pages_build_output_dir`: Pages always keeps `*.pages.dev`) | wrangler pages, wrangler deploy |
 | `laravel-go` | Laravel Go application with a Postgres for dev and tests, deployed to Laravel Cloud (1.17) | go, docker compose, the Laravel Cloud CLI `cloud` (npm `@laravel/cloud-cli`, pinned in `mise.toml`) |
@@ -830,8 +830,14 @@ Altium project names its DbLib by a path relative to itself, the same on every m
 | Command | Does |
 |---|---|
 | `<part>-check` | Opens every `*.FCStd` of the part (subfolders too) with freecadcmd and recomputes it; checks that each model is in Git LFS. |
-| `<part>-build` | Exports every visible body or part (a PartDesign Body, an App::Part or a top-level Part shape) to STEP and STL in `outputs/<file>-<label>.step` / `.stl`. |
+| `<part>-build` | Exports every visible body or part (a PartDesign Body, an App::Part or a top-level Part shape) to STEP and STL in `outputs/build/<file>-<label>.step` / `.stl`. |
+| `<part>-print` | STL of the printed parts only, in `outputs/share/stl/`: the `print` list of `<dir>/share.json`. Stops when a mesh is not closed or a part differs between two builds. |
+| `<part>-share` | What to send to others, in `outputs/share/`: `<name>-drawings.pdf` (A3), `stl/`, `step/` (the whole unit with bought parts as plain blocks, each part to make exact) and `images/`. Runs `print` first when there is a list. |
+| `<part>-draw` | Only with `<part>_DRAW` in `make/project.mk`: runs that command, which draws the models from a script into `outputs/work/draw/`. |
 | `<part>-release` / `<part>-github-release` | The STEP and STL exports and the `.FCStd` sources attached to the GitHub Release (4.12). |
+
+The folder layout, how to group and name parts, and every key of `share.json` are in `reference/mechanical.md` of the skill. The
+scripts behind `print` and `share` are managed files, `make/kinds/mechanical/`. `share` runs on a Mac or a PC, not in CI.
 
 `FREECADCMD` (user config or environment) names freecadcmd when it is neither on `PATH` nor in FreeCAD.app (the
 Homebrew cask `freecad`). Git matches `.gitattributes` patterns with case on Linux, so the template has both
@@ -976,7 +982,7 @@ saying so, a missing required one fails):
 | silabs | `<name>.hex` (factory programming), `<name>.out` (ELF), `<name>-signed.rps` (with `SIGN=1`) and `<name>.rps` (OTA), and the `.map`, `.s37` and `.bin` when the build made them |
 | hardware | `<Board>_v<rev>.zip` (Gerbers and drill), `-bom.csv`, `-bom-jlcpcb.csv`, `-pos.csv`, `-cpl-jlcpcb.csv`, `.ipc356` (IPC-D-356 netlist, when kicad-cli exports it), `-schematic.pdf`, `-ibom.html`, `.step`, `.wrl`, `-top.png` / `-bottom.png` (after `make <part>-render`), `-erc.rpt`, `-drc.rpt` |
 | altium | `<Board>_v<rev>.zip` (Gerbers and drill, or the ODB++ set), the pick and place, BOM (CSV, and xlsx when the OutJob writes one) and PDF files of `outputs/`; made with `make <part>-github-release FORCE=1` where the outputs are, not by CI (4.10) |
-| mechanical | every `.step` and `.stl` of `outputs/`, and the `.FCStd` models |
+| mechanical | every `.step` and `.stl` of `outputs/build/`, and the `.FCStd` models |
 | cloud-worker | none: the Release carries the CHANGELOG notes only. What a Worker releases is its production deploy, which the tag's job makes before the Release. The `latest` Release has nothing to copy for it |
 | web-pages, laravel-go | none, as cloud-worker: the notes only, after the tag's production deploy |
 | js | none: the CHANGELOG notes only |
@@ -1230,10 +1236,10 @@ of the project's repository (from stdin, never on a command line), adds the publ
 ## 6. CI/CD
 
 The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/name`, default
-`mayankgautam-me/ci-templates`), tagged `v1.22` (`v1.0` to `v1.21` stay for projects not updated yet). It is a setting of its
+`mayankgautam-me/ci-templates`), tagged `v1.23` (`v1.0` to `v1.22` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.22`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.23`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1583,6 +1589,13 @@ Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) an
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
 
+- **1.23** (2026-12-26): a mechanical part makes what you send to others. `make/VERSION`, the managed headers and the workflows'
+  `@v1.23` say 1.23; `mayankgautam-me/ci-templates` gets the tag `v1.23` and keeps `v1.22` to `v1.0`.
+  - Why: `build` exports whole groups, screws and bought parts included. Printing, asking for a quote and showing the design each
+    needed scripts of the project's own.
+  - `<part>-print`, `<part>-share`, and `<part>-draw` with `<part>_DRAW` (4.10); `share.json`, the folder layout and the naming are
+    in `reference/mechanical.md`. New managed files in `make/kinds/mechanical/`.
+  - `build` writes to `outputs/build/`, no longer to `outputs/` itself. Docs: `design.md` and `parts.md` beside `assembly.md`.
 - **1.22** (2026-12-25): fewer release tags and shorter deploys for a project whose parts go out together. `make/VERSION`, the
   managed headers and the workflows' `@v1.22` say 1.22; `mayankgautam-me/ci-templates` gets the tag `v1.22` and keeps `v1.21` to `v1.0`.
   - Why: a backend that serves its front ends had a version, a tag and a release workflow for each of them, and none released
