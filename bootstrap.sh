@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Sets up this Mac, or a new one, from the workbench repo.
+# Sets up this computer, or a new one, from the workbench repo: a Mac, or Omarchy (Arch Linux).
 #
 #   git clone https://github.com/mayankgautam-me/workbench.git ~/.workbench
 #   zsh ~/.workbench/bootstrap.sh all
 #
-#   all      guided fresh-Mac setup: everything that needs you first, then the rest alone, then check
+#   all      guided fresh setup: everything that needs you first, then the rest alone, then check
 #   tools    install Homebrew if missing, and the few tools the sign-in steps need
 #   apps-admin  the Brewfile's apps that ask for your password: some casks and the App Store
 #   apps     install Homebrew if missing, then install the Brewfile
@@ -36,6 +36,9 @@
 # Set OWNER=<github-owner> before the command to target one repository.
 # secrets-restore-ssh uses only mayankgautam-me/secrets.
 #
+# On Linux, tools and apps install linux/packages with pacman and yay; apps-admin, macos, touch-id and
+# the secrets commands are for a Mac only.
+#
 # The setup steps are safe to re-run. Whatever a link replaces is moved to ~/.workbench-backup/<time>/.
 set -euo pipefail
 
@@ -44,6 +47,9 @@ repo="${0:A:h}"
 # another clone of this repo (an agent's worktree) reports this Mac, not that clone.
 live="${WORKBENCH_LIVE:-$HOME/.workbench}"
 [[ -f $live/bootstrap.sh ]] || live=$repo
+# Darwin or Linux; the tests set it.
+os="${WORKBENCH_OS:-$(uname -s)}"
+on_mac() { [[ $os == Darwin ]]; }
 claude_home="$HOME/.claude"
 lock="$repo/claude/versions.lock"
 backup="$HOME/.workbench-backup/$(date +%Y%m%d-%H%M%S)"
@@ -68,6 +74,13 @@ media_sha256=09f250dbf15896e28fd6059319d1001eaf960fef827c61f8b0b5bc0016d40fa8
 panels_id=workbench.claude-panels
 # Which sources the installed copy was built from, so check can tell when it is behind them.
 panels_stamp="$HOME/.cache/workbench/rscode-panels.sha"
+
+# Omarchy sets these up itself and themes them, so there they stay its own.
+omarchy_keeps=(.config/nvim/init.lua .config/starship.toml .tmux.conf)
+on_omarchy() { ! on_mac && [[ -d ${OMARCHY_PATH:-/usr/share/omarchy} ]]; }
+
+# macOS has shasum; Arch has it outside PATH, and the coreutils ones print the same.
+if on_mac; then sha1=(shasum) sha256=(shasum -a 256); else sha1=(sha1sum) sha256=(sha256sum); fi
 
 say() { print -r -- "$*"; }
 # `all` asks its questions once, at the start, and exports WORKBENCH_GUIDED=1: the steps then take
@@ -109,7 +122,17 @@ link() {
   say "  linked $(rel "$dest")"
 }
 
-home_files() { (cd "$repo/home" && find . -type f ! -name .DS_Store | sed 's|^\./||' | sort); }
+# The files to link into ~, as paths in the repo: home/, then this system's own.
+home_files() {
+  local own=macos/home f
+  on_mac || own=linux/home
+  (cd "$repo" && find home "$own" -type f ! -name .DS_Store | LC_ALL=C sort) | while IFS= read -r f; do
+    on_omarchy && (( ${omarchy_keeps[(Ie)${f#home/}]} )) && continue
+    print -r -- "$f"
+  done
+}
+# The place under ~ of one of them.
+home_dest() { print -r -- "${1#*home/}"; }
 
 # The home-path commit guard, and the clean filter that commits claude/settings.json without
 # the local-mods path that `claude plugin marketplace add` writes into it: claude/settings-filter.jq.
@@ -167,8 +190,57 @@ ensure_homebrew() {
 # What the steps that need you use, so they can come before the long downloads.
 setup_tools=(gh jq mise sops age age-plugin-se pam-reattach mas)
 
+# --- Linux packages (linux/packages) ---
+
+# As root directly when already root, else through sudo, which asks for your password.
+as_root() { if (( EUID == 0 )); then "$@"; else sudo "$@"; fi; }
+linux_packages() { sed -E 's/#.*//; s/[[:space:]]+$//; /^$/d' "$repo/linux/packages"; }
+# missing_packages [LINE...]: the lines, all by default, that no installed package satisfies.
+missing_packages() {
+  local line name found
+  local -a lines=("$@")
+  (( $# )) || lines=(${(f)"$(linux_packages)"})
+  for line in $lines; do
+    found=0
+    for name in ${(s:|:)line}; do
+      pacman -T "$name" >/dev/null 2>&1 && { found=1; break; }
+    done
+    (( found )) || print -r -- "$line"
+  done
+}
+# Installs the lines given: from the repositories in one go, then the rest from the AUR one by one.
+install_packages() {
+  local line name failed=0
+  local -a from_repo=() from_aur=()
+  command -v pacman >/dev/null || { say "  Only Arch systems such as Omarchy are supported: pacman is missing." >&2; return 1; }
+  for line in $(missing_packages "$@"); do
+    for name in ${(s:|:)line}; do
+      pacman -Si "$name" >/dev/null 2>&1 && { from_repo+=("$name"); continue 2; }
+    done
+    from_aur+=("$line")
+  done
+  if (( ${#from_repo} )); then
+    as_root pacman -S --needed --noconfirm -- $from_repo \
+      || { say "  pacman failed; update the system first (omarchy update, or pacman -Syu), then run this again" >&2; failed=1; }
+  fi
+  for line in $from_aur; do
+    # The AUR is anyone's build scripts, so yay shows each one and asks.
+    if ! command -v yay >/dev/null; then
+      say "  not in the repositories, and yay is missing for the AUR: $line"; failed=1; continue
+    fi
+    for name in ${(s:|:)line}; do
+      yay -Si --aur "$name" >/dev/null 2>&1 || continue
+      yay -S --needed --aur "$name" && continue 2
+      break
+    done
+    say "  failed: $line"; failed=1
+  done
+  return $failed
+}
+
 step_tools() {
   say "tools"
+  if ! on_mac; then install_packages git jq github-cli 'mise|mise-bin'; return; fi
   ensure_homebrew
   local f
   local -a missing=()
@@ -216,8 +288,37 @@ step_apps_admin() {
   return $failed
 }
 
+# RSCode's Linux releases leave out the file its command line runs, and then any `rscode --...` opens
+# the editor and never answers.
+rscode_cli() {
+  command -v rscode >/dev/null || return 1
+  on_mac || [[ -f ${RSCODE_APP:-/usr/lib/rscode/resources/app}/out/cli.js ]]
+}
+
+step_rscode_extensions() {
+  command -v rscode >/dev/null || return 0
+  if ! rscode_cli; then
+    say "  RSCode has no command line here. Install these in its Extensions view: $rscode_extensions"
+    step_rscode || say "  failed: RSCode extension $panels_id"
+    return 0
+  fi
+  local installed c
+  installed=$(rscode --list-extensions 2>/dev/null || true)
+  for c in $rscode_extensions; do
+    grep -qixF "$c" <<<"$installed" || rscode --install-extension "$c" || say "  failed: RSCode extension $c"
+  done
+  grep -qixF "$media_id" <<<"$installed" || install_media_preview || say "  failed: RSCode extension $media_id"
+  step_rscode || say "  failed: RSCode extension $panels_id"
+}
+
 step_apps() {
   say "apps"
+  if ! on_mac; then
+    local result=0
+    install_packages || result=1
+    step_rscode_extensions
+    return $result
+  fi
   ensure_homebrew
   # Kaset lives in its developer’s tap. Trust only that requested cask on newer Homebrew.
   brew tap sozercan/repo
@@ -238,15 +339,7 @@ step_apps() {
     [[ $c == kaset ]] && c=sozercan/repo/kaset
     brew list --cask "$c" >/dev/null 2>&1 || brew install --cask --adopt "$c" || say "  failed: $c"
   done
-  if command -v rscode >/dev/null; then
-    local installed
-    installed=$(rscode --list-extensions 2>/dev/null || true)
-    for c in $rscode_extensions; do
-      grep -qixF "$c" <<<"$installed" || rscode --install-extension "$c" || say "  failed: RSCode extension $c"
-    done
-    grep -qixF "$media_id" <<<"$installed" || install_media_preview || say "  failed: RSCode extension $media_id"
-    step_rscode || say "  failed: RSCode extension $panels_id"
-  fi
+  step_rscode_extensions
   brew bundle install --no-upgrade --file "$repo/Brewfile" \
     || { say "  some entries failed; App Store apps need you signed in to the App Store"; return 1; }
 }
@@ -257,7 +350,7 @@ install_media_preview() {
   file="$dir/media-preview.vsix"
   if ! curl -fsSL -o "$file" "https://open-vsx.org/api/vscode/media-preview/$media_version/file/$media_id-$media_version.vsix"; then
     say "  could not download $media_id"
-  elif [[ $(shasum -a 256 "$file" | cut -d' ' -f1) != "$media_sha256" ]]; then
+  elif [[ $($sha256 "$file" | cut -d' ' -f1) != "$media_sha256" ]]; then
     say "  $media_id does not match its recorded hash; not installed"
   elif rscode --install-extension "$file"; then
     result=0
@@ -268,11 +361,15 @@ install_media_preview() {
 
 panels_hash() {
   (cd "$repo/claude" && find rscode-panels mods/*/hooks mods/*/types -type f ! -path '*/dist/*' ! -name .DS_Store | LC_ALL=C sort \
-    | tr '\n' '\0' | xargs -0 shasum | shasum | cut -d' ' -f1)
+    | tr '\n' '\0' | xargs -0 $sha1 | $sha1 | cut -d' ' -f1)
 }
 step_rscode() {
   command -v rscode >/dev/null || { say "RSCode is not installed (bootstrap.sh apps)"; return 1; }
   bash "$repo/claude/rscode-panels/build.sh"
+  if ! rscode_cli; then
+    say "  In RSCode, run 'Extensions: Install from VSIX...' and pick $(rel "$repo/claude/rscode-panels/dist/workbench-panels.vsix")"
+    return 0
+  fi
   rscode --install-extension "$repo/claude/rscode-panels/dist/workbench-panels.vsix" --force
   mkdir -p "${panels_stamp:h}"
   panels_hash > "$panels_stamp"
@@ -282,12 +379,19 @@ step_rscode() {
 step_home() {
   say "home"
   local f
-  for f in ${(f)"$(home_files)"}; do link "$repo/home/$f" "$HOME/$f"; done
+  for f in ${(f)"$(home_files)"}; do link "$repo/$f" "$HOME/$(home_dest "$f")"; done
   # Git reads ~/.config/git/config; a ~/.gitconfig would override it.
   [[ -f $HOME/.gitconfig && ! -L $HOME/.gitconfig ]] && stash "$HOME/.gitconfig"
   command -v mise >/dev/null || { say "mise is missing; run bootstrap.sh apps"; return 1; }
   mise install --yes >/dev/null
   say "  mise runtimes installed"
+  if on_omarchy; then
+    local -a kept=("~/"${^omarchy_keeps})
+    say "  left as Omarchy has them: ${(j:, :)kept}"
+  fi
+  if ! on_mac && [[ ${SHELL:-} != */zsh ]]; then
+    say "  To make zsh your shell, run this yourself, then log in again: chsh -s /usr/bin/zsh   (undo: chsh -s /usr/bin/bash)"
+  fi
 }
 
 step_macos() {
@@ -300,6 +404,12 @@ step_agents() {
 }
 
 ensure_claude_cli() {
+  if ! on_mac; then
+    command -v claude >/dev/null || install_packages 'claude-code|claude-code-bin'
+    rehash
+    command -v claude >/dev/null || { say "  Claude CLI is missing"; return 1; }
+    return 0
+  fi
   ensure_homebrew
   if ! brew list --cask claude-code@latest >/dev/null 2>&1; then
     brew install --cask claude-code@latest
@@ -367,7 +477,7 @@ step_claude() {
     claude plugin install "$p" >/dev/null || say "  failed: $p"
   done
 
-  say "  To set up access to a secrets repo, run: zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER"
+  on_mac && say "  To set up access to a secrets repo, run: zsh ~/.workbench/bootstrap.sh secrets-enroll OWNER"
   if (( ${#problems} )); then
     say "  claude: done, but these failed (see above): ${(j:; :)problems}"
     return 1
@@ -387,9 +497,30 @@ step_lock() {
   say "wrote $(rel "$lock") ($(wc -l < "$lock" | tr -d ' ') entries)"
 }
 
+# Sets the caller's root.
+ask_root() {
+  local answer
+  read -r "answer?Folder for your GitHub repositories [~/Projects]: " || return 1
+  root=${answer:-$HOME/Projects}
+  [[ $root == "~" || $root == "~/"* ]] && root="$HOME${root#\~}"
+  return 0
+}
+
 # The questions of `all`, asked together before anything is installed.
 setup_questions() {
-  local answer root state="$HOME/.local/state/workbench/github-clones.json"
+  local root state="$HOME/.local/state/workbench/github-clones.json"
+  if ! on_mac; then
+    say "Everything that needs you comes first; the rest then runs on its own."
+    say "  With you:  your password for pacman, GitHub in the browser, and a look at each AUR build"
+    say "  Alone:     Claude Code, agent tools, your repositories, the final check"
+    say ""
+    root=$(sed -nE 's/.*"root": *"([^"]+)".*/\1/p' "$state" 2>/dev/null) || root=''
+    if [[ -z $root ]]; then ask_root || return 1; fi
+    WORKBENCH_SECRETS=0
+    confirm "Start? This also clones your missing repositories into $root." || return 1
+    export WORKBENCH_GUIDED=1 WORKBENCH_SECRETS WORKBENCH_CLONE_ROOT="$root"
+    return 0
+  fi
   say "Everything that needs you comes first; the long downloads then run on their own."
   say "  With you:  your password for Homebrew and Touch ID, GitHub in the browser, recovery keys,"
   say "             then one approval each for the apps that install system files and the App Store"
@@ -397,11 +528,7 @@ setup_questions() {
   say "Sign in to the App Store before you start."
   say ""
   root=$(plutil -extract root raw -o - "$state" 2>/dev/null) || root=''
-  if [[ -z $root ]]; then
-    read -r "answer?Folder for your GitHub repositories [~/Projects]: " || return 1
-    root=${answer:-$HOME/Projects}
-    [[ $root == "~" || $root == "~/"* ]] && root="$HOME${root#\~}"
-  fi
+  if [[ -z $root ]]; then ask_root || return 1; fi
   WORKBENCH_SECRETS=1
   if [[ ! -r $HOME/.config/project-standard/age/se.txt ]]; then
     confirm "Enroll this Mac in your secrets repositories? It needs the offline recovery keys and pushes this Mac's public keys to GitHub." \
@@ -419,9 +546,18 @@ step_all() {
   # ~/.claude linked before execution writes its hooks there.
   local -a attended=(tools home macos touch-id github secrets-setup apps-admin)
   local -a alone=(apps claude agents-office execution github-clone)
+  if ! on_mac; then
+    attended=(tools home github apps)
+    alone=(claude agents-office execution github-clone)
+  fi
   if [[ -t 0 ]]; then
     setup_questions || { say "Nothing was changed."; return 1; }
-    caffeinate -i -w $$ &!   # a Mac that sleeps would stop the downloads
+    # A computer that sleeps would stop the downloads.
+    if on_mac; then
+      caffeinate -i -w $$ &!
+    elif command -v systemd-inhibit >/dev/null; then
+      systemd-inhibit --what=idle:sleep --who=workbench --why="setting up" tail --pid=$$ -f /dev/null >/dev/null 2>&1 &!
+    fi
   fi
   for stage in $attended $alone; do
     if [[ $stage == "$alone[1]" ]]; then
@@ -446,7 +582,7 @@ step_all() {
     fi
     if ! zsh "$repo/bootstrap.sh" "$stage"; then failed+=("$stage"); fi
     refresh_path
-    if [[ $stage == tools ]]; then
+    if [[ $stage == tools ]] && on_mac; then
       zsh "$repo/bootstrap.sh" apps-fetch </dev/null >/dev/null 2>&1 &
       fetch_pid=$!
     fi
@@ -459,12 +595,19 @@ step_all() {
     say "Setup needs attention: ${(j:, :)failed}. Rerun individual steps after fixing the issues."
     return 1
   fi
-  say "Setup complete. Log out and in for keyboard settings; start new agent sessions."
+  if on_mac; then
+    say "Setup complete. Log out and in for keyboard settings; start new agent sessions."
+  else
+    say "Setup complete. Start new agent sessions."
+  fi
 }
 step_check() {
   local issues=() out f l
   # Apps
-  if command -v brew >/dev/null; then
+  if ! on_mac; then
+    out=$(missing_packages) || true
+    [[ -z $out ]] || issues+=("missing packages (bootstrap.sh apps): ${out//$'\n'/ }")
+  elif command -v brew >/dev/null; then
     out=$(HOMEBREW_NO_AUTO_UPDATE=1 brew bundle check --no-upgrade --verbose --file "$repo/Brewfile" 2>&1) || issues+=("Brewfile: $out")
     # What was installed on purpose (leaves and casks) but is not in the Brewfile.
     out=$(comm -23 <({ brew leaves; brew list --cask; } | LC_ALL=C sort) \
@@ -474,7 +617,9 @@ step_check() {
   else
     issues+=("Homebrew is not installed")
   fi
-  if command -v rscode >/dev/null; then
+  if ! rscode_cli; then
+    command -v rscode >/dev/null && say "note: RSCode has no command line here, so its extensions are not checked"
+  else
     out=$(rscode --list-extensions 2>/dev/null || true)
     for f in $rscode_extensions $media_id; do
       grep -qixF "$f" <<<"$out" || issues+=("RSCode extension missing: $f (bootstrap.sh apps)")
@@ -488,7 +633,8 @@ step_check() {
   # Links
   [[ ${repo:A} == ${live:A} ]] || say "note: run from $(rel "$repo"); links and adapters are checked against $(rel "$live")"
   for f in ${(f)"$(home_files)"}; do
-    [[ -L $HOME/$f && $(readlink "$HOME/$f") == "$live/home/$f" ]] || issues+=("not linked: ~/$f")
+    l=$HOME/$(home_dest "$f")
+    [[ -L $l && $(readlink "$l") == "$live/$f" ]] || issues+=("not linked: $(rel "$l")")
   done
   [[ -e $HOME/.gitconfig ]] && issues+=("~/.gitconfig exists and overrides ~/.config/git/config")
   for l in $claude_links; do
@@ -502,9 +648,11 @@ step_check() {
   # Shared agent links
   out=$(zsh "$live/shared/scripts/link-providers.sh" --check 2>&1) || issues+=("$out")
   # macOS
-  out=$(bash "$repo/macos/defaults.sh" --check 2>&1) || issues+=("$out")
+  if on_mac; then out=$(bash "$repo/macos/defaults.sh" --check 2>&1) || issues+=("$out"); fi
   # Claude
-  if command -v brew >/dev/null && brew list --cask claude-code@latest >/dev/null 2>&1; then
+  if ! on_mac; then
+    command -v claude >/dev/null || issues+=("Claude CLI missing: run bootstrap.sh claude")
+  elif command -v brew >/dev/null && brew list --cask claude-code@latest >/dev/null 2>&1; then
     local brew_claude="$(brew --prefix)/bin/claude"
     [[ -x $brew_claude && "$(command -v claude || true)" == "$brew_claude" ]] || issues+=("Homebrew Claude CLI missing or shadowed: run bootstrap.sh claude")
   else
@@ -534,8 +682,9 @@ step_check() {
     [[ -z $label || $label == \#* ]] && continue
     [[ -f "$HOME/.agents/skills/${label##*@}/SKILL.md" ]] || issues+=("missing catalog skill: ${label##*@}")
   done < "$repo/shared/skills.txt"
-  out=$(bash "$repo/macos/touch-id.sh" --check 2>&1) || issues+=("$out")
+  if on_mac; then out=$(bash "$repo/macos/touch-id.sh" --check 2>&1) || issues+=("$out"); fi
   for owner in fabrolabs-innovations i2sage-technologies mayankgautam-me; do
+    on_mac || { say "note: secrets are not set up on Linux yet"; break; }
     if [[ -d "$HOME/.secrets-$owner/.git" ]]; then
       out=$(OWNER=$owner run_secrets doctor 2>&1) || issues+=("Secrets doctor ($owner): $out")
       [[ -r "$HOME/.config/project-standard/age/se.txt" ]] || issues+=("Secrets: missing Secure Enclave identity")
@@ -1053,6 +1202,12 @@ step_secrets_list() {
 }
 
 cmd="${1:-}"
+if ! on_mac; then
+  case $cmd in
+    apps-fetch|apps-admin|macos|touch-id) print -u2 -r -- "$cmd is for a Mac only"; exit 1 ;;
+    secrets-*) print -u2 -r -- "$cmd does not work on Linux yet: the keys are kept in a Mac's Keychain and Secure Enclave"; exit 1 ;;
+  esac
+fi
 case $cmd in
   all)    step_all ;;
   github) python3 "$repo/shared/scripts/github-setup.py" auth ;;

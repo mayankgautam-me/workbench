@@ -1,0 +1,48 @@
+# What the Brewfile installs on a Mac, for Omarchy or another Arch system: `bootstrap.sh tools` and `apps`.
+# One package per line. `a|b` names the same thing in different repositories: any one of them installed
+# is enough, and the first one a repository has is taken. A name no repository has comes from the AUR.
+# Not here: what a Mac alone needs, and Docker and the font, which Omarchy brings itself.
+
+# Shell
+zsh
+zsh-autosuggestions
+zsh-syntax-highlighting
+fzf
+fzf-tab-git
+starship
+eza
+bat
+vivid
+zoxide
+ripgrep
+fd
+jq
+neovim
+tmux
+
+# Git
+git
+github-cli
+git-lfs
+
+# Node, Python and other runtimes, per project
+mise|mise-bin
+
+# The encrypted secrets repo
+sops
+age
+
+# This repo's own checks; shellcheck has no ARM build in the repositories
+shellcheck|shellcheck-bin
+bash-bats|bats
+zip
+
+# Apps; rscode builds VS Code from source, rscode-bin is the finished one
+claude-code|claude-code-bin
+claude-desktop|claude-desktop-bin
+openai-codex|openai-codex-bin
+kicad
+freecad
+rscode-bin|rscode
+jlink-software-and-documentation
+telegram-desktop

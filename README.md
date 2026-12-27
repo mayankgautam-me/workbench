@@ -1,6 +1,6 @@
 # workbench
 
-The one repository that sets up my Mac: the apps, the dotfiles, the macOS settings, the
+The one repository that sets up my Mac, and [Omarchy](#set-up-omarchy-arch-linux) beside it: the apps, the dotfiles, the macOS settings, the
 terminal, my editor and my Claude Code setup. On a new or freshly formatted Mac, one clone and one command
 bring it back; on this Mac, `bootstrap.sh check` says what has drifted.
 
@@ -58,6 +58,32 @@ most people will want.
    ```bash
    zsh ~/.workbench/bootstrap.sh check
    ```
+
+## Set up Omarchy (Arch Linux)
+
+On a new Omarchy install, on an Apple Silicon Mac or a PC. First install git and zsh, as root:
+`pacman -S --needed git zsh`. Then:
+
+```bash
+git clone https://github.com/mayankgautam-me/workbench.git ~/.workbench
+zsh ~/.workbench/bootstrap.sh all
+```
+
+It asks for the folder of your repositories, then runs what needs you (`tools`, `home`, `github`,
+`apps`) and then the rest on its own (`claude`, `agents-office`, `execution`, `github-clone`, the check).
+
+- **Packages** come from [linux/packages](linux/packages), the counterpart of the Brewfile: from the
+  repositories with `pacman`, the rest from the AUR with `yay`, which shows each build script and
+  asks. If `pacman` cannot find a file, update the system first (`omarchy update`).
+- **Omarchy keeps its own** desktop, theme, Neovim, starship and tmux configs. On another Arch system
+  those three are linked like the other dotfiles. The git config is replaced by this one; the old file
+  goes to `~/.workbench-backup/`.
+- **zsh** is installed and set up, but your login shell stays bash until you run
+  `chsh -s /usr/bin/zsh` yourself (undo: `chsh -s /usr/bin/bash`).
+- **RSCode extensions** are installed by hand: its Linux releases have no working command line. `apps`
+  builds this repo's own and lists the ones to install in the app.
+- **Not on Linux:** `apps-admin`, `macos`, `touch-id`, and the secrets commands, whose keys are kept in
+  a Mac's Keychain and Secure Enclave. iOS and macOS apps still need a Mac to build.
 
 Every step is safe to re-run. A file a link replaces is moved to `~/.workbench-backup/<time>/`
 first, never deleted.
@@ -207,8 +233,9 @@ marketplace with its home path (`bootstrap.sh claude` registers it). A git clean
 ```
 bootstrap.sh       the steps above
 Brewfile           formulas, casks, App Store apps
-home/              mirrors ~ ; every file is linked into place
-macos/             defaults.sh, Finder view defaults, Dock layout and the Terminal profile
+home/              mirrors ~ ; every file is linked into place, on a Mac and on Linux
+linux/             packages (the Brewfile's counterpart) and home/ (dotfiles for Linux only)
+macos/             home/ (dotfiles for a Mac only), defaults.sh, Finder view defaults, Dock layout and the Terminal profile
 shared/            common instructions, project skills, routes, adapters and tests
 claude/            Claude-specific adapter, settings and its clean filter, hooks and mods; legacy skill links
 .gitattributes     names the clean filter for claude/settings.json

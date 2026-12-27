@@ -42,7 +42,7 @@ def auth(check=False):
         if check or not confirm("Sign in to GitHub in your browser?"):
             raise ValueError("GitHub authentication required")
         run("gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web")
-    helpers = subprocess.run(["git", "config", "--global", "--get-all", "credential.https://github.com.helper"],
+    helpers = subprocess.run(["git", "config", "--global", "--includes", "--get-all", "credential.https://github.com.helper"],
                              capture_output=True, text=True).stdout
     if "gh auth git-credential" not in helpers:
         if check:

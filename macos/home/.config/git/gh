@@ -1,0 +1,7 @@
+# GitHub sign-in through gh, by its full path: apps started outside a shell have no Homebrew in PATH.
+[credential "https://github.com"]
+	helper =
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !/opt/homebrew/bin/gh auth git-credential

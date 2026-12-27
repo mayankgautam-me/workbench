@@ -11,8 +11,15 @@ setopt AUTO_CD INTERACTIVE_COMMENTS NO_BEEP
 bindkey -e                              # emacs-style line editing
 export EDITOR=nvim VISUAL=nvim
 export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"   # ~/go/bin: tools from `go install`
-export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"   # Rust: cargo-installed tools, rustup toolchain
-export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools   # Android SDK (brew android-commandlinetools), for Gradle builds
+if [[ $OSTYPE == darwin* ]]; then
+  plugins=/opt/homebrew/share fzf_tab=/opt/homebrew/opt/fzf-tab/share/fzf-tab
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"                   # rustup toolchain
+  export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools   # Android SDK (brew android-commandlinetools), for Gradle builds
+else                                                                 # Arch / Omarchy: linux/packages
+  plugins=/usr/share/zsh/plugins fzf_tab=/usr/share/zsh/plugins/fzf-tab-git
+  export ANDROID_HOME="$HOME/Android/Sdk"
+fi
+export PATH="$HOME/.cargo/bin:$PATH"               # Rust: cargo-installed tools
 export PATH="$ANDROID_HOME/platform-tools:$PATH"   # adb and fastboot from that SDK
 
 # --- Colours (Tokyo Night) -------------------------------------------------
@@ -56,7 +63,7 @@ export FZF_CTRL_T_OPTS="--preview 'bat --color=always --style=numbers --line-ran
 export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --color=always --icons=always {}'"
 
 # Tab completion as a fuzzy menu, with previews for directories and files
-source /opt/homebrew/opt/fzf-tab/share/fzf-tab/fzf-tab.zsh
+[[ -r $fzf_tab/fzf-tab.zsh ]] && source $fzf_tab/fzf-tab.zsh
 zstyle ':fzf-tab:*' use-fzf-default-opts yes
 zstyle ':fzf-tab:*' fzf-flags --height=50%
 zstyle ':fzf-tab:complete:(cd|z|ls|ll|la|lt):*' fzf-preview 'eza -1 --color=always --icons=always $realpath'
@@ -81,10 +88,11 @@ alias reload='exec zsh'
 # --- Prompt & plugins (keep last) ------------------------------------------
 eval "$(starship init zsh)"
 
-source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+source $plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#565f89'
 
-source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+source $plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+unset plugins fzf_tab
 ZSH_HIGHLIGHT_STYLES[command]='fg=#7aa2f7'
 ZSH_HIGHLIGHT_STYLES[builtin]='fg=#7aa2f7'
 ZSH_HIGHLIGHT_STYLES[alias]='fg=#7aa2f7'

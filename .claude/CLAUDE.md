@@ -6,7 +6,7 @@ This repository is `~/.workbench`: the user's Mac setup (apps, dotfiles, macOS s
 
 ## Links
 
-`bootstrap.sh home` links each file in `home/` to the same path under `~`; `bootstrap.sh claude` links `CLAUDE.md`, `settings.json`, `skills.txt`, `versions.lock`, `mods`, `hooks`, `skills/project-profile` and `skills/project-standard` from `claude/` into `~/.claude`. Editing `~/.zshrc` or `~/.claude/settings.json` edits this repo. A new dotfile goes into `home/` at its path under `~` and is linked by re-running `bootstrap.sh home`; a new file in `~/.claude` that should be tracked needs an entry in `claude_links` in `bootstrap.sh`. Update the README's "Layout" (and `claude/README.md`'s) with either.
+`bootstrap.sh home` links each file in `home/`, and in this system's `macos/home/` or `linux/home/`, to the same path under `~` (on Omarchy, not the files in `omarchy_keeps`); `bootstrap.sh claude` links `CLAUDE.md`, `settings.json`, `skills.txt`, `versions.lock`, `mods`, `hooks`, `skills/project-profile` and `skills/project-standard` from `claude/` into `~/.claude`. Editing `~/.zshrc` or `~/.claude/settings.json` edits this repo. A new dotfile goes into `home/` at its path under `~` and is linked by re-running `bootstrap.sh home`; a new file in `~/.claude` that should be tracked needs an entry in `claude_links` in `bootstrap.sh`. Update the README's "Layout" (and `claude/README.md`'s) with either.
 
 `.githooks/pre-commit` refuses staged lines containing this Mac's `$HOME` path; `bootstrap.sh` sets `core.hooksPath`. Write `~` or `$HOME`.
 
@@ -41,6 +41,8 @@ zsh docs/screenshots/make/make.sh    # regenerate the README images after a visu
 ## Architecture
 
 **bootstrap.sh** (zsh): `all` (`step_all`) asks its questions first, runs the steps that need the user (`attended`), then the rest (`alone`); a step that prompts belongs in the first list, and under `WORKBENCH_GUIDED=1` it takes the opening answers instead of asking. `apps` installs the `Brewfile` (adopting casks whose app is already in `/Applications`), `home` links dotfiles and runs `mise install`, `macos` runs `macos/defaults.sh`, `claude` links `claude/` into `~/.claude`, installs the Claude CLI with Homebrew and the missing skills and plugins; a failed shared link or catalog skill does not stop it, it exits 1 at the end. A file a link replaces is moved to `~/.workbench-backup/<time>/`. When `~/.claude/.workbench-linked` exists and `settings.json` is a plain file, an app replaced the link: `claude` copies it into `claude/settings.json` and relinks.
+
+**Linux**: `bootstrap.sh` also runs on Omarchy and other Arch systems; `on_mac` decides (tests set `WORKBENCH_OS=Linux`). `linux/packages` is the Brewfile's counterpart: one name per line, `a|b` where repositories name it differently. An app that exists on both systems goes into both lists. Files in `home/` must work on both; what cannot goes into `macos/home/` and `linux/home/`. Test with `bats shared/tests/bootstrap-linux.bats`, and for real on an isolated OrbStack machine (`orb create --isolated arch <name>`).
 
 **macos/defaults.sh** (bash): one table of `domain|key|type|value`; `--check` compares, no argument applies and restarts Dock and Finder. A sandboxed app's domain (TextEdit) cannot be written from Claude's shell; it is reported for the user to run from Terminal.
 

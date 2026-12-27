@@ -10,6 +10,15 @@ These are personal defaults for coding agents on this Mac. Follow the current us
 - `ls`, `cat` and `vim` are aliased to `eza`, `bat` and `nvim` in interactive shells. In scripts and when parsing output, call `/bin/ls` and `/bin/cat`.
 - Also installed: `rg`, `fd`, `fzf`, `zoxide`, `jq`, `tmux`, Neovim.
 
+## On Omarchy (Arch Linux)
+
+When `uname -s` says Linux, this is my Omarchy machine, set up from the same `~/.workbench`. The section above describes the Mac.
+
+- Software comes from `pacman`, or `yay` for the AUR; give me the command, since both need root. There is no Homebrew: a project's Brewfile only says which tools it needs.
+- Node and Python are managed by mise there too.
+- Omarchy owns its desktop, theme, Neovim, starship and tmux configs; do not replace them.
+- The encrypted secrets repos cannot be opened there yet, and iOS and macOS builds need the Mac.
+
 ## Dotfiles
 
 - Shell: `~/.zshrc`. Prompt: `~/.config/starship.toml`. tmux: `~/.tmux.conf`. Neovim: `~/.config/nvim/init.lua`. RSCode: `~/.rscode/User/settings.json`.

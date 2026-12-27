@@ -432,6 +432,19 @@ needs: [instructions, detect, bootstrap]
 - [x] 1.23: tests, and share run on real models: one build without share.json, two builds with one {#std-123-verify}
 - [x] Commit, push and publish ci-templates v1.23 {#std-123-publish}
 
+## Linux {#linux}
+tech: zsh, pacman, AUR
+files: [linux/**, shared/tests/bootstrap-linux.bats]
+needs: [bootstrap, workbench]
+- [x] Package list for Omarchy (Arch), with the names that differ between x86 and ARM {#linux-packages}
+- [x] bootstrap.sh runs on Linux: its own steps, order and check; macOS-only steps say so {#linux-bootstrap}
+- [x] Dotfiles work on both systems; Omarchy keeps its own nvim, starship and tmux {#linux-dotfiles}
+- [x] Tests for the Linux path, and the macOS tests still pass {#linux-tests}
+- [x] Full run on an Arch ARM machine in OrbStack {#linux-orbstack}
+- [x] README, repo guide and shared instructions describe Linux {#linux-docs}
+- [x] RSCode on Linux: its releases have no command line, so its extensions are listed to install by hand {#linux-rscode}
+- [ ] Secrets on Linux: waits on where the key is kept (passphrase file or hardware key) {#linux-secrets}
+
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks
 files: [Brewfile, home/**, macos/**]
@@ -526,4 +539,5 @@ needs: [bootstrap, instructions, settings]
 - 2026-12-14: Orca removed for good; Delta and Zed replace it
 - 2026-12-17: Delta and Zed removed as well; no agent app or editor besides the Claude app and Neovim is set up here
 - 2026-12-25: `bootstrap.sh all` puts every prompt before the long downloads; Touch ID comes before the other password prompts so they take a fingerprint
+- 2026-12-27: Omarchy is set up from this same repo; it keeps its own desktop, theme, Neovim, starship and tmux configs
 - 2026-12-19: RSCode is the editor beside the Claude app: code left, Claude Code extension docked right, settings in home/.rscode

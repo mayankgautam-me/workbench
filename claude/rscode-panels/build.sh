@@ -10,10 +10,10 @@ bun=$(command -v bun || true)
 # mise leaves a bun in PATH that only fails when no version is set for this folder.
 "$bun" --version >/dev/null 2>&1 || bun=
 # RSCode 1.151.0.4 moved its bun from MacOS/ to Resources/.
-for b in /Applications/RSCode.app/Contents/Resources/bun /Applications/RSCode.app/Contents/MacOS/bun; do
+for b in /Applications/RSCode.app/Contents/Resources/bun /Applications/RSCode.app/Contents/MacOS/bun /usr/lib/rscode/bun; do
   [[ -n $bun ]] || { [[ -x $b ]] && bun=$b; }
 done
-[[ -x $bun ]] || { echo "build.sh: bun not found (PATH, or RSCode in /Applications)" >&2; exit 1; }
+[[ -x $bun ]] || { echo "build.sh: bun not found (PATH, or the one in RSCode)" >&2; exit 1; }
 
 rm -rf dist
 mkdir dist
