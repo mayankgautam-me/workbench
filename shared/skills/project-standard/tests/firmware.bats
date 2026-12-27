@@ -255,6 +255,75 @@ zephyr_image() {
   [[ "$output" == *"Zephyr SDK $STD_TOOLCHAINS/zephyr-sdk-0.17.4"* ]]
 }
 
+# A Zephyr SDK to download: curl gives an archive whose setup.sh makes the toolchain folder. Like the real one it stops
+# without wget; SDK_FAIL=1 makes it fail later. NOWGET is PATH without the folders that have a wget.
+zephyr_sdk_download() {
+  local src="$BATS_TEST_TMPDIR/sdk-src" d IFS
+  zephyr_proj
+  echo "firmware_TOOLCHAIN_ENV := $BATS_TEST_TMPDIR/no-image/toolchain-env.sh" >>make/project.mk
+  zephyr_stub_git
+  for d in dtc gperf; do stub_recorder "$d"; done
+  SDK="$STD_TOOLCHAINS/zephyr-sdk-0.17.4"
+  rmdir "$SDK"
+  mkdir -p "$src/zephyr-sdk-0.17.4"
+  cat >"$src/zephyr-sdk-0.17.4/setup.sh" <<'EOF'
+#!/bin/bash
+cd "$(dirname "$0")" || exit 1
+command -v wget >/dev/null || exit 91
+[ -z "${SDK_FAIL:-}" ] || exit 20
+mkdir -p "$2"
+EOF
+  chmod +x "$src/zephyr-sdk-0.17.4/setup.sh"
+  tar cJf "$BATS_TEST_TMPDIR/sdk.tar.xz" -C "$src" zephyr-sdk-0.17.4
+  stub_cmd curl "echo curl >>'$STUB_LOG/curl.argv'; /bin/cat '$BATS_TEST_TMPDIR/sdk.tar.xz'"
+  NOWGET=''
+  IFS=:
+  for d in $PATH; do [ -x "$d/wget" ] || NOWGET="$NOWGET${NOWGET:+:}$d"; done
+}
+
+@test "zephyr setup without wget stops before it downloads anything, and leaves no SDK behind" {
+  zephyr_sdk_download
+  run env -u ZEPHYR_SDK_INSTALL_DIR PATH="$NOWGET" make firmware-setup
+  [ "$status" -ne 0 ] || false
+  [[ "$output" == *"wget not found"*"brew install wget"* ]] || false
+  [ ! -e "$SDK" ] || false
+  [ ! -f "$STUB_LOG/curl.argv" ] || false
+}
+
+@test "zephyr setup puts the SDK in place only once its toolchains are in, and starts a failed one again" {
+  zephyr_sdk_download
+  stub_recorder wget
+  run env -u ZEPHYR_SDK_INSTALL_DIR SDK_FAIL=1 make firmware-setup
+  [ "$status" -ne 0 ] || false
+  [ ! -e "$SDK" ] || false
+  run env -u ZEPHYR_SDK_INSTALL_DIR make firmware-setup
+  [ "$status" -eq 0 ] || false
+  [ -d "$SDK/arm-zephyr-eabi" ] || false
+  [ ! -e "$SDK.partial" ] || false
+  [ "$(grep -c '^curl$' "$STUB_LOG/curl.argv")" -eq 2 ] || false
+}
+
+@test "zephyr: an SDK without its toolchain is not ready, doctor says so, and setup adds only the toolchain" {
+  zephyr_sdk_download
+  stub_recorder wget
+  cp -R "$BATS_TEST_TMPDIR/sdk-src/zephyr-sdk-0.17.4" "$SDK"
+  run env -u ZEPHYR_SDK_INSTALL_DIR make firmware-doctor
+  [[ "$output" == *"Zephyr SDK 0.17.4 has no arm-zephyr-eabi: make firmware-setup"* ]] || false
+  run env -u ZEPHYR_SDK_INSTALL_DIR make -n firmware-size
+  [[ "$output" == *$'\n> firmware: not set up yet'* || "$output" == '> firmware: not set up yet'* ]] || false
+  run env -u ZEPHYR_SDK_INSTALL_DIR make firmware-setup
+  [ "$status" -eq 0 ] || false
+  [ -d "$SDK/arm-zephyr-eabi" ] || false
+  [ ! -f "$STUB_LOG/curl.argv" ] || false
+  run env -u ZEPHYR_SDK_INSTALL_DIR make firmware-doctor
+  [[ "$output" != *"has no arm-zephyr-eabi"* ]] || false
+  # SDK 1.0 and later keep their toolchains in gnu/
+  mkdir "$SDK/gnu"
+  mv "$SDK/arm-zephyr-eabi" "$SDK/gnu/"
+  run env -u ZEPHYR_SDK_INSTALL_DIR make firmware-doctor
+  [[ "$output" != *"has no arm-zephyr-eabi"* ]] || false
+}
+
 @test "zephyr build in the image sources its environment when BASH_ENV did not" {
   zephyr_proj
   zephyr_image

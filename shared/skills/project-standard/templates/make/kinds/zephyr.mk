@@ -1,4 +1,4 @@
-# project-standard v1.24 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind zephyr: a Zephyr / nRF Connect SDK firmware part (west, sysbuild, MCUboot).
 #
@@ -396,8 +396,22 @@ zephyr_setup_venv = \
     say "python venv with west in $$ncs/.venv"; mkdir -p "$$ncs"; $($(1)_PYTHON) -m venv "$$ncs/.venv"; "$$ncs/.venv/bin/pip" install -q --upgrade pip west; fi; \
   west="$$ncs/.venv/bin/west"; [ -x "$$west" ] || west=west;
 
+# The SDK's own setup.sh downloads each toolchain with wget and stops without it, so setup asks for wget before anything
+# is downloaded. setup.sh runs in the .partial folder: $$sdk appears only when it is complete. An SDK that an older
+# version left without its toolchains gets them.
+# $(call zephyr_sdk_lacks,part) prints the SDK_TOOLCHAINS that $(1)_SDK_DIR does not have, in <sdk>/<name> or, from SDK
+# 1.0 on, <sdk>/gnu/<name>; nothing for a folder without a setup.sh, which could not add them.
+zephyr_sdk_lacks = if [ -f "$($(1)_SDK_DIR)/setup.sh" ]; then for t in $($(1)_SDK_TOOLCHAINS); do \
+  [ -d "$($(1)_SDK_DIR)/$$t" ] || [ -d "$($(1)_SDK_DIR)/gnu/$$t" ] || echo "$$t"; done; fi
+
+zephyr_need_wget = lacks=$$($(call zephyr_sdk_lacks,$(1))); \
+  if [ -n "$$lacks" ] || { [ ! -d "$$sdk" ] && [ ! -d "$${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" ]; }; then \
+    have wget || die "wget not found, the Zephyr SDK downloads its toolchains with it: brew install wget (on Arch: pacman -S wget)"; fi;
+
 zephyr_setup_sdk = \
-  if [ -d "$$sdk" ]; then ok "Zephyr SDK $$sdk"; \
+  if [ -d "$$sdk" ]; then \
+    for t in $$lacks; do say "Zephyr SDK $$sdk has no $$t, installing it"; "$$sdk/setup.sh" -t "$$t"; done; \
+    ok "Zephyr SDK $$sdk"; \
   elif [ -d "$${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" ]; then ok "Zephyr SDK from the environment ($$ZEPHYR_SDK_INSTALL_DIR)"; \
   else \
     $(STD_TC) sdk-begin "$$sdk" || true; \
@@ -405,8 +419,9 @@ zephyr_setup_sdk = \
     arch=$$(uname -m); if [ "$$arch" = arm64 ]; then arch=aarch64; fi; \
     url="https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$($(1)_ZEPHYR_SDK)/zephyr-sdk-$($(1)_ZEPHYR_SDK)_$${os}-$${arch}_minimal.tar.xz"; \
     say "Zephyr SDK $($(1)_ZEPHYR_SDK) from $$url"; tmp="$$sdk.partial"; rm -rf "$$tmp"; mkdir -p "$$tmp"; \
-    curl -fsSL --retry 3 "$$url" | tar xJ -C "$$tmp"; mv "$$tmp/zephyr-sdk-$($(1)_ZEPHYR_SDK)" "$$sdk"; rmdir "$$tmp"; \
-    for t in $($(1)_SDK_TOOLCHAINS); do "$$sdk/setup.sh" -t "$$t"; done; \
+    curl -fsSL --retry 3 "$$url" | tar xJ -C "$$tmp"; new="$$tmp/zephyr-sdk-$($(1)_ZEPHYR_SDK)"; \
+    for t in $($(1)_SDK_TOOLCHAINS); do "$$new/setup.sh" -t "$$t"; done; \
+    mv "$$new" "$$sdk"; rmdir "$$tmp"; \
   fi; \
 
 # The NCS workspace: sdk-nrf at the pinned tag cloned with depth 1 as the manifest repo, then a narrow, depth-1
@@ -417,8 +432,9 @@ zephyr_setup = $(STD_FW_SH) ncs="$($(1)_NCS_DIR)"; sdk="$($(1)_SDK_DIR)"; image=
     for t in west cmake ninja dtc gperf git; do have $$t || die "$$t not found in the toolchain of $($(1)_TOOLCHAIN_ENV)"; done; \
     [ -d "$${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" ] || die "$($(1)_TOOLCHAIN_ENV) sets no ZEPHYR_SDK_INSTALL_DIR"; \
   fi; \
-  $(STD_TC) sdk-begin "$$ncs" || true; \
   for t in cmake ninja dtc gperf git; do have $$t || die "$$t not found: brew install $$t (the Brewfile has it)"; done; \
+  if [ -z "$$image" ]; then $(call zephyr_need_wget,$(1)) fi; \
+  $(STD_TC) sdk-begin "$$ncs" || true; \
   if [ -n "$$image" ]; then west=west; else { $(call zephyr_setup_venv,$(1)) }; fi; \
   if [ ! -d "$$ncs/.west" ]; then { $(call $(if $(call zephyr_up,$(1)),zephyr_init_upstream,zephyr_init_ncs),$(1)) }; fi; \
   if [ ! -f "$$ncs/.std-updated" ]; then say "west update (shallow) in $$ncs"; (cd "$$ncs" && "$$west" update --narrow -o=--depth=1) && touch "$$ncs/.std-updated"; fi; \
@@ -444,19 +460,22 @@ zephyr_init_upstream = say "west init Zephyr $($(1)_ZEPHYR) in $$ncs"; mkdir -p 
 
 # Ready for std_ready, the same conditions zephyr_setup leaves: the NCS workspace of the pinned version is updated
 # (.std-updated), and the toolchain is reachable: the nRF Connect SDK image's (TOOLCHAIN_ENV, CI), or the venv's west
-# with the python requirements installed (in CI, a west on PATH) and the pinned Zephyr SDK (or ZEPHYR_SDK_INSTALL_DIR).
+# with the python requirements installed (in CI, a west on PATH) and the pinned Zephyr SDK with its toolchains
+# (or ZEPHYR_SDK_INSTALL_DIR).
 zephyr_ready = ncs="$($(1)_NCS_DIR)"; [ -f "$$ncs/.std-updated" ] || exit 1; \
   if [ -f "$($(1)_TOOLCHAIN_ENV)" ]; then exit 0; fi; \
   [ -x "$$ncs/.venv/bin/west" ] || { [ -n "$${CI:-}" ] && command -v west; } || exit 1; \
   [ ! -x "$$ncs/.venv/bin/pip" ] || [ -f "$$ncs/.venv/.std-requirements" ] || exit 1; \
-  [ -d "$($(1)_SDK_DIR)" ] || [ -d "$${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" ]
+  if [ -d "$($(1)_SDK_DIR)" ]; then [ -z "$$($(call zephyr_sdk_lacks,$(1)))" ]; else [ -d "$${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" ]; fi
 
 zephyr_doctor = $(STD_FW_SH) say "$(1): zephyr, $($(1)_SRC), Zephyr SDK $($(1)_ZEPHYR_SDK), probe $($(1)_P)"; \
   if [ -f "$($(1)_TOOLCHAIN_ENV)" ]; then $(call zephyr_image_env,$(1)) ok "toolchain of the nRF Connect SDK image ($($(1)_TOOLCHAIN_ENV))"; fi; \
   for t in cmake ninja dtc gperf; do if have $$t; then ok "$$t"; else bad "$$t: brew install $$t"; fi; done; \
   if [ -f "$($(1)_NCS_DIR)/zephyr/zephyr-env.sh" ]; then ok "$(firstword $($(1)_SRC)) $($(1)_NCS_DIR)"; else bad "$($(1)_SRC) missing: make $(1)-setup"; fi; \
   if [ -x "$($(1)_NCS_DIR)/.venv/bin/west" ] || have west; then ok "west"; else bad "west missing: make $(1)-setup"; fi; \
-  if [ -d "$($(1)_SDK_DIR)" ] || [ -d "$${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" ]; then ok "Zephyr SDK $($(1)_ZEPHYR_SDK)"; else bad "Zephyr SDK $($(1)_ZEPHYR_SDK) missing: make $(1)-setup"; fi; \
+  lacks=$$($(call zephyr_sdk_lacks,$(1))); \
+  if [ -n "$$lacks" ]; then bad "Zephyr SDK $($(1)_ZEPHYR_SDK) has no "$$lacks": make $(1)-setup"; \
+  elif [ -d "$($(1)_SDK_DIR)" ] || [ -d "$${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" ]; then ok "Zephyr SDK $($(1)_ZEPHYR_SDK)"; else bad "Zephyr SDK $($(1)_ZEPHYR_SDK) missing: make $(1)-setup"; fi; \
   $(call std_doctor_started,$(1),$(2)) \
   if [ -n "$($(1)_B)" ]; then ok "board $($(1)_B)"; else bad "no board: set $(1)_BOARD in make/project.mk"; fi; \
   case "$($(1)_P)" in \

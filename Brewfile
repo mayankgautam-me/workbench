@@ -17,6 +17,7 @@ brew "fd"
 brew "jq"
 brew "neovim"
 brew "tmux"
+brew "wget"   # some SDK installers download with it, the Zephyr SDK's among them
 brew "pam-reattach"   # Touch ID for sudo inside tmux
 
 # Git

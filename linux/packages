@@ -19,6 +19,7 @@ fd
 jq
 neovim
 tmux
+wget            # some SDK installers download with it, the Zephyr SDK's among them
 
 # Git
 git

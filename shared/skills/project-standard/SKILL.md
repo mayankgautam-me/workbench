@@ -275,6 +275,8 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.24 to v1.25: re-copy the managed files and set every `uses:` line to `@v1.25`. With a zephyr part add
+   `brew "wget"` to the `Brewfile`: the Zephyr SDK downloads its toolchains with it, and setup now stops without it.
    From v1.23 to v1.24: re-copy the managed files and set every `uses:` line to `@v1.24`. Nothing else is required, and nothing
    changes on a Mac. Only a project at 1.24 can open its secrets on Linux.
    From v1.22 to v1.23: re-copy the managed files (with a mechanical part also `make/kinds/mechanical/`) and set every `uses:` line

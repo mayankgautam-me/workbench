@@ -431,6 +431,10 @@ needs: [instructions, detect, bootstrap]
 - [x] 1.23: reference docs, SKILL.md update notes, version 1.23, CI templates {#std-123-docs}
 - [x] 1.23: tests, and share run on real models: one build without share.json, two builds with one {#std-123-verify}
 - [x] Commit, push and publish ci-templates v1.23 {#std-123-publish}
+- [x] 1.25: Zephyr setup checks for wget first, installs the SDK whole or not at all, and completes a half-installed one {#std-125-zephyr-sdk}
+- [x] wget in the packages to install: a Zephyr part's Brewfile, this Mac's Brewfile and the Linux list {#std-125-wget}
+- [x] 1.25: tests, a real SDK install, docs and version {#std-125-verify}
+- [x] Commit, push and publish ci-templates v1.25 {#std-125-publish}
 
 ## Linux {#linux}
 tech: zsh, pacman, AUR

@@ -1,4 +1,4 @@
-# The project standard, v1.24
+# The project standard, v1.25
 
 One set of commands for every stage of work, the same in every project: firmware, boards, enclosures,
 Cloudflare services, apps and containers alike. The tools stay what they are (west, idf.py, pio, slc,
@@ -1248,10 +1248,10 @@ of the project's repository (from stdin, never on a command line), adds the publ
 ## 6. CI/CD
 
 The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/name`, default
-`mayankgautam-me/ci-templates`), tagged `v1.24` (`v1.0` to `v1.23` stay for projects not updated yet). It is a setting of its
+`mayankgautam-me/ci-templates`), tagged `v1.25` (`v1.0` to `v1.24` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.24`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.25`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1601,6 +1601,13 @@ Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) an
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
 
+- **1.25** (2026-12-27): a Zephyr SDK is installed whole or not at all. `make/VERSION`, the managed headers and the
+  workflows' `@v1.25` say 1.25; `mayankgautam-me/ci-templates` gets the tag `v1.25` and keeps `v1.24` to `v1.0`.
+  - Why: the SDK's own `setup.sh` downloads its toolchains with `wget`. Without it, `<part>-setup` stopped after it had put
+    the SDK folder in place, and the next run took that folder for an installed SDK.
+  - `<part>-setup` asks for `wget` before it downloads anything, and moves the SDK into `~/.toolchains` once its toolchains
+    are in. An SDK that lacks one of `<part>_SDK_TOOLCHAINS` counts as not set up, `doctor` names it, and setup adds it.
+  - The Brewfile of a new project with a Zephyr part has `wget`.
 - **1.24** (2026-12-27): the secrets work on Linux. `make/VERSION`, the managed headers and the workflows' `@v1.24` say
   1.24; `mayankgautam-me/ci-templates` gets the tag `v1.24` and keeps `v1.23` to `v1.0`.
   - Why: both keys of a computer could only be kept in macOS's Secure Enclave and Keychain.
