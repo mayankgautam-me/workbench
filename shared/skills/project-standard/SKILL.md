@@ -275,6 +275,9 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.25 to v1.26: re-copy the managed files (a new one, `make/bin/packages.sh`) and set every `uses:` line to `@v1.26`.
+   Nothing else is required, and nothing changes on a Mac. On Arch, `make setup` needs a terminal to install packages: give the
+   user the command it prints. A Brewfile line with another name on Arch needs a row in `packages.sh`'s table.
    From v1.24 to v1.25: re-copy the managed files and set every `uses:` line to `@v1.25`. With a zephyr part add
    `brew "wget"` to the `Brewfile`: the Zephyr SDK downloads its toolchains with it, and setup now stops without it.
    From v1.23 to v1.24: re-copy the managed files and set every `uses:` line to `@v1.24`. Nothing else is required, and nothing

@@ -1,4 +1,4 @@
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 """STEP to share and the coloured meshes for the pictures, one build per run. Run by share.sh in FreeCAD's window program
 (only it has the colours), without a window.
 

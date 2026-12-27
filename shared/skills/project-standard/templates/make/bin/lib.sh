@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Shared shell helpers for secrets.sh, cf.sh and the recipes in common.mk.
 # Source it:   . "$STD_BIN/lib.sh"
@@ -38,6 +38,15 @@ paint() {
 
 # --- logging (to stderr) ---
 
+# std_brew_hint TEXT   TEXT, on Arch with each "brew install NAME" as the pacman or AUR command (packages.sh, 1.26).
+STD_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+std_brew_hint() {
+  case "$*" in
+    *"brew install"*) bash "$STD_LIB_DIR/packages.sh" translate "$*" 2>/dev/null || printf '%s' "$*" ;;
+    *) printf '%s' "$*" ;;
+  esac
+}
+
 log_info() { printf '%s %s\n' "$(paint 2 blue '>')" "$*" >&2; }
 log_ok() { printf '%s %s\n' "$(paint 2 green 'ok')" "$*" >&2; }
 # has_match TEXT GREP-ARGS...   true when a line of TEXT matches (has_match "$list" -Fx -- "$name"). Never
@@ -49,7 +58,7 @@ has_match() {
   [ "$(printf '%s\n' "$text" | grep -c "$@" || true)" != 0 ]
 }
 
-log_warn() { printf '%s %s\n' "$(paint 2 yellow 'warn')" "$*" >&2; }
+log_warn() { printf '%s %s\n' "$(paint 2 yellow 'warn')" "$(std_brew_hint "$*")" >&2; }
 
 # github_repo_slug URL   owner/name of a GitHub repository written as https://github.com/<o>/<n>[.git],
 # git@github.com:<o>/<n>[.git], ssh://git@github.com/<o>/<n>, github.com/<o>/<n> or <o>/<n>; prints nothing for
@@ -123,7 +132,7 @@ smoke_get() {
   log_warn "the cache clears by itself; on a Mac at once with: sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
   printf '%s' "$access" | curl -K - -fsS --retry 3 --retry-delay 5 --max-time 20 --resolve "$host:$port:$ip" "$url" >/dev/null
 }
-log_err() { printf '%s %s\n' "$(paint 2 red 'error')" "$*" >&2; }
+log_err() { printf '%s %s\n' "$(paint 2 red 'error')" "$(std_brew_hint "$*")" >&2; }
 
 # die MESSAGE...   print an error and exit 1.
 die() {
@@ -266,7 +275,8 @@ doctor_project() {
   for t in git make bash; do
     if command -v "$t" >/dev/null 2>&1; then log_ok "$t"; else log_err "$t not found"; bad=1; fi
   done
-  for t in brew mise gitleaks sops age jq; do
+  # Arch has pacman in place of Homebrew
+  for t in $(command -v pacman >/dev/null 2>&1 || echo brew) mise gitleaks sops age jq; do
     if command -v "$t" >/dev/null 2>&1; then log_ok "$t"; else log_warn "$t not found (brew install $t)"; fi
   done
   if command -v act >/dev/null 2>&1; then
@@ -280,7 +290,12 @@ doctor_project() {
     log_warn "gh missing or not signed in, the release and the ci targets need it (brew install gh; gh auth login)"
   fi
   if [ -f make/VERSION ]; then log_ok "standard v$(cat make/VERSION)"; else log_warn "make/VERSION missing"; fi
-  [ -f Brewfile ] || log_warn "no Brewfile"
+  if [ -f Brewfile ]; then
+    t="$(bash "$STD_LIB_DIR/packages.sh" missing Brewfile 2>/dev/null | tr '\n' ' ')"
+    [ -z "$t" ] || log_warn "tools of the Brewfile not installed: ${t% } (make setup)"
+  else
+    log_warn "no Brewfile"
+  fi
   [ -f mise.toml ] || log_warn "no mise.toml"
   [ -f secrets.schema ] || log_warn "no secrets.schema"
   if git rev-parse --git-dir >/dev/null 2>&1; then
@@ -298,7 +313,7 @@ STD_HOOK_MARK='# project-standard v[0-9][0-9.]* pre-commit hook'
 install_hook_body() {
   cat <<'HOOK'
 #!/usr/bin/env bash
-# project-standard v1.25 pre-commit hook (installed by `make hooks`; fast checks only)
+# project-standard v1.26 pre-commit hook (installed by `make hooks`; fast checks only)
 set -euo pipefail
 max_mb="${STD_MAX_FILE_MB:-5}"
 limit=$((max_mb * 1024 * 1024))

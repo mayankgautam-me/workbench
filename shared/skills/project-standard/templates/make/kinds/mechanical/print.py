@@ -1,4 +1,4 @@
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 """STL of the printed parts, one file each, into STD_SHARE/stl. Run by make <part>-print through freecadcmd.
 The list is "print" in <part folder>/share.json: {"label in the model": "file-name"}. A part that several builds share is
 written once, and it must be the same in each."""

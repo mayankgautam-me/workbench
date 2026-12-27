@@ -1,4 +1,4 @@
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # Kind altium: an Altium Designer board (one *.PrjPcb per part dir). Altium is Windows only and licensed, so
 # nothing here runs Altium: the outputs come from the project's OutJob, run in Altium, into <dir>/outputs/ (never
@@ -315,9 +315,10 @@ alt_sh = set -euo pipefail; \
   problems=0; \
   say() { printf '%s>%s %s\n' "$$c_info" "$$c_0" "$$*"; }; \
   ok() { printf '  %sok%s    %s\n' "$$c_ok" "$$c_0" "$$*"; }; \
-  warn() { printf '  %swarn%s  %s\n' "$$c_warn" "$$c_0" "$$*"; }; \
-  bad() { printf '  %smiss%s  %s\n' "$$c_err" "$$c_0" "$$*"; problems=$$((problems + 1)); }; \
-  die() { printf '%serror%s %s\n' "$$c_err" "$$c_0" "$$*" >&2; exit 1; }; \
+  hint() { case "$$*" in *"brew install"*) bash "$(CURDIR)/$(STD_BIN)/packages.sh" translate "$$*" 2>/dev/null || printf '%s' "$$*";; *) printf '%s' "$$*";; esac; }; \
+  warn() { printf '  %swarn%s  %s\n' "$$c_warn" "$$c_0" "$$(hint "$$*")"; }; \
+  bad() { printf '  %smiss%s  %s\n' "$$c_err" "$$c_0" "$$(hint "$$*")"; problems=$$((problems + 1)); }; \
+  die() { printf '%serror%s %s\n' "$$c_err" "$$c_0" "$$(hint "$$*")" >&2; exit 1; }; \
   have() { command -v "$$1" >/dev/null 2>&1; };
 
 # Sets d, prj, name (the board: the .PrjPcb's name) and out for the part's single Altium project.

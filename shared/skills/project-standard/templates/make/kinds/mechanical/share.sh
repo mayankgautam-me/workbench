@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # make <part>-share: what to send to others, into <dir>/outputs/share. print.py has already written stl/ when share.json lists
 # printed parts. Environment, set by mechanical.mk: STD_MECH_DIR, STD_MECH_OUT, STD_MECH_BUILDS (JSON, name: file),

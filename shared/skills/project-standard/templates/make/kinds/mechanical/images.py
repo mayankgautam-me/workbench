@@ -1,4 +1,4 @@
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 # /// script
 # requires-python = ">=3.10"
 # dependencies = ["pyvista==0.49.3", "numpy<3", "pillow"]

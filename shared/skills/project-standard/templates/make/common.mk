@@ -1,4 +1,4 @@
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # The stage commands, the same in every project. GNU make 3.81 compatible (macOS /usr/bin/make):
 # no .ONESHELL, .SHELLFLAGS, $(file), .RECIPEPREFIX, undefine, != or ::=.
@@ -223,7 +223,7 @@ std_android_sdk = set -euo pipefail; sdk="$(STD_ANDROID_HOME)"; mkdir -p "$$sdk"
   else \
     sm=$$(command -v sdkmanager 2>/dev/null || true); \
     if [ -z "$$sm" ] && [ -x "$$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then sm="$$sdk/cmdline-tools/latest/bin/sdkmanager"; fi; \
-    [ -n "$$sm" ] || { echo "no android CLI and no sdkmanager: brew install --cask android-commandlinetools" >&2; exit 1; }; \
+    [ -n "$$sm" ] || { . "$(CURDIR)/$(STD_BIN)/lib.sh"; log_err "no android CLI and no sdkmanager: brew install --cask android-commandlinetools"; exit 1; }; \
     echo "no android CLI: using the deprecated sdkmanager $$sm"; \
     yes | "$$sm" --sdk_root="$$sdk" --licenses >/dev/null 2>&1 || true; \
     "$$sm" --sdk_root="$$sdk" $$(printf '%s\n' $$pk | tr '/' ';' | tr '\n' ' '); \
@@ -359,7 +359,7 @@ std_remote_guard = { test "$(ENV)" != local || { echo "$(1): ENV=local is not de
 std_channel = $(if $(and $(filter command line,$(origin CHANNEL)),$(filter 1,$(words $(CHANNEL))),$(filter $(2),$(CHANNEL))),true,$(call std_refuse,$(1)-release needs CHANNEL= on the make command line; one of: $(2)))
 
 # std_docker : shell text that ends the recipe's shell with a clear message when Docker is missing or off (1.21).
-std_docker = { command -v docker >/dev/null 2>&1 || { echo "error docker not found: install OrbStack (brew install --cask orbstack) or Docker Desktop" >&2; exit 1; }; docker info >/dev/null 2>&1 || { echo "error Docker is not running: open OrbStack (or Docker Desktop), wait until it is ready, then run this again" >&2; exit 1; }; }
+std_docker = { command -v docker >/dev/null 2>&1 || { . "$(CURDIR)/$(STD_BIN)/lib.sh"; log_err "docker not found: install OrbStack or Docker Desktop (brew install --cask orbstack)"; exit 1; }; docker info >/dev/null 2>&1 || { if [ "$$(uname -s)" = Linux ]; then echo "error Docker does not answer: start it (sudo systemctl start docker), and your user needs the docker group (sudo usermod -aG docker $$(id -un), then sign in again)" >&2; else echo "error Docker is not running: open OrbStack (or Docker Desktop), wait until it is ready, then run this again" >&2; fi; exit 1; }; }
 
 # std_docker_or part,message : for what has nothing to do when Docker is off (stop, clean): say so and end well (1.21).
 std_docker_or = { docker info >/dev/null 2>&1 || { echo "$(1): Docker is not running: $(2)"; exit 0; }; }
@@ -768,7 +768,7 @@ doctor:
 setup:
 	@$(STD_LIB); \
 	$(if $(PART),,$(STD_TC) record-begin; ) \
-	if [ -f Brewfile ]; then if command -v brew >/dev/null 2>&1; then brew bundle --file=Brewfile; else log_warn "brew not found; skipped the Brewfile"; fi; fi; \
+	bash $(STD_BIN)/packages.sh install Brewfile || log_warn "not every tool of the Brewfile is installed; make doctor lists them"; \
 	if [ -f mise.toml ]; then if command -v mise >/dev/null 2>&1; then $(STD_TC) mise-install; else log_warn "mise not found; skipped mise.toml"; fi; fi
 	@$(call std_fan,setup)
 	@$(STD_LIB); \

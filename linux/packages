@@ -45,6 +45,8 @@ claude-code|claude-code-bin
 claude-desktop|claude-desktop-bin
 openai-codex|openai-codex-bin
 kicad
+kicad-library      # its symbols and footprints, which the Mac app brings along
+kicad-library-3d
 freecad
 rscode-bin|rscode
 jlink-software-and-documentation

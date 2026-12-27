@@ -1,4 +1,4 @@
-# The project standard, v1.25
+# The project standard, v1.26
 
 One set of commands for every stage of work, the same in every project: firmware, boards, enclosures,
 Cloudflare services, apps and containers alike. The tools stay what they are (west, idf.py, pio, slc,
@@ -32,7 +32,7 @@ them are the same everywhere.
   make/bin/*.sh       secrets.sh, cf.sh, lib.sh, release.sh, ghcr.sh ...            managed
   make/local.mk       targets only this project needs, with `## ` descriptions      yours
   make/VERSION        the standard version the managed files came from (1)         managed
-  Brewfile            system tools (brew bundle)
+  Brewfile            system tools (brew bundle; on Arch the same tools from pacman and the AUR)
   mise.toml           node / pnpm / bun / python / go / rust versions
   secrets.schema      the name of every secret, per environment, and who uses it   (no values)
   .github/workflows/  checks.yml and release.yml: call the shared CI templates, one job per part
@@ -228,7 +228,7 @@ and CI cannot destroy production at all. Firmware verbs at the root (`make flash
 
 | Command | Does |
 |---|---|
-| `make setup` | `brew bundle`, `mise install`, the pinned SDKs into `~/.toolchains`, each part's dependencies (pnpm, pub, gradle, west update, pio pkg, uv), git hooks, git-lfs. Writes the project's usage record and the installed ledger (below). Safe to re-run; it also puts back whatever `make teardown` removed. |
+| `make setup` | `brew bundle` (on Arch: `pacman` and `yay`, section 10, 1.26), `mise install`, the pinned SDKs into `~/.toolchains`, each part's dependencies (pnpm, pub, gradle, west update, pio pkg, uv), git hooks, git-lfs. Writes the project's usage record and the installed ledger (below). Safe to re-run; it also puts back whatever `make teardown` removed. |
 | `make doctor` | Read-only check of all of the above, plus the Cloudflare token, secrets completeness, KiCad library variables, probes and serial ports, the Docker daemon. Prints what is wrong and the command that fixes it. |
 | `make update` | Bumps pinned versions on purpose (NCS, IDF, Node...), then runs `setup`. |
 | `make teardown` | The opposite of `setup` for this project. Without `CONFIRM` it only lists what it would remove, with sizes and a total. With `CONFIRM=teardown` it removes the project's build and dependency folders (what each part's `distclean` removes, `clean` for a kind without one), the project's usage record, and the shared installs no other standard project records. Homebrew packages are never removed; it lists the Brewfile's so you can decide. |
@@ -1248,10 +1248,10 @@ of the project's repository (from stdin, never on a command line), adds the publ
 ## 6. CI/CD
 
 The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/name`, default
-`mayankgautam-me/ci-templates`), tagged `v1.25` (`v1.0` to `v1.24` stay for projects not updated yet). It is a setting of its
+`mayankgautam-me/ci-templates`), tagged `v1.26` (`v1.0` to `v1.25` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.25`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.26`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1601,6 +1601,19 @@ Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) an
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
 
+- **1.26** (2026-12-27): `make setup` installs a project's tools on Arch Linux (Omarchy). `make/VERSION`, the managed
+  headers and the workflows' `@v1.26` say 1.26; `mayankgautam-me/ci-templates` gets the tag `v1.26` and keeps `v1.25` to
+  `v1.0`.
+  - Why: without Homebrew, setup skipped the Brewfile, and every hint said `brew install`.
+  - `make/bin/packages.sh` (new) reads the same Brewfile. On Arch it installs what is missing from the repositories in one
+    `pacman` run, then from the AUR with `yay`, which shows each build script and asks. `sudo` asks for the password in a
+    terminal; without a terminal the two commands are printed and nothing is installed.
+  - Its table has the Arch name where it differs (`gh` is `github-cli`), and what a Mac alone needs. A name that is not in
+    the table comes from the repositories only, never from the AUR. Flutter, Google's Android tools and `gerbv` have no
+    package for an ARM processor: setup says so.
+  - `make doctor` lists the Brewfile's missing tools there, and hints name the `pacman` or `yay` command.
+  - KiCad needs its libraries as packages of their own there (`kicad-library`, `kicad-library-3d`), and must have been started
+    once before `make <part>-setup APPLY=1`. Docker must run (`sudo systemctl start docker`) and your user be in its group.
 - **1.25** (2026-12-27): a Zephyr SDK is installed whole or not at all. `make/VERSION`, the managed headers and the
   workflows' `@v1.25` say 1.25; `mayankgautam-me/ci-templates` gets the tag `v1.25` and keeps `v1.24` to `v1.0`.
   - Why: the SDK's own `setup.sh` downloads its toolchains with `wget`. Without it, `<part>-setup` stopped after it had put

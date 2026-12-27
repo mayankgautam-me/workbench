@@ -1,4 +1,4 @@
-# project-standard v1.25: internal contract
+# project-standard v1.26: internal contract
 
 How the pieces of the skill fit together. `standard.md` is the user-facing spec; this file is for
 whoever writes or changes `common.mk`, a kind, a script, the CI templates, `scaffold.sh` or `audit.sh`.
@@ -28,6 +28,7 @@ make/bin/cf.sh           managed: Cloudflare engine
 make/bin/lib.sh          managed: shared shell helpers (colours, die, confirm, log)
 make/bin/release.sh      managed: versions, release notes and GitHub Releases
 make/bin/toolchain.sh    managed: usage record, installed ledger, make teardown and make prune (since v17)
+make/bin/packages.sh     managed: the Brewfile's tools, with Homebrew or on Arch with pacman and the AUR; its table of Arch names; translates every `brew install` hint there (1.26)
 make/bin/ghcr.sh         managed: the docker kind's ghcr.io login, write:packages check and prune-images (1.1)
 make/bin/secret-patterns.sh, sign-windows.sh, store-ios.sh   managed: the secret file patterns; the Tauri Windows signing helper; the Flutter iOS store build and TestFlight upload (1.10)
 make/kinds/<kind>/       managed: the scripts a kind brings along, copied and audited with its .mk (mechanical, 1.23)
@@ -60,7 +61,7 @@ and in no `.gitattributes` LFS line.
 Every managed file's first line is exactly:
 
 ```
-# project-standard v1.25 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.26 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 ```
 
 (`#!/usr/bin/env bash` first, then that line, for scripts.) `audit.sh` and the hook look for
@@ -69,7 +70,7 @@ Every managed file's first line is exactly:
 Root `Makefile`:
 
 ```make
-# project-standard v1.25 (managed: ...)
+# project-standard v1.26 (managed: ...)
 include make/project.mk
 include make/common.mk
 ```
@@ -549,7 +550,7 @@ from the environment, never from a command line. On a Mac gh uses its own login 
 ## CI workflows (`ci-templates/`)
 
 - `ci-templates/.github/workflows/<kind>.yml`: one reusable workflow per kind (`on: workflow_call`), in `CI_TEMPLATES_REPO`
-  (default `mayankgautam-me/ci-templates`, public, shared by every project owner), tagged `v1.25` (`v1.0` to `v1.24` are kept: a
+  (default `mayankgautam-me/ci-templates`, public, shared by every project owner), tagged `v1.26` (`v1.0` to `v1.25` are kept: a
   published tag never moves). `scaffold.sh` and
   `audit.sh` resolve it the same way (`ci_project`: `make/project.mk`, else the environment or the user config, else
   the default); the audit warns on a `uses:` line on any other repository. Inputs: `part`, `part_dir`, `run_check`, `run_build`, `run_release`, `confirm`, `source_run_id`,

@@ -435,6 +435,11 @@ needs: [instructions, detect, bootstrap]
 - [x] wget in the packages to install: a Zephyr part's Brewfile, this Mac's Brewfile and the Linux list {#std-125-wget}
 - [x] 1.25: tests, a real SDK install, docs and version {#std-125-verify}
 - [x] Commit, push and publish ci-templates v1.25 {#std-125-publish}
+- [x] 1.26: make setup installs a project's Brewfile tools on Arch with pacman and the AUR, from one name table {#std-126-arch-packages}
+- [x] 1.26: doctor and error hints name the Arch command on Arch {#std-126-hints}
+- [x] 1.26: tests, docs and version {#std-126-docs}
+- [x] 1.26: a web and a Zephyr project set up and checked on an Arch machine in OrbStack {#std-126-orbstack}
+- [x] Commit, push and publish ci-templates v1.26 {#std-126-publish}
 
 ## Linux {#linux}
 tech: zsh, pacman, AUR

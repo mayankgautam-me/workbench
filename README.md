@@ -87,6 +87,8 @@ It asks for the folder of your repositories, then runs what needs you (`tools`, 
   and signing secrets then ask for it, in a terminal; local ones do not. The key for local values is in the
   desktop keyring, which Omarchy leaves without a password, so use disk encryption. A project needs
   project-standard 1.24 or later for its own `make` commands to do this.
+- **A project's own tools** come from its `make setup`, as on a Mac: from project-standard 1.26 it installs what the
+  project's Brewfile names with `pacman` and `yay`. Run it in a terminal, since it asks for your password.
 - **Not on Linux:** `apps-admin`, `macos` and `touch-id`. iOS and macOS apps still need a Mac to build.
 
 Every step is safe to re-run. A file a link replaces is moved to `~/.workbench-backup/<time>/`
