@@ -36,8 +36,8 @@
 # Set OWNER=<github-owner> before the command to target one repository.
 # secrets-restore-ssh uses only mayankgautam-me/secrets.
 #
-# On Linux, tools and apps install linux/packages with pacman and yay; apps-admin, macos, touch-id and
-# the secrets commands are for a Mac only.
+# On Linux, tools and apps install linux/packages with pacman and yay, and the secrets key is a file with a
+# passphrase instead of Touch ID; apps-admin, macos and touch-id are for a Mac only.
 #
 # The setup steps are safe to re-run. Whatever a link replaces is moved to ~/.workbench-backup/<time>/.
 set -euo pipefail
@@ -78,6 +78,21 @@ panels_stamp="$HOME/.cache/workbench/rscode-panels.sha"
 # Omarchy sets these up itself and themes them, so there they stay its own.
 omarchy_keeps=(.config/nvim/init.lua .config/starship.toml .tmux.conf)
 on_omarchy() { ! on_mac && [[ -d ${OMARCHY_PATH:-/usr/share/omarchy} ]]; }
+
+# This computer's key for the secrets repos: a reference to the Secure Enclave, or on Linux a file that a
+# passphrase protects with its public half in .pub. secrets.sh makes them.
+if on_mac; then strong_key="$HOME/.config/project-standard/age/se.txt"; else strong_key="$HOME/.config/project-standard/age/passphrase.age"; fi
+# The public halves of this computer's two keys; empty when there is none. Neither asks for anything.
+strong_pub() {
+  [[ -r $strong_key ]] || return 0
+  if on_mac; then age-plugin-se recipients -i "$strong_key" 2>/dev/null || true
+  else cat "$strong_key.pub" 2>/dev/null || true; fi
+}
+dev_key_stored() {
+  if on_mac; then security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" -w 2>/dev/null
+  else secret-tool lookup service project-standard-age-dev account "${USER:-$(id -un)}" 2>/dev/null; fi
+}
+dev_pub_of() { dev_key_stored | age-keygen -y 2>/dev/null || true; }
 
 # macOS has shasum; Arch has it outside PATH, and the coreutils ones print the same.
 if on_mac; then sha1=(shasum) sha256=(shasum -a 256); else sha1=(sha1sum) sha256=(sha256sum); fi
@@ -240,7 +255,7 @@ install_packages() {
 
 step_tools() {
   say "tools"
-  if ! on_mac; then install_packages git jq github-cli 'mise|mise-bin'; return; fi
+  if ! on_mac; then install_packages git jq github-cli 'mise|mise-bin' sops age libsecret gnome-keyring; return; fi
   ensure_homebrew
   local f
   local -a missing=()
@@ -511,12 +526,17 @@ setup_questions() {
   local root state="$HOME/.local/state/workbench/github-clones.json"
   if ! on_mac; then
     say "Everything that needs you comes first; the rest then runs on its own."
-    say "  With you:  your password for pacman, GitHub in the browser, and a look at each AUR build"
+    say "  With you:  your password for pacman, GitHub in the browser, recovery keys and a passphrase for"
+    say "             the secrets, then a look at each AUR build"
     say "  Alone:     Claude Code, agent tools, your repositories, the final check"
     say ""
     root=$(sed -nE 's/.*"root": *"([^"]+)".*/\1/p' "$state" 2>/dev/null) || root=''
     if [[ -z $root ]]; then ask_root || return 1; fi
-    WORKBENCH_SECRETS=0
+    WORKBENCH_SECRETS=1
+    if [[ ! -r $strong_key ]]; then
+      confirm "Enroll this computer in your secrets repositories? It needs the offline recovery keys and pushes this computer's public keys to GitHub." \
+        || WORKBENCH_SECRETS=0
+    fi
     confirm "Start? This also clones your missing repositories into $root." || return 1
     export WORKBENCH_GUIDED=1 WORKBENCH_SECRETS WORKBENCH_CLONE_ROOT="$root"
     return 0
@@ -530,7 +550,7 @@ setup_questions() {
   root=$(plutil -extract root raw -o - "$state" 2>/dev/null) || root=''
   if [[ -z $root ]]; then ask_root || return 1; fi
   WORKBENCH_SECRETS=1
-  if [[ ! -r $HOME/.config/project-standard/age/se.txt ]]; then
+  if [[ ! -r $strong_key ]]; then
     confirm "Enroll this Mac in your secrets repositories? It needs the offline recovery keys and pushes this Mac's public keys to GitHub." \
       || WORKBENCH_SECRETS=0
   fi
@@ -547,7 +567,7 @@ step_all() {
   local -a attended=(tools home macos touch-id github secrets-setup apps-admin)
   local -a alone=(apps claude agents-office execution github-clone)
   if ! on_mac; then
-    attended=(tools home github apps)
+    attended=(tools home github secrets-setup apps)
     alone=(claude agents-office execution github-clone)
   fi
   if [[ -t 0 ]]; then
@@ -684,11 +704,10 @@ step_check() {
   done < "$repo/shared/skills.txt"
   if on_mac; then out=$(bash "$repo/macos/touch-id.sh" --check 2>&1) || issues+=("$out"); fi
   for owner in fabrolabs-innovations i2sage-technologies mayankgautam-me; do
-    on_mac || { say "note: secrets are not set up on Linux yet"; break; }
     if [[ -d "$HOME/.secrets-$owner/.git" ]]; then
       out=$(OWNER=$owner run_secrets doctor 2>&1) || issues+=("Secrets doctor ($owner): $out")
-      [[ -r "$HOME/.config/project-standard/age/se.txt" ]] || issues+=("Secrets: missing Secure Enclave identity")
-      security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" >/dev/null 2>&1 || issues+=("Secrets: development Keychain identity missing")
+      [[ -r $strong_key ]] || issues+=("Secrets: this computer's key is missing ($(rel "$strong_key"))")
+      dev_key_stored >/dev/null || issues+=("Secrets: development identity missing from the $(on_mac && say Keychain || say 'desktop keyring')")
     else
       say "note: secrets for $owner not enrolled"
     fi
@@ -853,11 +872,8 @@ step_secrets_setup() {
   set +x
   local host default_host owner checkout se_pub='' dev_pub='' branch remote failed=0 new_host='' registered
   local -a owners=(fabrolabs-innovations i2sage-technologies mayankgautam-me) pending=()
-  local identity="$HOME/.config/project-standard/age/se.txt"
-  if [[ -r $identity ]]; then
-    se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
-  fi
-  dev_pub=$(security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" -w 2>/dev/null | age-keygen -y 2>/dev/null || true)
+  se_pub=$(strong_pub)
+  dev_pub=$(dev_pub_of)
   for owner in "${owners[@]}"; do
     checkout="$HOME/.secrets-$owner"
     if registered=$(secrets_registered_host "$checkout" "$se_pub" "$dev_pub"); then
@@ -895,12 +911,8 @@ step_secrets_setup() {
         failed=1; continue
       fi
       # Re-read identities and registration after syncing or enrolling another owner.
-      se_pub=''
-      dev_pub=''
-      if [[ -r $identity ]]; then
-        se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
-      fi
-      dev_pub=$(security find-generic-password -s project-standard-age-dev -a "${USER:-$(id -un)}" -w 2>/dev/null | age-keygen -y 2>/dev/null || true)
+      se_pub=$(strong_pub)
+      dev_pub=$(dev_pub_of)
       if registered=$(secrets_registered_host "$checkout" "$se_pub" "$dev_pub"); then
         host=$registered
         if secrets_recipient_coverage "$checkout" "$se_pub" "$dev_pub"; then
@@ -910,7 +922,7 @@ step_secrets_setup() {
         confirm "Update file recipients for existing enrollment $host?" || continue
       else
         if [[ -z $new_host ]]; then
-          default_host=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
+          default_host=$(scutil --get LocalHostName 2>/dev/null || hostname -s 2>/dev/null || uname -n)
           if [[ ${WORKBENCH_GUIDED:-} == 1 ]]; then
             new_host=$(free_host_label "$default_host" "${owners[@]}")
           else
@@ -985,7 +997,7 @@ step_secrets() {
   esac
 
   case $action in
-    enroll)         title='Register this Mac’s public keys' ;;
+    enroll)         title="Register this computer's public keys" ;;
     add-machine)    title="Grant decryption access to $1" ;;
     remove-machine) title="Remove $1 from file recipient lists" ;;
     recovery)       title='Create a private offline recovery key' ;;
@@ -1012,7 +1024,8 @@ prompt_recovery_key() {
     return 2
   fi
   print >&2
-  if [[ $recovery_key != AGE-SECRET-KEY-1* ]]; then
+  # -PQ- is the post-quantum kind, what age-keygen makes since age 1.3.
+  if [[ $recovery_key != AGE-SECRET-KEY-(|PQ-)1* ]]; then
     say "Expected a private age recovery key." >&2
     return 2
   fi
@@ -1028,8 +1041,7 @@ step_restore_ssh() (
   local checkout="$HOME/.secrets-mayankgautam-me"
   local asset=personal-ssh/keys/id_ed25519.sops
   local ssh_dir="$HOME/.ssh" target="$HOME/.ssh/id_ed25519"
-  local recovery_key='' scratch sops_bin se_pub='' restored=0
-  local identity="$HOME/.config/project-standard/age/se.txt"
+  local recovery_key='' own_key='' scratch sops_bin se_pub='' restored=0
   if [[ -e $target || -L $target ]]; then
     say "An SSH key already exists at $target. Restore stopped." >&2
     return 1
@@ -1048,13 +1060,26 @@ step_restore_ssh() (
   chmod 700 "$ssh_dir"
   scratch=$(mktemp -d "$ssh_dir/.restore.XXXXXXXX") || return 1
   trap '/bin/rm -f "$scratch/key"; /bin/rmdir "$scratch"' EXIT
-  # An enrolled Mac opens the backup with its own Touch ID key; the recovery key is for one that is not.
-  if [[ -r $identity ]] && command -v age-plugin-se >/dev/null; then
-    se_pub=$(age-plugin-se recipients -i "$identity" 2>/dev/null || true)
+  # An enrolled computer opens the backup with its own key; the recovery key is for one that is not.
+  if ! on_mac; then
+    se_pub=$(strong_pub)
+    if [[ -n $se_pub ]] && git -C "$checkout" show "HEAD:$asset" | grep -qF "\"$se_pub\""; then
+      say "Type this computer's secrets passphrase to open the SSH backup."
+      if own_key=$(age --decrypt "$strong_key") && git -C "$checkout" show "HEAD:$asset" |
+        /usr/bin/env -i HOME="$scratch" XDG_CONFIG_HOME="$scratch" PATH=/usr/bin:/bin SOPS_AGE_KEY="$own_key" \
+          "$sops_bin" decrypt --input-type binary --output-type binary /dev/stdin >"$scratch/key"; then
+        restored=1
+      else
+        say "The passphrase did not open it; the recovery key can."
+      fi
+      unset own_key
+    fi
+  elif [[ -r $strong_key ]] && command -v age-plugin-se >/dev/null; then
+    se_pub=$(strong_pub)
     if [[ -n $se_pub ]] && git -C "$checkout" show "HEAD:$asset" | grep -qF "\"$se_pub\""; then
       say "Approve Touch ID to open the SSH backup."
       if git -C "$checkout" show "HEAD:$asset" |
-        /usr/bin/env -i HOME="$scratch" XDG_CONFIG_HOME="$scratch" PATH="${commands[age-plugin-se]:h}:/usr/bin:/bin" SOPS_AGE_KEY_FILE="$identity" \
+        /usr/bin/env -i HOME="$scratch" XDG_CONFIG_HOME="$scratch" PATH="${commands[age-plugin-se]:h}:/usr/bin:/bin" SOPS_AGE_KEY_FILE="$strong_key" \
           "$sops_bin" decrypt --input-type binary --output-type binary /dev/stdin >"$scratch/key"; then
         restored=1
       else
@@ -1073,7 +1098,8 @@ step_restore_ssh() (
     unset recovery_key
   fi
   chmod 600 "$scratch/key"
-  /bin/ln -h "$scratch/key" "$target" || return 1
+  # Neither ln follows a link that appeared at the target meanwhile, or replaces a file.
+  if on_mac; then /bin/ln -h "$scratch/key" "$target"; else /bin/ln -T "$scratch/key" "$target"; fi || return 1
   say "Restored $target"
 )
 
@@ -1084,8 +1110,8 @@ recipient_label() {
     alias=${alias# }
     case $alias in
       recovery) names+=('Offline recovery key') ;;
-      se/*) names+=("Touch ID on ${alias#se/}") ;;
-      dev/*) names+=("Development Keychain on ${alias#dev/}") ;;
+      se/*) names+=("Touch ID or passphrase on ${alias#se/}") ;;
+      dev/*) names+=("Development key on ${alias#dev/}") ;;
       ci/*-production)
         project=${alias#ci/}
         project=${project%-production}
@@ -1205,7 +1231,6 @@ cmd="${1:-}"
 if ! on_mac; then
   case $cmd in
     apps-fetch|apps-admin|macos|touch-id) print -u2 -r -- "$cmd is for a Mac only"; exit 1 ;;
-    secrets-*) print -u2 -r -- "$cmd does not work on Linux yet: the keys are kept in a Mac's Keychain and Secure Enclave"; exit 1 ;;
   esac
 fi
 case $cmd in

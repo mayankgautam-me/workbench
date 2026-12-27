@@ -1,4 +1,4 @@
-# The project standard, v1.23
+# The project standard, v1.24
 
 One set of commands for every stage of work, the same in every project: firmware, boards, enclosures,
 Cloudflare services, apps and containers alike. The tools stay what they are (west, idf.py, pio, slc,
@@ -1049,6 +1049,18 @@ from its git remote `origin` (section 5.1). Files are encrypted with [sops](http
 A leaked CI key reaches staging and production, because the key is the same today. A stolen laptop without your
 fingerprint still opens only local development values.
 
+**On Linux (1.24)** a computer has the same two keys, registered in the same `recipients/se` and `recipients/dev`:
+
+| Identity | Lives in | Unlock |
+|---|---|---|
+| The key that opens everything | `~/.config/project-standard/age/passphrase.age`, encrypted with a passphrase (`age --passphrase`) | the passphrase, typed in a terminal, once per command |
+| Dev key | the desktop keyring (Secret Service, `secret-tool`) | the desktop session: `make dev` never asks |
+
+Two differences from a Mac. The file can be copied and its passphrase guessed at leisure, so take a long one, or leave
+it empty at `make secrets-enroll` and age makes a strong one. And Omarchy's default keyring has no password: the dev
+key is then readable by anything that runs as you or reads the disk, so encrypt the disk. The dev key opens `common.env`
+and `local.env` only. Losing either means enrolling again, with another computer or the recovery key.
+
 ### 5.1 Which secrets repo a project uses
 
 `make/common.mk` works it out once per `make` run (one `git remote get-url origin`, run only when the project root
@@ -1236,10 +1248,10 @@ of the project's repository (from stdin, never on a command line), adds the publ
 ## 6. CI/CD
 
 The shared workflows live in one GitHub repository, `CI_TEMPLATES_REPO` (`owner/name`, default
-`mayankgautam-me/ci-templates`), tagged `v1.23` (`v1.0` to `v1.22` stay for projects not updated yet). It is a setting of its
+`mayankgautam-me/ci-templates`), tagged `v1.24` (`v1.0` to `v1.23` stay for projects not updated yet). It is a setting of its
 own, independent of the project's `GITHUB_OWNER`: projects of every owner call the same repository. It is read from `make/project.mk`, else the user config (section 9),
 else the default. Each file is one kind, at `.github/workflows/<kind>.yml`, and a project calls it with
-`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.23`. The steps only call `make`. The default repository is
+`uses: <CI_TEMPLATES_REPO>/.github/workflows/<kind>.yml@v1.24`. The steps only call `make`. The default repository is
 public, so any repository can call it with no setting. Only a private `CI_TEMPLATES_REPO` needs, on that repository,
 Settings > Actions > General > Access to allow the callers' repositories (`make ci-setup` warns when it is not public).
 The audit reports a `uses:` line on another repository (such as the pre-1.7 `<owner>/ci-templates`) as outdated.
@@ -1589,6 +1601,11 @@ Each version is a tag of `CI_TEMPLATES_REPO` (`mayankgautam-me/ci-templates`) an
 headers and the `@v<n>` of its workflows' `uses:` lines. A published tag is never moved; a change ships as the next version, and
 the skill's update mode brings a project to it.
 
+- **1.24** (2026-12-27): the secrets work on Linux. `make/VERSION`, the managed headers and the workflows' `@v1.24` say
+  1.24; `mayankgautam-me/ci-templates` gets the tag `v1.24` and keeps `v1.23` to `v1.0`.
+  - Why: both keys of a computer could only be kept in macOS's Secure Enclave and Keychain.
+  - `make/bin/secrets.sh`: a passphrase-protected file and the desktop keyring take their place on Linux (section 5). A Mac
+    works as before. `secrets-doctor` names each system's keys and packages.
 - **1.23** (2026-12-26): a mechanical part makes what you send to others. `make/VERSION`, the managed headers and the workflows'
   `@v1.23` say 1.23; `mayankgautam-me/ci-templates` gets the tag `v1.23` and keeps `v1.22` to `v1.0`.
   - Why: `build` exports whole groups, screws and bought parts included. Printing, asking for a quote and showing the design each

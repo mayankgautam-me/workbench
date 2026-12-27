@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project-standard v1.23 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
+# project-standard v1.24 (managed: refresh with the project-standard skill, put project changes in make/local.mk)
 #
 # secrets.sh: the secrets engine. One private git repo per GitHub owner (SECRETS_DIR, cloned from SECRETS_REMOTE;
 # make/common.mk picks the project's) holds the secrets of that owner's projects, encrypted with sops + age. Values reach processes through the environment only; nothing is ever
@@ -11,10 +11,10 @@
 #   keygen NAME --type T   rotate NAME --env E   ci   enroll   recovery   add-machine HOST
 #   remove-machine HOST   sync   doctor
 # Environment: PROJECT, SECRETS_DIR, STD_CONFIG, SECRETS_REMOTE, SOPS_AGE_KEY (CI), SECRETS_DEFAULT_DIR,
-#   GITHUB_OWNER, STD_OWNER_FROM, STD_SE_IDENTITY, SECRETS_SCHEMA, STD_NO_SYNC.
+#   GITHUB_OWNER, STD_OWNER_FROM, STD_SE_IDENTITY, STD_KEY_STORE, SECRETS_SCHEMA, STD_NO_SYNC.
 # Plain text never reaches disk, except the mode-600 temp key of `with-file`. That includes the temp files
 # bash 3.2 makes for here-documents and here-strings, so a value is never fed to a loop that way.
-# Needs bash 3.2+, sops 3.10+, age, jq; age-plugin-se, gh and gitleaks where noted.
+# Needs bash 3.2+, sops 3.10+, age, jq; age-plugin-se (macOS), secret-tool (Linux), gh and gitleaks where noted.
 
 # SOPS_AGE_KEY is set on purpose inside subshells that run sops, so it never lands in this shell.
 # shellcheck disable=SC2030,SC2031
@@ -31,7 +31,15 @@ SECRETS_DIR="${SECRETS_DIR:-$HOME/.secrets}"
 # recipients from; the other ~/.secrets-* on this Mac come after it
 SECRETS_DEFAULT_DIR="${SECRETS_DEFAULT_DIR:-}"
 STD_CONFIG="${STD_CONFIG:-$HOME/.config/project-standard}"
-SE_IDENTITY="${STD_SE_IDENTITY:-$STD_CONFIG/age/se.txt}"
+# Where this computer keeps its two keys. "se" opens everything and asks on each use, "dev" opens common and local only
+# and never asks. mac: the Secure Enclave (Touch ID) and the login Keychain. linux (1.24): a file that a passphrase
+# protects, its public half next to it in .pub, and the desktop keyring (Secret Service, through secret-tool).
+KEY_STORE="${STD_KEY_STORE:-}"
+if [ -z "$KEY_STORE" ]; then
+  if [ "$(uname -s)" = Darwin ]; then KEY_STORE=mac; else KEY_STORE=linux; fi
+fi
+if [ "$KEY_STORE" = mac ]; then SE_FILE=se.txt; else SE_FILE=passphrase.age; fi
+SE_IDENTITY="${STD_SE_IDENTITY:-$STD_CONFIG/age/$SE_FILE}"
 KEYCHAIN_SERVICE="project-standard-age-dev"
 SECRETS_REMOTE="${SECRETS_REMOTE:-}"
 GITHUB_OWNER="${GITHUB_OWNER:-}"
@@ -53,6 +61,7 @@ OPT_FILE=""
 POS=()
 REST=()
 _DEV_KEY=""
+_SE_KEY=""
 
 # --- argument parsing ---
 
@@ -111,15 +120,44 @@ identity_name() {
   if [ -n "$CI_KEY" ]; then printf 'ci'; else printf '%s' "$1"; fi
 }
 
+# dev_store_read   the dev key from the Keychain or the desktop keyring, on stdout; fails when there is none.
+dev_store_read() {
+  if [ "$KEY_STORE" = mac ]; then
+    security find-generic-password -s "$KEYCHAIN_SERVICE" -a "${USER:-$(id -un)}" -w 2>/dev/null
+  else
+    secret-tool lookup service "$KEYCHAIN_SERVICE" account "${USER:-$(id -un)}" 2>/dev/null
+  fi
+}
+
+# dev_store_write KEY   keep it there; the key goes through stdin, never argv.
+dev_store_write() {
+  if [ "$KEY_STORE" = mac ]; then
+    printf 'add-generic-password -U -s %s -a %s -w %s\n' "$KEYCHAIN_SERVICE" "${USER:-$(id -un)}" "$1" | security -i >/dev/null
+  else
+    printf '%s' "$1" | secret-tool store --label="$KEYCHAIN_SERVICE" service "$KEYCHAIN_SERVICE" account "${USER:-$(id -un)}"
+  fi
+}
+
+dev_store_name() { if [ "$KEY_STORE" = mac ]; then printf 'Keychain'; else printf 'desktop keyring'; fi; }
+
 dev_key() {
   if [ -z "$_DEV_KEY" ]; then
-    _DEV_KEY="$(security find-generic-password -s "$KEYCHAIN_SERVICE" -a "${USER:-$(id -un)}" -w 2>/dev/null)" ||
-      die "no dev identity in the Keychain (service $KEYCHAIN_SERVICE); run: make secrets-enroll"
+    _DEV_KEY="$(dev_store_read)" ||
+      die "no dev identity in the $(dev_store_name) (service $KEYCHAIN_SERVICE); run: make secrets-enroll"
   fi
   printf '%s' "$_DEV_KEY"
 }
 
-# sops_as KIND ARGS...   run sops in SECRETS_DIR with the dev (Keychain) or se (Secure Enclave) identity.
+# unlock KIND   linux: ask for the passphrase of the se key, once for this run. Called before a loop or a subshell, so
+# the ones inside find the key and do not ask again. age reads the passphrase from the terminal itself.
+unlock() {
+  [ "$1" = se ] && [ "$KEY_STORE" = linux ] && [ -z "$CI_KEY" ] && [ -z "$_SE_KEY" ] || return 0
+  [ -r "$SE_IDENTITY" ] || die "no passphrase-protected key at $SE_IDENTITY; run: make secrets-enroll"
+  _SE_KEY="$(age --decrypt "$SE_IDENTITY")" ||
+    die "$SE_IDENTITY was not opened: run this in a terminal and type its passphrase"
+}
+
+# sops_as KIND ARGS...   run sops in SECRETS_DIR with the dev or the se identity.
 # The key is passed through the environment of the sops process only, never through argv.
 sops_as() {
   local kind="$1"
@@ -136,6 +174,13 @@ sops_as() {
     (
       cd "$SECRETS_DIR"
       export SOPS_AGE_KEY="$k"
+      exec sops "$@"
+    )
+  elif [ "$KEY_STORE" = linux ]; then
+    unlock se
+    (
+      cd "$SECRETS_DIR"
+      export SOPS_AGE_KEY="$_SE_KEY"
       exec sops "$@"
     )
   else
@@ -239,7 +284,7 @@ sync_secrets() {
 repo_hook_body() {
   cat <<'HOOK'
 #!/usr/bin/env bash
-# project-standard v1.23 secrets-repo pre-commit hook: refuses anything that is not SOPS-encrypted
+# project-standard v1.24 secrets-repo pre-commit hook: refuses anything that is not SOPS-encrypted
 set -euo pipefail
 bad=0
 while IFS= read -r -d '' f; do
@@ -475,6 +520,7 @@ all_sops_files() {
 
 update_all_keys() { # [PROJECT]
   local f only="${1:-}"
+  if [ -n "$(all_sops_files)" ]; then unlock se; fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     if [ -n "$only" ] && [ "${f%%/*}" != "$only" ]; then continue; fi
@@ -679,6 +725,7 @@ cmd_exec() {
         allowed="$(declared_names "$OPT_ENV")" ;;
     esac
     sync_secrets
+    unlock "$kind"
     for e in common "$OPT_ENV"; do
       rel="$(env_rel "$e")"
       if [ ! -f "$SECRETS_DIR/$rel" ]; then
@@ -691,7 +738,7 @@ cmd_exec() {
     done
     export_dotenv "$text" "$allowed"
   fi
-  unset text out SOPS_AGE_KEY SOPS_AGE_KEY_FILE _DEV_KEY
+  unset text out SOPS_AGE_KEY SOPS_AGE_KEY_FILE _DEV_KEY _SE_KEY
   # exec ... -- secrets.sh with-file NAME -- cmd: the second secrets.sh decrypts too, so it alone still gets the CI key
   # (1.17; before, such a build could not decrypt its key file in CI). It removes the key again for the command it runs.
   if [ -n "$CI_KEY" ] && nested_with_file; then export SOPS_AGE_KEY="$CI_KEY"; fi
@@ -1154,33 +1201,59 @@ EOF
 
 local_host() {
   local h
-  h="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
+  h="$(scutil --get LocalHostName 2>/dev/null || hostname -s 2>/dev/null || uname -n)"
   printf '%s' "$h" | tr -c 'A-Za-z0-9._-' '-'
+}
+
+# new_se_key   linux: make the key, protected by a passphrase age asks for twice on the terminal. The plain key is
+# never on disk. The .pub is written last, so a file without one is an enrollment that stopped halfway.
+new_se_key() {
+  local key pub
+  key="$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-')" || die "age-keygen failed"
+  pub="$(printf '%s\n' "$key" | age-keygen -y)"
+  log_info "choose the passphrase for this computer's key: it is asked for whenever a staging, production or signing secret is used"
+  log_info "leave it empty and age makes a strong one and shows it once"
+  (umask 077 && printf '%s\n' "$key" | age --passphrase --output "$SE_IDENTITY.new") ||
+    { rm -f -- "$SE_IDENTITY.new"; die "no key was made: run this in a terminal and type a passphrase"; }
+  key=""
+  mv -- "$SE_IDENTITY.new" "$SE_IDENTITY"
+  printf '%s\n' "$pub" >"$SE_IDENTITY.pub"
 }
 
 cmd_enroll() {
   parse_args "$@"
   need_cmd sops
   need_cmd age-keygen
-  need_cmd age-plugin-se "brew install age-plugin-se"
-  need_cmd security
+  if [ "$KEY_STORE" = mac ]; then
+    need_cmd age-plugin-se "brew install age-plugin-se"
+    need_cmd security
+  else
+    need_cmd age
+    need_cmd secret-tool "pacman -S libsecret"
+  fi
   local host se_pub dev_key dev_pub
   host="${OPT_HOST:-$(local_host)}"
   valid_name "$host" || die "invalid host name: $host"
   ensure_repo
   mkdir -p "$STD_CONFIG/age"
   chmod 700 "$STD_CONFIG/age"
-  if [ ! -s "$SE_IDENTITY" ]; then
+  if [ "$KEY_STORE" = linux ]; then
+    if [ ! -s "$SE_IDENTITY" ]; then
+      new_se_key
+    elif [ ! -s "$SE_IDENTITY.pub" ]; then
+      unlock se
+      printf '%s\n' "$_SE_KEY" | age-keygen -y >"$SE_IDENTITY.pub"
+    fi
+  elif [ ! -s "$SE_IDENTITY" ]; then
     age-plugin-se keygen --access-control=any-biometry -o "$SE_IDENTITY" >/dev/null 2>&1 || die "Secure Enclave key generation failed"
     chmod 600 "$SE_IDENTITY"
   fi
-  se_pub="$(age-plugin-se recipients -i "$SE_IDENTITY")"
-  if dev_key="$(security find-generic-password -s "$KEYCHAIN_SERVICE" -a "${USER:-$(id -un)}" -w 2>/dev/null)"; then
+  if [ "$KEY_STORE" = mac ]; then se_pub="$(age-plugin-se recipients -i "$SE_IDENTITY")"; else se_pub="$(read_recipient "$SE_IDENTITY.pub")"; fi
+  if dev_key="$(dev_store_read)"; then
     :
   else
     dev_key="$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-')"
-    printf 'add-generic-password -U -s %s -a %s -w %s\n' "$KEYCHAIN_SERVICE" "${USER:-$(id -un)}" "$dev_key" | security -i >/dev/null ||
-      die "could not store the dev identity in the Keychain"
+    dev_store_write "$dev_key" || die "could not store the dev identity in the $(dev_store_name) (is it running and unlocked?)"
   fi
   dev_pub="$(printf '%s\n' "$dev_key" | age-keygen -y)"
   dev_key=""
@@ -1191,7 +1264,7 @@ cmd_enroll() {
   commit_push "enroll $host"
   log_ok "Public keys registered for $host"
   if [ "$(find "$SECRETS_DIR/recipients/se" -name '*.txt' | wc -l | tr -d ' ')" -le 1 ]; then
-    log_info "this is the first Mac: nothing to re-encrypt"
+    log_info "this is the first machine: nothing to re-encrypt"
   else
     if [ "${STD_OWNER_FROM:-}" = bootstrap ]; then
       log_info "To unlock existing files here, run: bootstrap.sh secrets-add-machine $GITHUB_OWNER $host --recovery-key"
@@ -1200,7 +1273,7 @@ cmd_enroll() {
     fi
   fi
   if [ ! -e "$SECRETS_DIR/recipients/recovery.txt" ]; then
-    log_warn "no recovery key yet: this Mac's key cannot be exported, so losing it loses every secret; run: secrets.sh recovery"
+    log_warn "no recovery key yet: only this machine has its key, so losing it loses every secret; run: secrets.sh recovery"
   fi
 }
 
@@ -1335,22 +1408,35 @@ cmd_sync() {
   log_ok "Fast-forward sync with origin/$branch completed"
 }
 
+install_hint() {
+  if [ "$KEY_STORE" = mac ]; then printf 'brew install %s' "$1"; return; fi
+  case "$1" in
+    secret-tool) printf 'pacman -S libsecret' ;;
+    gh) printf 'pacman -S github-cli' ;;
+    age-keygen) printf 'pacman -S age' ;;
+    *) printf 'pacman -S %s' "$1" ;;
+  esac
+}
+
 cmd_doctor() {
   parse_args "$@"
   local fails=0 t n label
   [ "${STD_OWNER_FROM:-}" != bootstrap ] || log_info "Required and optional tools"
   for t in sops age age-keygen jq git; do
-    if command -v "$t" >/dev/null 2>&1; then log_ok "$t"; else log_err "$t not found (brew install $t)"; fails=$((fails + 1)); fi
+    if command -v "$t" >/dev/null 2>&1; then log_ok "$t"; else log_err "$t not found ($(install_hint "$t"))"; fails=$((fails + 1)); fi
   done
-  for t in age-plugin-se gh gitleaks; do
-    if command -v "$t" >/dev/null 2>&1; then log_ok "$t"; else log_warn "$t not found (brew install $t)"; fi
+  if [ "$KEY_STORE" = mac ]; then n=age-plugin-se; else n=secret-tool; fi
+  for t in "$n" gh gitleaks; do
+    if command -v "$t" >/dev/null 2>&1; then log_ok "$t"; else log_warn "$t not found ($(install_hint "$t"))"; fi
   done
   [ "${STD_OWNER_FROM:-}" != bootstrap ] || log_info "Local identities and checkout"
-  if [ -r "$SE_IDENTITY" ]; then log_ok "Touch ID identity reference: $SE_IDENTITY"; else log_warn "no Secure Enclave identity (make secrets-enroll)"; fi
+  if [ "$KEY_STORE" = linux ]; then
+    if [ -r "$SE_IDENTITY" ] && [ -s "$SE_IDENTITY.pub" ]; then log_ok "passphrase-protected key: $SE_IDENTITY"; else log_warn "no passphrase-protected key (make secrets-enroll)"; fi
+  elif [ -r "$SE_IDENTITY" ]; then log_ok "Touch ID identity reference: $SE_IDENTITY"; else log_warn "no Secure Enclave identity (make secrets-enroll)"; fi
   if [ -n "$CI_KEY" ]; then
     log_ok "SOPS_AGE_KEY is set (CI)"
-  elif command -v security >/dev/null 2>&1; then
-    if security find-generic-password -s "$KEYCHAIN_SERVICE" -a "${USER:-$(id -un)}" >/dev/null 2>&1; then log_ok "dev identity in the Keychain"; else log_warn "no dev identity in the Keychain (make secrets-enroll)"; fi
+  elif [ "$KEY_STORE" = linux ] || command -v security >/dev/null 2>&1; then
+    if dev_store_read >/dev/null; then log_ok "dev identity in the $(dev_store_name)"; else log_warn "no dev identity in the $(dev_store_name) (make secrets-enroll)"; fi
   fi
   if [ -n "$GITHUB_OWNER" ]; then
     case "${STD_OWNER_FROM:-}" in
@@ -1373,7 +1459,7 @@ cmd_doctor() {
     fi
     for t in se dev; do
       n="$(collect "$t" | grep -c . || true)"
-      if [ "$t" = se ]; then label="Touch ID"; else label="development Keychain"; fi
+      if [ "$t" = se ]; then label="Touch ID and passphrase"; else label="development"; fi
       if [ "$n" -gt 0 ]; then log_ok "Registered $label recipients: $n"; else log_warn "No $label recipients registered"; fi
     done
     if [ -n "$(collect recovery)" ]; then log_ok "Offline recovery recipient is registered"; else log_warn "No offline recovery recipient (recipients/recovery.txt)"; fi

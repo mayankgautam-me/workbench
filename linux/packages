@@ -31,6 +31,8 @@ mise|mise-bin
 # The encrypted secrets repo
 sops
 age
+libsecret       # secret-tool: the dev key in the desktop keyring
+gnome-keyring
 
 # This repo's own checks; shellcheck has no ARM build in the repositories
 shellcheck|shellcheck-bin

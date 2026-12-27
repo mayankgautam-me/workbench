@@ -945,7 +945,7 @@ STUB
   stub_cmd age-plugin-se 'case "$1" in keygen) shift; while [ $# -gt 0 ]; do [ "$1" = -o ] && { age-keygen -o "$2" 2>/dev/null; }; shift; done ;; recipients) age-keygen -y "$3" ;; esac'
   run sec enroll
   [ "$status" -eq 0 ]
-  [[ "$output" == *"first Mac"* ]]
+  [[ "$output" == *"first machine"* ]]
   [[ "$output" != *"secrets-add-machine"* ]]
   [[ "$output" == *"no recovery key yet"* ]]
 }
@@ -1128,4 +1128,75 @@ esac'
   [ "$(git -C "$SECRETS_DIR" config core.hooksPath)" = "$SECRETS_DIR/.git/hooks" ]
   printf 'v2\n' | sec set API_KEY --env staging
   [ -n "$(git --git-dir="$SECRETS_REMOTE" log --oneline main)" ]
+}
+
+# --- Linux: a passphrase-protected file and the desktop keyring (1.24) ---------------------------------
+
+linux_enroll() {
+  mksecrets
+  rm -rf "$STD_CONFIG/age"
+  stub_secret_tool
+  pass_run 'correct horse' bash "$STD_TEMPLATES/bin/secrets.sh" enroll --host omarchy1
+}
+
+@test "linux: enroll makes a passphrase-protected key and a dev key, and publishes only public keys" {
+  run linux_enroll
+  [ "$status" -eq 0 ]
+  export STD_KEY_STORE=linux
+  local id="$STD_CONFIG/age/passphrase.age" pub
+  [ "$(cat "$STUB_LOG/prompts")" = 2 ]
+  head -1 "$id" | grep -q '^age-encryption.org/v1'
+  grep -aq 'scrypt' "$id"
+  [ "$(find "$id" -perm 600)" = "$id" ]
+  pub="$(cat "$id.pub")"
+  [ "$(cat "$SECRETS_DIR/recipients/se/omarchy1.txt")" = "$pub" ]
+  grep -q '^AGE-SECRET-KEY-' "$STUB_LOG/keyring"
+  assert_no_plain AGE-SECRET-KEY- "$SECRETS_DIR" "$STD_CONFIG"
+  ! grep -q AGE-SECRET-KEY "$STUB_LOG/secret-tool.calls"
+  [[ "$output" != *AGE-SECRET-KEY* ]]
+  # again, for another owner: the same keys and no question
+  run bash "$STD_TEMPLATES/bin/secrets.sh" enroll --host omarchy1 </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(cat "$id.pub")" = "$pub" ]
+}
+
+@test "linux: production asks for the passphrase once, local never" {
+  full_setup
+  rm -rf "$STD_CONFIG/age"
+  stub_secret_tool
+  pass_run 'correct horse' bash "$STD_TEMPLATES/bin/secrets.sh" enroll --host omarchy1 >/dev/null
+  SOPS_AGE_KEY="$(grep '^AGE-SECRET-KEY-' "$KEYS/recovery.txt")" sec add-machine omarchy1
+  run pass_run 'correct horse' bash "$STD_TEMPLATES/bin/secrets.sh" exec --env production -- bash -c 'echo "ran ${SOPS_AGE_KEY:-nokey} ${_SE_KEY:-nokey}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ran nokey nokey"* ]]
+  [ "$(cat "$STUB_LOG/prompts")" = 1 ]
+  run pass_run 'correct horse' bash "$STD_TEMPLATES/bin/secrets.sh" exec --env local -- echo ran-local
+  [ "$status" -eq 0 ]
+  [[ "$output" == *ran-local* ]]
+  [ "$(cat "$STUB_LOG/prompts")" = 0 ]
+  # every file re-encrypted for a new machine: one question for all of them
+  run pass_run 'correct horse' bash "$STD_TEMPLATES/bin/secrets.sh" add-machine omarchy1
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB_LOG/prompts")" = 1 ]
+}
+
+@test "linux: a wrong passphrase stops before the command and says what to do" {
+  full_setup
+  rm -rf "$STD_CONFIG/age"
+  stub_secret_tool
+  pass_run 'correct horse' bash "$STD_TEMPLATES/bin/secrets.sh" enroll --host omarchy1 >/dev/null
+  SOPS_AGE_KEY="$(grep '^AGE-SECRET-KEY-' "$KEYS/recovery.txt")" sec add-machine omarchy1
+  run pass_run wrong bash "$STD_TEMPLATES/bin/secrets.sh" exec --env production -- echo must-not-run
+  [ "$status" -ne 0 ]
+  [[ "$output" != *must-not-run* ]]
+  [[ "$output" == *"type its passphrase"* ]]
+}
+
+@test "linux: doctor names the Linux keys and packages, never Touch ID" {
+  run linux_enroll
+  export STD_KEY_STORE=linux
+  run sec doctor
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"passphrase-protected key: "* && "$output" == *"dev identity in the desktop keyring"* ]]
+  [[ "$output" != *"Touch ID identity"* && "$output" != *"brew install"* ]]
 }

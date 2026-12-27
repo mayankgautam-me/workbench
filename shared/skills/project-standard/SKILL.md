@@ -275,6 +275,8 @@ Read-only until the user says yes.
    repository the audit names (`CI_TEMPLATES_REPO`, default `mayankgautam-me/ci-templates`, independent of
    `GITHUB_OWNER`; a line on the pre-1.7 `<owner>/ci-templates` is reported outdated) and the current version tag
    (`v` + `make/VERSION`); and add jobs for kinds that were added.
+   From v1.23 to v1.24: re-copy the managed files and set every `uses:` line to `@v1.24`. Nothing else is required, and nothing
+   changes on a Mac. Only a project at 1.24 can open its secrets on Linux.
    From v1.22 to v1.23: re-copy the managed files (with a mechanical part also `make/kinds/mechanical/`) and set every `uses:` line
    to `@v1.23`. Only a mechanical part changes: `scaffold.sh --force` adds `docs/<part>/design.md` and `parts.md` (a doc that already
    says this, such as `enclosure.md`, is moved to that name with `git mv` first); add `uv = "0.9"` to `mise.toml` and
@@ -487,7 +489,8 @@ mention that when the list holds one. `make setup` puts back what a teardown rem
   Claude asks the user before such a command and never adds `CONFIRM` on its own.
 - Secrets are never written into the project: values reach a command through its environment only.
   New secret: a line in `secrets.schema`, then `make secrets-set NAME= ENV=` (the user types it).
-  Staging and production secrets need Touch ID; local ones do not.
+  Staging and production secrets need Touch ID, or on Linux the passphrase of the computer's key, typed by the user in a
+  terminal (a command you run has none: give it to them); local ones need neither.
 - Project-only targets go in `make/local.mk` with a `## ` description; managed files are changed
   only through update.
 - Docs are Markdown in git (`docs/README.md` indexes them): a line under `## [Unreleased]` in the part's

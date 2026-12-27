@@ -82,19 +82,14 @@ yay -S --needed --aur shellcheck-bin" ]
   chmod +x "$bin/zsh"
   run "$real" "$ROOT/bootstrap.sh" all </dev/null
   [ "$status" -eq 0 ]
-  [ "$(tr '\n' ' ' < "$LOG")" = "tools home github apps claude agents-office execution github-clone check " ]
+  [ "$(tr '\n' ' ' < "$LOG")" = "tools home github secrets-setup apps claude agents-office execution github-clone check " ]
 }
 
-@test "Mac-only commands and secrets say so and change nothing" {
+@test "Mac-only commands say so and change nothing" {
   for cmd in apps-admin macos touch-id; do
     run zsh "$ROOT/bootstrap.sh" $cmd
     [ "$status" -eq 1 ]
     [[ $output == *"for a Mac only"* ]]
-  done
-  for cmd in secrets-setup secrets-enroll secrets-restore-ssh; do
-    run zsh "$ROOT/bootstrap.sh" $cmd
-    [ "$status" -eq 1 ]
-    [[ $output == *"does not work on Linux yet"* ]]
   done
   [ -z "$(ls -A "$HOME" | grep -v '^.local$')" ]
 }
@@ -109,7 +104,7 @@ yay -S --needed --aur shellcheck-bin" ]
   [[ $output == *"Extensions view: anthropic.claude-code"* && $output == *"Install from VSIX"* ]]
 }
 
-@test "all asks only for the folder and the start, on a terminal" {
+@test "all asks for the folder, the secrets and the start, on a terminal" {
   real=$(command -v zsh)
   printf '#!/bin/bash\necho "$2 $WORKBENCH_GUIDED ${WORKBENCH_UNATTENDED:-0} $WORKBENCH_CLONE_ROOT" >> "$LOG"\n' > "$bin/zsh"
   chmod +x "$bin/zsh"
@@ -118,7 +113,7 @@ import os, pty, sys
 pid, fd = pty.fork()
 if pid == 0:
     os.execv(sys.argv[1], ["zsh", sys.argv[2], "all"])
-os.write(fd, b"~/Code\ny\n")
+os.write(fd, b"~/Code\nn\ny\n")
 try:
     while os.read(fd, 4096):
         pass
@@ -130,4 +125,29 @@ PY
   grep -qx "apps 1 0 $HOME/Code" "$LOG"      # apps may ask: it comes before the part that runs alone
   grep -qx "claude 1 1 $HOME/Code" "$LOG"
   ! grep -q secrets "$LOG"
+}
+
+@test "an enrolled Linux computer restores the SSH key with its passphrase, not the recovery key" {
+  checkout="$HOME/.secrets-mayankgautam-me"
+  key="$HOME/.config/project-standard/age/passphrase.age"
+  mkdir -p "$checkout/personal-ssh/keys" "${key%/*}"
+  git init -q "$checkout"
+  printf '{"sops":{"age":[{"recipient":"age1thispc"}]}}\n' > "$checkout/personal-ssh/keys/id_ed25519.sops"
+  git -C "$checkout" add .
+  git -C "$checkout" -c user.name=Test -c user.email=test@example.com commit -qm fixture
+  echo sealed > "$key"; echo age1thispc > "$key.pub"
+  printf '#!/bin/bash\n[[ -z ${WRONG:-} ]] && echo AGE-SECRET-KEY-1OWN\n' > "$bin/age"
+  printf '#!/bin/bash\ncat >/dev/null\necho "opened with $SOPS_AGE_KEY"\n' > "$bin/sops"
+  chmod +x "$bin/age" "$bin/sops"
+  restore() { zsh -c 'source "$1"; [[ $(command uname) == Darwin ]] && os_ln=-h || os_ln=-T
+    functions[step_restore_ssh]=${functions[step_restore_ssh]//\/bin\/ln -T/\/bin\/ln $os_ln}
+    prompt_recovery_key() { recovery_key=AGE-SECRET-KEY-1RECOVERY; }; step_restore_ssh' _ "$BATS_TEST_TMPDIR/functions.zsh"; }
+  run restore
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.ssh/id_ed25519")" = "opened with AGE-SECRET-KEY-1OWN" ]
+  [ "$(find "$HOME/.ssh/id_ed25519" -perm 600)" ]
+  rm "$HOME/.ssh/id_ed25519"
+  WRONG=1 run restore
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.ssh/id_ed25519")" = "opened with AGE-SECRET-KEY-1RECOVERY" ]
 }

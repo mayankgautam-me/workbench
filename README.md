@@ -70,7 +70,7 @@ zsh ~/.workbench/bootstrap.sh all
 ```
 
 It asks for the folder of your repositories, then runs what needs you (`tools`, `home`, `github`,
-`apps`) and then the rest on its own (`claude`, `agents-office`, `execution`, `github-clone`, the check).
+`secrets-setup`, `apps`) and then the rest on its own (`claude`, `agents-office`, `execution`, `github-clone`, the check).
 
 - **Packages** come from [linux/packages](linux/packages), the counterpart of the Brewfile: from the
   repositories with `pacman`, the rest from the AUR with `yay`, which shows each build script and
@@ -82,8 +82,12 @@ It asks for the folder of your repositories, then runs what needs you (`tools`, 
   `chsh -s /usr/bin/zsh` yourself (undo: `chsh -s /usr/bin/bash`).
 - **RSCode extensions** are installed by hand: its Linux releases have no working command line. `apps`
   builds this repo's own and lists the ones to install in the app.
-- **Not on Linux:** `apps-admin`, `macos`, `touch-id`, and the secrets commands, whose keys are kept in
-  a Mac's Keychain and Secure Enclave. iOS and macOS apps still need a Mac to build.
+- **Secrets** work as on a Mac, with a passphrase in place of Touch ID: `secrets-setup` makes a key in
+  `~/.config/project-standard/age/passphrase.age` and asks for its passphrase twice. Staging, production
+  and signing secrets then ask for it, in a terminal; local ones do not. The key for local values is in the
+  desktop keyring, which Omarchy leaves without a password, so use disk encryption. A project needs
+  project-standard 1.24 or later for its own `make` commands to do this.
+- **Not on Linux:** `apps-admin`, `macos` and `touch-id`. iOS and macOS apps still need a Mac to build.
 
 Every step is safe to re-run. A file a link replaces is moved to `~/.workbench-backup/<time>/`
 first, never deleted.
@@ -152,7 +156,7 @@ Run `zsh ~/.workbench/bootstrap.sh secrets-list` to inventory the three local
 secrets checkouts, or a single checkout with `OWNER`. It reads their committed `HEAD` revisions.
 Each age recipient is a public key. Its matching private key opens files
 encrypted to it. The inventory labels recipients by where the private key
-lives: the Mac's Touch ID–protected Secure Enclave, its development Keychain,
+lives: the Mac's Touch ID–protected Secure Enclave (a passphrase-protected file on Linux), its development key,
 your offline recovery copy, or a project's GitHub Actions secrets.
 Labels that share a public key are grouped, and the file counts show which
 registered recipients are used.

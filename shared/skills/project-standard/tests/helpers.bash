@@ -109,6 +109,7 @@ EOF
 # Fake `security`: find-generic-password -w prints the dev key; `security -i` reads an
 # add-generic-password line from stdin and stores the -w value.
 stub_security() {
+  export STD_KEY_STORE=mac   # the tests run on Linux too
   cat >"$STUBS/security" <<EOF
 #!/bin/bash
 echo "\$*" >>"$STUB_LOG/security.calls"
@@ -219,4 +220,50 @@ tty_run() {
     printf '%s\n' "$answer"
     sleep 1
   ) | script -q /dev/null "$@"
+}
+
+# stub_secret_tool   the Linux key store: a fake `secret-tool` keeping the dev key in $STUB_LOG/keyring.
+stub_secret_tool() {
+  export STD_KEY_STORE=linux
+  cat >"$STUBS/secret-tool" <<EOF
+#!/bin/bash
+echo "\$*" >>"$STUB_LOG/secret-tool.calls"
+case "\$1" in
+  lookup) [ -s "$STUB_LOG/keyring" ] && cat "$STUB_LOG/keyring" ;;
+  store) cat >"$STUB_LOG/keyring" ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod +x "$STUBS/secret-tool"
+}
+
+# pass_run PASSPHRASE CMD ARGS...   CMD gets a terminal; PASSPHRASE is typed at every passphrase prompt, and the
+# number of prompts goes to $STUB_LOG/prompts.
+pass_run() {
+  python3 - "$STUB_LOG/prompts" "$@" <<'PY'
+import os, pty, re, sys
+count_file, answer, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(cmd[0], cmd)
+seen = tail = b""
+prompts = 0
+while True:
+    try:
+        part = os.read(fd, 4096)
+    except OSError:
+        break
+    if not part:
+        break
+    seen += part
+    tail += part
+    if re.search(rb"(Enter|Confirm) passphrase[^\r\n]*: ?$", tail):
+        prompts += 1
+        tail = b""
+        os.write(fd, answer.encode() + b"\n")
+status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+open(count_file, "w").write(str(prompts))
+sys.stdout.write(seen.decode())
+sys.exit(status)
+PY
 }

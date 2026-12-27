@@ -251,3 +251,12 @@ ssh_backup() {
   [[ "$output" == *"does not match its recorded hash"* ]]
   [ "$(cat "$RSCODE_LOG")" = --install-extension ]
 }
+
+@test "a recovery key of either age kind is accepted, anything else is not" {
+  sed '/^cmd="/,$d' "$ROOT/bootstrap.sh" | sed 's|</dev/tty|<\&0|' > "$BATS_TEST_TMPDIR/functions.zsh"
+  try() { print_key=$1; printf '%s\n' "$print_key" | "$(command -v zsh)" -c 'source "$1"; recovery_key=; prompt_recovery_key' _ "$BATS_TEST_TMPDIR/functions.zsh"; }
+  rm "$HOME/.local/bin/zsh"
+  run try AGE-SECRET-KEY-1ABC;    [ "$status" -eq 0 ]
+  run try AGE-SECRET-KEY-PQ-1ABC; [ "$status" -eq 0 ]
+  run try age1publickey;          [ "$status" -eq 2 ]
+}

@@ -17,7 +17,7 @@ When `uname -s` says Linux, this is my Omarchy machine, set up from the same `~/
 - Software comes from `pacman`, or `yay` for the AUR; give me the command, since both need root. There is no Homebrew: a project's Brewfile only says which tools it needs.
 - Node and Python are managed by mise there too.
 - Omarchy owns its desktop, theme, Neovim, starship and tmux configs; do not replace them.
-- The encrypted secrets repos cannot be opened there yet, and iOS and macOS builds need the Mac.
+- Staging, production and signing secrets ask for a passphrase in a terminal, which your commands do not have: give me the command to run. Local secrets work as on the Mac. iOS and macOS builds need the Mac.
 
 ## Dotfiles
 

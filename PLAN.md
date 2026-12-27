@@ -443,7 +443,10 @@ needs: [bootstrap, workbench]
 - [x] Full run on an Arch ARM machine in OrbStack {#linux-orbstack}
 - [x] README, repo guide and shared instructions describe Linux {#linux-docs}
 - [x] RSCode on Linux: its releases have no command line, so its extensions are listed to install by hand {#linux-rscode}
-- [ ] Secrets on Linux: waits on where the key is kept (passphrase file or hardware key) {#linux-secrets}
+- [x] Secrets on Linux: the strong key in a passphrase-protected file, the dev key in the desktop keyring {#linux-secrets}
+- [x] Project standard 1.24 carries it, so a project's own make commands open secrets on Linux {#linux-secrets-standard}
+- [x] bootstrap.sh secrets commands, setup and SSH restore work on Linux {#linux-secrets-bootstrap}
+- [x] Secrets run end to end on an Arch machine in OrbStack, with throwaway keys {#linux-secrets-orbstack}
 
 ## Workbench {#workbench}
 tech: zsh, Brewfile, defaults, symlinks
@@ -539,5 +542,6 @@ needs: [bootstrap, instructions, settings]
 - 2026-12-14: Orca removed for good; Delta and Zed replace it
 - 2026-12-17: Delta and Zed removed as well; no agent app or editor besides the Claude app and Neovim is set up here
 - 2026-12-25: `bootstrap.sh all` puts every prompt before the long downloads; Touch ID comes before the other password prompts so they take a fingerprint
+- 2026-12-27: on Linux the key that opens everything is a file with a passphrase, not a YubiKey: no hardware to buy or lose; the dev key is in the desktop keyring so `make dev` does not ask
 - 2026-12-27: Omarchy is set up from this same repo; it keeps its own desktop, theme, Neovim, starship and tmux configs
 - 2026-12-19: RSCode is the editor beside the Claude app: code left, Claude Code extension docked right, settings in home/.rscode
