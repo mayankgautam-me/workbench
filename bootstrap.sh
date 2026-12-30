@@ -690,7 +690,7 @@ step_check() {
   done
   # All additional setup components (checks never apply changes).
   local label owner
-  for label in node python3 codex mise; do
+  for label in node bun python3 codex mise; do
     command -v "$label" >/dev/null || issues+=("missing tool: $label")
   done
   out=$(python3 "$repo/shared/scripts/github-setup.py" auth-check 2>&1) || issues+=("$out")

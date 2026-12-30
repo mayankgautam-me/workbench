@@ -186,7 +186,7 @@ uninstalled; `check` lists what is installed but not in the Brewfile. Kaset come
 developer's `sozercan/repo` tap. The Claude app comes from Homebrew's own `claude` cask, and RSCode (a native VS Code) from `rscode`; `apps` also installs its five Open VSX extensions, Claude Code, the GitHub themes (dark and light), the Symbols file icons, Git Graph and Media Preview (images, audio and video, which RSCode does not open by itself), and builds this repo's own, [`claude/rscode-panels`](claude/rscode-panels/README.md): the project map as an editor tab, the usage figures in the status bar, a button for a new Claude session in a tab, and a Projects tab that every empty window opens with (`bootstrap.sh rscode` does only that).
 
 **Dotfiles** (`home/`): zsh (`.zshrc`, `.zprofile`), tmux, starship, Neovim, RSCode (files left, code and Claude sessions as tabs, GitHub Dark or Light with macOS, in Maple Mono NF), mise's global
-runtimes, the ssh config (never keys), and git: one config with a commit email per folder,
+runtimes (Node, Bun and Python), the ssh config (never keys), and git: one config with a commit email per folder,
 through `includeIf` for `~/Projects/Fabrolabs/` and `~/Projects/I2Sage/`.
 
 **macOS** (`macos/`): The current native desktop setup is reproduced by

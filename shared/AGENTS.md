@@ -6,7 +6,7 @@ These are personal defaults for coding agents on this Mac. Follow the current us
 
 - Apple Silicon Mac, zsh, Homebrew at `/opt/homebrew`.
 - Install software with Homebrew (`brew install`, `brew install --cask`) rather than downloading installers.
-- Node and Python are managed by mise, not Homebrew. Use `mise use <tool>@<version>` inside a project for a project-specific version and `mise use -g` for the global default. Never use `sudo` with `npm` or `pip`.
+- Node, Bun and Python are managed by mise, not Homebrew. Use `mise use <tool>@<version>` inside a project for a project-specific version and `mise use -g` for the global default. Never use `sudo` with `npm` or `pip`.
 - `ls`, `cat` and `vim` are aliased to `eza`, `bat` and `nvim` in interactive shells. In scripts and when parsing output, call `/bin/ls` and `/bin/cat`.
 - Also installed: `rg`, `fd`, `fzf`, `zoxide`, `jq`, `tmux`, Neovim.
 
@@ -15,7 +15,7 @@ These are personal defaults for coding agents on this Mac. Follow the current us
 When `uname -s` says Linux, this is my Omarchy machine, set up from the same `~/.workbench`. The section above describes the Mac.
 
 - Software comes from `pacman`, or `yay` for the AUR; give me the command, since both need root. There is no Homebrew: `make setup` in a project (standard 1.26 or later) installs its Brewfile's tools with them, in a terminal.
-- Node and Python are managed by mise there too.
+- Node, Bun and Python are managed by mise there too.
 - Omarchy owns its desktop, theme, Neovim, starship and tmux configs; do not replace them.
 - Staging, production and signing secrets ask for a passphrase in a terminal, which your commands do not have: give me the command to run. Local secrets work as on the Mac. iOS and macOS builds need the Mac.
 
