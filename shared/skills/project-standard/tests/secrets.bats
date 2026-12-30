@@ -638,37 +638,60 @@ BASH32=/bin/bash
 }
 
 # Watches /var/tmp for the files bash 3.2 makes for here-documents, until STOPFILE disappears.
-watch_thd() {
-  local stop="$1" f
+# /var/tmp is shared: bats, a hook or any other script under bash 3.2 puts its own here-documents there.
+# So a file counts only when it holds one of the TEXTs. It is opened at once, since bash deletes it
+# within moments, and read a little later through that descriptor, when it has been written.
+watch_thd() { # STOP TEXT...
+  local stop="$1" f last=""
+  shift
   while [ -e "$stop" ]; do
     for f in /var/tmp/sh-thd*; do
-      if [ -e "$f" ]; then echo seen >"$stop.seen"; break; fi
+      [ "$f" != "$last" ] || continue
+      { exec 7<"$f"; } 2>/dev/null || continue
+      last="$f"
+      { sleep 0.3; if holds_any "$@" <&7; then echo seen >"$stop.seen"; fi; } 3>&- &
+      exec 7<&-
     done
   done
+  wait
+}
+
+holds_any() { # TEXT... (reads stdin)
+  local t args=()
+  for t in "$@"; do args+=(-e "$t"); done
+  LC_ALL=C grep -q -F "${args[@]}"
+}
+
+# A here-document of 150 kB that begins with TEXT, eight times, as bash 3.2 would hold a leaked value.
+write_thd() { # TEXT
+  "$BASH32" -c 'big="$1$(head -c 150000 /dev/zero | tr "\0" a)"; for i in 1 2 3 4 5 6 7 8; do cat >/dev/null <<HD
+$big
+HD
+done' _ "$1"
 }
 
 @test "get leaves no here-document temp file behind, while the watcher can see one" {
   [ -x "$BASH32" ] || skip "no /bin/bash"
-  # control: a big here-document in bash 3.2 must be seen, or the watcher proves nothing on this system
+  local w i jwt mark="leak-marker-$$-$RANDOM"
+  # control: such a here-document must be seen, or the watcher proves nothing on this system
   : >"$BATS_TEST_TMPDIR/stop1"
-  watch_thd "$BATS_TEST_TMPDIR/stop1" &
-  local w=$!
-  "$BASH32" -c 'big="$(head -c 8000000 /dev/zero | tr "\0" a)"; for i in 1 2 3; do cat >/dev/null <<HD
-$big
-HD
-done'
+  watch_thd "$BATS_TEST_TMPDIR/stop1" "$mark" &
+  w=$!
+  write_thd "$mark"
   rm -f "$BATS_TEST_TMPDIR/stop1"
   wait "$w" || true
   [ -f "$BATS_TEST_TMPDIR/stop1.seen" ] || skip "cannot observe here-document temp files with $BASH32 on this system"
   # a big value, so the old code would hold the file long enough to be caught
   sec init --gen >/dev/null 2>&1
-  head -c 150000 /dev/zero | tr '\0' 'x' | sec set BIG_VALUE --env local >/dev/null 2>&1
+  { printf '%s' "$mark"; head -c 150000 /dev/zero | tr '\0' 'x'; } | sec set BIG_VALUE --env local >/dev/null 2>&1
+  jwt="$(sec get JWT_SECRET --env local)"
+  [ -n "$jwt" ]
   : >"$BATS_TEST_TMPDIR/stop2"
-  watch_thd "$BATS_TEST_TMPDIR/stop2" &
+  watch_thd "$BATS_TEST_TMPDIR/stop2" "$mark" "$jwt" &
   w=$!
-  local i
+  write_thd "someone else's here-document"
   for i in 1 2 3 4 5 6 7 8; do
-    "$BASH32" "$STD_TEMPLATES/bin/secrets.sh" get BIG_VALUE --env local --project demo | wc -c | grep -q 150001
+    "$BASH32" "$STD_TEMPLATES/bin/secrets.sh" get BIG_VALUE --env local --project demo | wc -c | grep -q "$((150001 + ${#mark}))"
     "$BASH32" "$STD_TEMPLATES/bin/secrets.sh" get JWT_SECRET --env local --project demo >/dev/null
   done
   rm -f "$BATS_TEST_TMPDIR/stop2"
