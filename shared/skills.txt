@@ -12,6 +12,7 @@ aklofas/kicad-happy@jlcpcb
 aklofas/kicad-happy@kicad
 aklofas/kicad-happy@pcbway
 # Not auto-installed: cloudflare/security-audit-skill@security-audit (includes a full vulnerability reproduction and penetration-testing workflow).
+boraiks/illustrate@illustrate
 jeffallan/claude-skills@embedded-systems
 mattpocock/skills@research
 mindrally/skills@mqtt-development

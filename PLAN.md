@@ -47,6 +47,7 @@ files: [claude/skills.txt, shared/skills.txt, claude/versions.lock]
 needs: [settings]
 - [x] skills.txt lists every third-party skill {#skills-list}
 - [x] versions.lock records skill hashes, the marketplace commit and plugin versions {#skills-lock}
+- [x] Add the illustrate skill (boraiks/illustrate): interactive cutaway pages of how a physical thing works {#skills-illustrate}
 - [!] Pin skills and plugins to a commit: neither installer can {#skills-pin}
 
 ## Bootstrap {#bootstrap}
