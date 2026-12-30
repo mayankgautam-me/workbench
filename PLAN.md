@@ -496,6 +496,7 @@ needs: [bootstrap, instructions, settings]
 - [x] See the RSCode layout in the real window {#workbench-rscode-verify}
 - [x] Google Chrome in the Brewfile: the illustrate skill looks at its own pages with it {#workbench-chrome}
 - [x] Bun beside Node and Python in the global mise runtimes, and in check {#workbench-bun}
+- [x] Remove the Claude app from the Brewfile and linux/packages; the Claude Code CLI and the mods stay {#workbench-drop-claude-app}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 - [x] OrbStack from the Brewfile with its shell and ssh lines; no global Go; RSCode compact layout kept {#workbench-orbstack}
 

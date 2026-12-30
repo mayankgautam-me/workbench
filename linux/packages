@@ -42,7 +42,6 @@ zip
 
 # Apps; rscode builds VS Code from source, rscode-bin is the finished one
 claude-code|claude-code-bin
-claude-desktop|claude-desktop-bin
 openai-codex|openai-codex-bin
 kicad
 kicad-library      # its symbols and footprints, which the Mac app brings along
