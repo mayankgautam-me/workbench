@@ -137,5 +137,6 @@
   "claudeCode.openSessionsInActiveGroup": true,
   "claudeCode.hideOnboarding": true,
   "claudeCode.contextUsageThreshold": 0,
-  "claudeCode.transcriptWidth": "medium"
+  "claudeCode.transcriptWidth": "medium",
+  "explorer.confirmDelete": false
 }

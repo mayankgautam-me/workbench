@@ -290,6 +290,7 @@ needs: [instructions, detect, bootstrap]
 - [x] v7 releases: make <part>-bump sets the version, moves the changelog and tags; a <part>-v<ver> tag builds the assets, uploads them to the package registry with SHA256SUMS and creates a GitLab Release with the changelog notes; publishing to stores, OTA or production stays manual {#std-v7-releases}
 - [x] v7: test on command-deck locally, publish ci-templates v7, move command-deck to v7 {#std-v7-ship}
 - [x] Skill: on a <part>-v tag pipeline run only that part's check, build and release jobs (today every part's check and build jobs run, spending runner minutes) {#std-tag-part-only} (done in v9: release.yml runs only the tagged part)
+- [x] Test: the here-document watcher in secrets.bats reacts only to files that hold the test's own secrets, not to any bash 3.2 on the Mac {#std-test-heredoc}
 - [ ] Skill: bump has no way to release the version a part already has (first release of an existing project); command-deck needed a placeholder version file. Add RELEASE_CURRENT=1 or allow VERSION= equal when no tag exists {#std-bump-current}
 - [x] v8 app releases: macOS universal from the Mac; Linux amd64 and arm64 and Windows x64 and arm64 (.msi and .exe) from tag pipeline runners into the same Release; per-platform SHA256SUMS; safe when jobs create the Release at once {#std-v8-app-matrix}
 - [x] v8 mobile releases: Android .apk attached (aab and mapping.txt in the registry, not linked); iOS dSYMs attached and the TestFlight build in the notes, no ipa {#std-v8-mobile}
@@ -493,6 +494,7 @@ needs: [bootstrap, instructions, settings]
 - [x] RSCode settings in home/.rscode/User/settings.json: code left, Claude docked right, Tokyo Night, Maple Mono NF, nothing else on screen {#workbench-rscode-settings}
 - [x] RSCode from bootstrap: the cask in the Brewfile, its two extensions installed by `apps` and looked at by `check`, README and docs {#workbench-rscode-bootstrap}
 - [x] See the RSCode layout in the real window {#workbench-rscode-verify}
+- [x] Google Chrome in the Brewfile: the illustrate skill looks at its own pages with it {#workbench-chrome}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 - [x] OrbStack from the Brewfile with its shell and ssh lines; no global Go; RSCode compact layout kept {#workbench-orbstack}
 
