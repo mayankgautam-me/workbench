@@ -18,6 +18,7 @@ brew "jq"
 brew "neovim"
 brew "tmux"
 brew "wget"   # some SDK installers download with it, the Zephyr SDK's among them
+brew "cloudflared"   # Cloudflare Tunnel, used by hand
 brew "pam-reattach"   # Touch ID for sudo inside tmux
 
 # Git

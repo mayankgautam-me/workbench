@@ -39,6 +39,7 @@ gnome-keyring
 shellcheck|shellcheck-bin
 bash-bats|bats
 zip
+cloudflared
 
 # Apps; rscode builds VS Code from source, rscode-bin is the finished one
 claude-code|claude-code-bin
