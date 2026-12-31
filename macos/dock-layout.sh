@@ -12,11 +12,17 @@ fi
 apps=(
   'com.apple.Safari|/Applications/Safari.app|Safari'
   'com.apple.Terminal|/System/Applications/Utilities/Terminal.app|Terminal'
+  'com.rokartur.rscode|/Applications/RSCode.app|RSCode'
+  'com.apple.dt.Xcode|/Applications/Xcode.app|Xcode'
   'org.kicad.kicad|/Applications/KiCad/KiCad.app|KiCad'
   'org.freecad.FreeCAD|/Applications/FreeCAD.app|FreeCAD'
   'com.apple.mail|/System/Applications/Mail.app|Mail'
   'net.whatsapp.WhatsApp|/Applications/WhatsApp.app|WhatsApp'
+  'ru.keepcoder.Telegram|/Applications/Telegram.app|Telegram'
   'com.sertacozercan.Kaset|/Applications/Kaset.app|Kaset'
+  'com.apple.ScreenContinuity|/System/Applications/iPhone Mirroring.app|iPhone Mirroring'
+  'com.apple.AppStore|/System/Applications/App Store.app|App Store'
+  'com.apple.campo|/System/Applications/Siri AI.app|Siri'
   'com.apple.systempreferences|/System/Applications/System Settings.app|System Settings'
 )
 installed=()
@@ -35,6 +41,7 @@ current="$scratch/current.plist"
 expected="$scratch/expected.plist"
 read_plist() { /usr/bin/plutil -extract "$1" raw -o - "$2" 2>/dev/null; }
 
+# Downloads: sorted by name (arrangement 1), shown as a folder (displayas 1), opened as a grid (showas 2).
 # Compare semantic layout, ignoring host-specific bookmarks, GUIDs and file timestamps.
 layout_matches() {
   defaults export com.apple.dock "$current" >/dev/null 2>&1 || return 1
@@ -54,7 +61,7 @@ layout_matches() {
   # The Dock normalizes POSIX paths into file URLs after its next launch.
   url=${url#file://}; url=${url%/}; url=${url//%20/ }
   [[ $url == "$HOME/Downloads" ]] || return 1
-  for field in arrangement:2 displayas:0 showas:1; do
+  for field in arrangement:1 displayas:1 showas:2; do
     expected_value=${field#*:}
     [[ $(read_plist "persistent-others.0.tile-data.${field%:*}" "$current") == "$expected_value" ]] || return 1
   done
@@ -90,9 +97,9 @@ for app in "${installed[@]}"; do
 done
 mkdir -p "$HOME/Downloads"
 make_tile persistent-others.0 directory-tile "$HOME/Downloads" Downloads
-/usr/bin/plutil -insert persistent-others.0.tile-data.arrangement -integer 2 "$expected"
-/usr/bin/plutil -insert persistent-others.0.tile-data.displayas -integer 0 "$expected"
-/usr/bin/plutil -insert persistent-others.0.tile-data.showas -integer 1 "$expected"
+/usr/bin/plutil -insert persistent-others.0.tile-data.arrangement -integer 1 "$expected"
+/usr/bin/plutil -insert persistent-others.0.tile-data.displayas -integer 1 "$expected"
+/usr/bin/plutil -insert persistent-others.0.tile-data.showas -integer 2 "$expected"
 for key in persistent-apps persistent-others; do
   value=$(/usr/bin/plutil -extract "$key" xml1 -o - "$expected")
   defaults write com.apple.dock "$key" "$value"

@@ -499,6 +499,8 @@ needs: [bootstrap, instructions, settings]
 - [x] Google Chrome in the Brewfile: the illustrate skill looks at its own pages with it {#workbench-chrome}
 - [x] Bun beside Node and Python in the global mise runtimes, and in check {#workbench-bun}
 - [x] Remove the Claude app from the Brewfile and linux/packages; the Claude Code CLI and the mods stay {#workbench-drop-claude-app}
+- [x] macOS settings and the saved Dock layout taken from this Mac as it is now: no tiling gaps, no Finder status bar, 14 Dock apps, accent, trackpad speed, clock, Trash {#workbench-mac-current}
+- [x] Compared the Brewfile with what is installed: cloudflared added on both systems; project tools, Parallels, openjdk@17 and the Swift tools stay out {#workbench-brew-compare}
 - [ ] TextEdit plain text: run `bash ~/.workbench/macos/defaults.sh` from Terminal (Claude's shell cannot write TextEdit's sandboxed settings) {#workbench-textedit}
 - [x] OrbStack from the Brewfile with its shell and ssh lines; no global Go; RSCode compact layout kept {#workbench-orbstack}
 

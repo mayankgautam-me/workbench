@@ -194,22 +194,22 @@ through `includeIf` for `~/Projects/Fabrolabs/` and `~/Projects/I2Sage/`.
 
 - **Dock:** compact 42 pt icons, instant auto-hide, fast animations, running indicators, minimized windows on their app icons, dimmed hidden apps, fixed size/position,
   editable app pins, and no recent-app section. Existing pinned apps and stacks are preserved when
-  applying or checking preferences. To deliberately restore the saved pins and Downloads stack,
+  applying or checking preferences. To deliberately restore the saved pins and the Downloads folder (a grid, by name),
   run `bash ~/.workbench/macos/dock-layout.sh apply && killall Dock` (this replaces the custom layout,
   but never uninstalls apps or deletes files).
-- **Windows:** separate display Spaces, native edge/top/Option-drag tiling, margins, fixed Spaces
+- **Windows:** separate display Spaces, native edge/top/Option-drag tiling without gaps, fixed Spaces
   ordering, grouped Mission Control windows and all four Hot Corners. Single-app mode stays off.
 - **Finder:** List view with Name, Size, Kind and Date Added columns; sorted by Date Added, folders first,
-  no grouping, extensions visible, hidden files hidden, path/status/tab bars, full folder paths,
+  no grouping, extensions visible, hidden files hidden, path and tab bars but no status bar, full folder paths, no warning on emptying the Trash,
   tabs preferred, 225 pt sidebar, current-folder search, and faster SMB browsing. Existing
   folder-specific view overrides may still take precedence; the bootstrap does not delete `.DS_Store`.
-- **Keyboard/trackpad:** fast key repeat, full keyboard navigation, tap to click off (press to click), three-finger drag off
+- **Keyboard/trackpad:** fast key repeat, pointer speed 0.875, full keyboard navigation, tap to click off (press to click), three-finger drag off
   with three-finger swipes between pages and full-screen apps, four-finger Spaces/Mission Control gestures and spring-loaded folders. No autocorrect or smart
   quotes/dashes. Reduced animation delays and expanded save/print dialogs.
 - **Screenshots:** PNG, clipboard destination, no shadows or floating thumbnails; file saves and
   recordings use `~/Pictures/Screenshots`. Press Control with the screenshot shortcut to explicitly
   copy to the clipboard.
-- **Appearance:** Dark mode, plain-text TextEdit, Tokyo Night Terminal profile in Maple Mono NF.
+- **Appearance:** Dark mode, purple accent, analog menu bar clock, plain-text TextEdit, Tokyo Night Terminal profile in Maple Mono NF.
 
 The macOS step requires no administrator privileges and only manages the named preferences,
 Finder default view dictionaries. Dock layout restoration is opt-in. It does not copy machine-specific preference

@@ -49,7 +49,7 @@ settings=(
   "com.apple.WindowManager|EnableTilingByEdgeDrag|bool|true"
   "com.apple.WindowManager|EnableTopTilingByEdgeDrag|bool|true"
   "com.apple.WindowManager|EnableTilingOptionAccelerator|bool|true"
-  "com.apple.WindowManager|EnableTiledWindowMargins|bool|true"
+  "com.apple.WindowManager|EnableTiledWindowMargins|bool|false"
   "com.apple.WindowManager|HideDesktop|bool|true"
   "com.apple.WindowManager|StandardHideDesktopIcons|bool|true"
   "com.apple.WindowManager|EnableStandardClickToShowDesktop|bool|false"
@@ -57,7 +57,7 @@ settings=(
   "com.apple.finder|AppleShowAllFiles|bool|false"
   "NSGlobalDomain|AppleShowAllExtensions|bool|true"
   "com.apple.finder|ShowPathbar|bool|true"
-  "com.apple.finder|ShowStatusBar|bool|true"
+  "com.apple.finder|ShowStatusBar|bool|false"
   "com.apple.finder|ShowSidebar|bool|true"
   "com.apple.finder|ShowTabView|bool|true"
   "com.apple.finder|ShowPreviewPane|bool|false"
@@ -73,6 +73,7 @@ settings=(
   "com.apple.finder|_FXShowPosixPathInTitle|bool|true"
   "com.apple.finder|SidebarWidth2|float|225"
   "com.apple.finder|FK_SidebarWidth2|float|225"
+  "com.apple.finder|WarnOnEmptyTrash|bool|false"
   "com.apple.finder|ShowExternalHardDrivesOnDesktop|bool|false"
   "com.apple.finder|ShowHardDrivesOnDesktop|bool|false"
   "com.apple.finder|ShowRemovableMediaOnDesktop|bool|false"
@@ -87,6 +88,7 @@ settings=(
   "NSGlobalDomain|NSAutomaticDashSubstitutionEnabled|bool|false"
   # Trackpad, spring-loaded folders and gestures (both built-in and Bluetooth).
   "NSGlobalDomain|com.apple.mouse.tapBehavior|int|0"
+  "NSGlobalDomain|com.apple.trackpad.scaling|float|0.875"   # pointer speed
   "NSGlobalDomain|com.apple.springing.enabled|bool|true"
   "NSGlobalDomain|com.apple.springing.delay|float|0.5"
   # System responsiveness and dialogs.
@@ -98,6 +100,8 @@ settings=(
   "NSGlobalDomain|PMPrintingExpandedStateForPrint2|bool|true"
   # Look and screenshots. Screenshots copy to clipboard; recordings save to disk.
   "NSGlobalDomain|AppleInterfaceStyle|string|Dark"
+  "NSGlobalDomain|AppleAccentColor|int|5"   # purple
+  "com.apple.menuextra.clock|IsAnalog|bool|true"
   "com.apple.screencapture|type|string|png"
   "com.apple.screencapture|disable-shadow|bool|true"
   "com.apple.screencapture|show-thumbnail|bool|false"
@@ -203,7 +207,7 @@ done
 # Preserve the user-managed pinned apps and stacks. dock-layout.sh is opt-in.
 
 killall Dock Finder SystemUIServer 2>/dev/null || true
-echo "macOS settings applied. Log out and back in for keyboard, trackpad, Spaces and network browsing changes."
+echo "macOS settings applied. Log out and back in for keyboard, trackpad, accent colour, clock, Spaces and network browsing changes."
 
 # A sandboxed app's settings (TextEdit's) can only be written by a program macOS lets reach
 # other apps' data: run this from Terminal and allow it when asked.
