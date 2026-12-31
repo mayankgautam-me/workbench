@@ -63,6 +63,7 @@
   "workbench.editor.revealIfOpen": true,         // Cmd+P to an open file goes to its tab
   "window.newWindowDimensions": "maximized",      // fills the screen, menu bar and Dock stay
   "window.restoreWindows": "none",               // every launch and new window starts empty: no folder, no tabs
+  "window.confirmBeforeClose": "keyboardOnly",    // Cmd+Q, Alt+F4 and the like ask first; the window's close button does not
   "files.hotExit": "off",                         // so unsaved files are asked about on quit, not kept for a restore
   "workbench.editor.enablePreview": false,        // a clicked file opens as a real tab, not a preview
   "breadcrumbs.enabled": false,

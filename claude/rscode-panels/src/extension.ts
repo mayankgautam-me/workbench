@@ -10,6 +10,7 @@ import { StatusBar } from './host/statusBar.ts'
 import { ClaudeButton } from './host/claudeButton.ts'
 import { ImageTabs } from './host/imageTabs.ts'
 import { ProjectsTab } from './host/projectsTab.ts'
+import { tintWindow } from './host/windowColour.ts'
 import { CLAUDE_ID, hideTitleButton } from './core/claudeManifest.ts'
 
 export function activate(context: vscode.ExtensionContext) {
@@ -33,7 +34,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('workbenchPanels.openProjects', () => projects.open()),
     vscode.commands.registerCommand('workbenchPanels.openMap', () => map.open()),
     vscode.window.registerWebviewPanelSerializer(MAP_TYPE, { deserializeWebviewPanel: async panel => map.attach(panel) }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => { update(); projects.remember() }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => { update(); projects.remember(); void tintWindow() }),
   )
   try {
     store.announce()
@@ -45,6 +46,7 @@ export function activate(context: vscode.ExtensionContext) {
   // A window with a folder is one more recent project; one without opens the list of them.
   if (vscode.workspace.workspaceFolders?.length) projects.remember()
   else projects.open()
+  void tintWindow()
   hideClaudeTitleButton()
 }
 

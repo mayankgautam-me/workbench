@@ -26,6 +26,13 @@ places of their own in the editor. A mod can draw only inside Claude's panel, wh
   own recent list from extensions, so each window with a folder adds it to
   `~/.cache/workbench/rscode/projects.json`.
 
+- **A colour for each window**: the title and status bar take a tint of the project's own colour, given out
+  when the folder is first opened and the same from then on; the first nine projects all differ. RSCode
+  can only do this through the folder's `.vscode/settings.json`, so that file is written, and hidden from
+  git in `.git/info/exclude`. Left alone: a folder whose settings file git tracks, one with a title bar
+  colour of its own, and a window of several folders. The colours are in
+  `~/.cache/workbench/rscode/colours.json`: change a name there and reload the window for another.
+
 - **Images as pictures**: Claude Code opens a file outside the window's folder, such as a screenshot in a
   temporary folder, as text, and counts on the editor to refuse a binary one. RSCode does not refuse, so an
   image that opens as text is swapped for the Media Preview extension's picture (`bootstrap.sh apps`
@@ -65,6 +72,7 @@ from small files in `~/.cache/workbench/rscode/`, a folder only you can read:
 | `companion.json` | this extension, every half minute | the extension is here: the mods leave Claude's panel to the chat |
 | `<session>.band.json` | status-band | usage, agents, background tasks, the session's colour |
 | `<session>.map.json` | agent-map | what was touched, and where each agent is |
+| `colours.json` | this extension, or you | each project's window colour |
 | `open.json` | agent-map | open the map, in the window that has this folder |
 
 A session whose file is over a minute old has ended; files over a day old are deleted. With several
@@ -72,7 +80,7 @@ sessions in one folder, the one that started last is shown.
 
 ## Safety
 
-- Git is run only to list the project's files, with a list of arguments and never through a shell.
+- Git is run only to read: the project's files, and whether it tracks or ignores `.vscode/settings.json`; with a list of arguments and never through a shell.
 - The page can ask for one thing, to open `PLAN.md` at a component, and every message is checked.
 - The page loads one script and one stylesheet from the extension and nothing else.
 - It does not run in a folder you have not trusted.

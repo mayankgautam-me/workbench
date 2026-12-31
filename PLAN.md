@@ -230,6 +230,8 @@ needs: [agent-map, git-graph, status-band]
 - [x] Status bar laid out: left branch │ problems │ + Claude, Map │ other extensions; right session colour │ usage and cost │ others, with dim separators {#rscode-statusbar}
 - [x] Hovering any Claude figure in the status bar shows one detailed usage card: context, 5-hour and weekly limits with bars and reset times, cost, last turn, agents and tasks {#rscode-usage-hover}
 - [x] The usage card opens on click instead of hover: a list at the top with each figure, its bar and details; tried, and put back to the hover card on request {#rscode-usage-click}
+- [ ] RSCode asks before a shortcut (Cmd+Q, Alt+F4) quits it or closes a window; set, waits on you to press Cmd+Q {#rscode-confirm-quit}
+- [x] Each RSCode window has a colour of its own, by project, so several open at once are told apart {#rscode-window-colour}
 - [x] RSCode settings reworked: grouped, explained, saner editing, files and git defaults {#rscode-config}
 - [x] PNG and other images open as pictures: `vscode.media-preview` from Open VSX, since RSCode ships without VS Code's built-in one {#rscode-media-preview}
 - [x] An image clicked in the Claude panel opens as a picture too: rscode-panels swaps an image opened as text for the preview {#rscode-image-tabs}
